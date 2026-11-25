@@ -5,13 +5,15 @@
 import type { Control, OptionInfo } from '../engine/types';
 import { fireInput, focusElement, setNativeValue, simulateClick } from './events';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult } from './types';
-import { waitFor } from './wait';
-import { turnWheel, wheelTexts } from './wheel';
+import { ANSWER_SETTLE_MS, animationsDone, waitFor, watchAnswers } from './wait';
+import { turnWheel, wheelIndex, wheelTexts } from './wheel';
 
 const OPEN = '.atsx-drawer-open';
 const OPENS_MS = 1500;
 const SETTLES_MS = 1500;
 const SEARCH_MS = 3000;
+/** Longest a drawer is let slide in before its wheels are turned (it takes about a third of a second). */
+const SLIDE_MS = 800;
 const PLACEHOLDER = /^(?:请选择|请输入)$/;
 /** Above anything mere containment can reach. */
 const THE_VERY_THING = 0.9;
@@ -117,11 +119,25 @@ async function setMonth(drawer: HTMLElement, when: DatePart, ctx: DriverContext)
   const year = drawer.querySelector<HTMLElement>('[class*="year-picker"]') ?? pickers[0];
   const month = drawer.querySelector<HTMLElement>('[class*="month-picker"]') ?? pickers[1];
   if (!year || !month) return false;
-  const y = wheelTexts(year).findIndex((t) => Number(t) === when.year);
-  const m = wheelTexts(month).findIndex((t) => Number(t) === when.month);
-  if (y < 0 || m < 0) return false;
-  // The months a wheel offers can depend on the year, so the year goes first.
-  return (await turnWheel(year, y, { signal: ctx.signal })) && (await turnWheel(month, m, { signal: ctx.signal }));
+  const rowOf = (wheel: HTMLElement, n: number) => wheelTexts(wheel).findIndex((t) => Number(t) === n);
+  const holds = () => Number(wheelTexts(year)[wheelIndex(year)]) === when.year && Number(wheelTexts(month)[wheelIndex(month)]) === when.month;
+  const y = rowOf(year, when.year);
+  if (y < 0) return false;
+  const m = rowOf(month, when.month);
+  // A month not on offer yet may be once the year is turned: the year, then the month as it is offered then.
+  if (m < 0) return (await turnWheel(year, y, { signal: ctx.signal })) && (await turnMonthAgain());
+  // The year goes first: a month turned while the year still settles goes wrong on the live page.
+  const yearOk = await turnWheel(year, y, { signal: ctx.signal });
+  const monthOk = yearOk && (await turnWheel(month, m, { signal: ctx.signal }));
+  if (yearOk && monthOk && holds()) return true;
+  // The months on offer can depend on the year: the month's row is found again now that the year has settled.
+  if (!yearOk && !(await turnWheel(year, rowOf(year, when.year), { signal: ctx.signal }))) return false;
+  return turnMonthAgain();
+
+  async function turnMonthAgain(): Promise<boolean> {
+    const again = rowOf(month!, when.month);
+    return again >= 0 && (await turnWheel(month!, again, { signal: ctx.signal })) && holds();
+  }
 }
 
 async function toSide(drawer: HTMLElement, side: 'start' | 'end', ctx: DriverContext): Promise<boolean> {
@@ -140,6 +156,9 @@ async function fillPeriod(control: Control, intent: FillIntent, ctx: DriverConte
   if (current === want) return { ok: true, observed: current };
   const drawer = await opened(control.el.querySelector('.atsx-mperiod-content') ?? control.el, PERIOD_DRAWER, ctx);
   if (!drawer) return failed('the dates did not open', current);
+  // A span's drawer does not hear its wheels while it slides in: turned then, the start stays this month, later than
+  // any end, and the first 确定 is refused (开始时间不能晚于结束时间), seen on the phone replays.
+  await animationsDone(drawer, SLIDE_MS, ctx.signal);
   for (const [side, when] of [['start', intent.start], ['end', intent.end]] as const) {
     if (!(await toSide(drawer, side, ctx)) || !(await setMonth(drawer, when, ctx))) {
       await dismiss(drawer, ctx);
@@ -217,13 +236,16 @@ async function fillSearch(control: Control, intent: FillIntent, ctx: DriverConte
   if (!drawer) return failed('the search did not open', current);
   const box = drawer.querySelector<HTMLInputElement>(SEARCH_DRAWER)!;
   focusElement(box);
+  const answer = watchAnswers(ctx.doc);
   setNativeValue(box, intent.query);
   fireInput(box, intent.query);
   const options = () =>
     Array.from(drawer.querySelectorAll<HTMLElement>(SEARCH_OPTION)).map((el) => ({ el, info: { label: clean(el.textContent) } }));
   const matchNow = () => intent.match(options().map((o) => o.info));
-  // The site searches as it is typed into; its answer may be a moment coming.
-  await waitFor(() => matchNow().status === 'matched', { timeout: SEARCH_MS, signal: ctx.signal, root: drawer });
+  // The site searches as it is typed into; its answer may be a moment coming. Once it has come and been drawn, the
+  // list is all there will be.
+  await waitFor(() => matchNow().status === 'matched' || answer.answered(ANSWER_SETTLE_MS), { timeout: SEARCH_MS, signal: ctx.signal, root: drawer });
+  answer.stop();
   const m = matchNow();
   if (m.status === 'ambiguous') {
     await dismiss(drawer, ctx);

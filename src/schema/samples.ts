@@ -1,5 +1,5 @@
 // Fictional sample resumes (same person, zh-CN + en-AU). Fixture tests derive expected values from these.
-import { ResumeSchema, type Profile, type Resume, type ResumeInput } from './resume';
+import { CURRENT_SCHEMA_VERSION, ResumeSchema, type Profile, type Resume, type ResumeInput } from './resume';
 
 const SAMPLE_TIME = Date.UTC(2026, 0, 1);
 const stamps = { createdAt: SAMPLE_TIME, updatedAt: SAMPLE_TIME };
@@ -39,6 +39,24 @@ const zhInput: ResumeInput = {
     acceptAdjustment: true,
     acceptRelocation: true,
     availableFrom: '2026-07',
+  },
+  questions: {
+    canTravel: true,
+    shiftWork: false,
+    overtime: true,
+    earlyInternship: true,
+    internshipDaysPerWeek: 5,
+    internshipMonths: 6,
+    offerCount: 1,
+    offerSalaryRange: '15-20k',
+    relativesAtCompany: false,
+    workedHereBefore: false,
+    campusAmbassador: false,
+    graduateStatus: 'fresh_graduate',
+    furtherStudyPlan: false,
+    driversLicence: true,
+    englishWorkingLanguage: true,
+    yearsExperience: 0,
   },
   education: [
     {
@@ -130,6 +148,22 @@ const enInput: ResumeInput = {
     noticePeriod: '2 weeks',
     howDidYouHear: 'LinkedIn',
   },
+  questions: {
+    canTravel: true,
+    shiftWork: false,
+    overtime: true,
+    canWorkOnsite: true,
+    workArrangement: 'hybrid',
+    offerCount: 0,
+    relativesAtCompany: false,
+    workedHereBefore: false,
+    graduateStatus: 'fresh_graduate',
+    securityClearance: 'none',
+    driversLicence: true,
+    englishWorkingLanguage: true,
+    yearsExperience: 1,
+    yearsLeading: 0,
+  },
   education: [
     {
       school: 'The Australian National University', degree: 'master', major: 'Master of Computer Science',
@@ -172,7 +206,7 @@ const enInput: ResumeInput = {
 export function createSampleProfile(): Profile {
   const resumes: Resume[] = [ResumeSchema.parse(zhInput), ResumeSchema.parse(enInput)];
   return {
-    schemaVersion: 2,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     resumes,
     activeResumeId: 'sample-zh',
     settings: { uiLanguage: 'auto', previewBeforeFill: false, sensitiveFields: 'remind' },

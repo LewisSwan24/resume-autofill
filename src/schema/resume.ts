@@ -180,6 +180,15 @@ export const ProjectSchema = z.object({
   link: text(),
 });
 
+/** A piece of the applicant's own work (作品): its file is one from the file store, else the portfolio file is used. */
+export const WorkSampleSchema = z.object({
+  id: entryId(),
+  title: text(),
+  link: text(),
+  description: text(),
+  fileId: z.string().optional(),
+});
+
 export const CampusEntrySchema = z.object({
   id: entryId(),
   organization: text(),
@@ -215,6 +224,9 @@ export const LanguageEntrySchema = z.object({
   id: entryId(),
   language: text(),
   proficiency: nullableEnum(PROFICIENCIES),
+  /** Levels asked apart on some forms (听说能力, 读写能力). Empty: the overall level answers them. */
+  listeningSpeaking: nullableEnum(PROFICIENCIES),
+  readingWriting: nullableEnum(PROFICIENCIES),
   /** Free text, as written before the test list existed. Kept: older resumes and other surfaces still read it. */
   certificate: text(),
   score: text(),
@@ -300,6 +312,7 @@ export const VARIANT_SECTIONS = [
   'education',
   'work',
   'projects',
+  'works',
   'campus',
   'awards',
   'languages',
@@ -374,6 +387,7 @@ export const ResumeSchema = z.object({
   education: z.array(EducationSchema).default([]),
   work: z.array(WorkEntrySchema).default([]),
   projects: z.array(ProjectSchema).default([]),
+  works: z.array(WorkSampleSchema).default([]),
   campus: z.array(CampusEntrySchema).default([]),
   awards: z.array(AwardSchema).default([]),
   languages: z.array(LanguageEntrySchema).default([]),
@@ -391,6 +405,17 @@ export const ResumeSchema = z.object({
 
 export const CURRENT_SCHEMA_VERSION = 3 as const;
 
+const templateText = () => z.string().max(4000).optional();
+/** One language's long-text templates (src/answers/templates.ts); a kind left out uses the default. */
+export const AnswerTemplateSetSchema = z.object({
+  coverLetter: templateText(),
+  whyUs: templateText(),
+  strengths: templateText(),
+  careerPlan: templateText(),
+});
+export const AnswerTemplatesSchema = z.object({ zh: AnswerTemplateSetSchema.optional(), en: AnswerTemplateSetSchema.optional() });
+export type AnswerTemplates = z.infer<typeof AnswerTemplatesSchema>;
+
 export const SettingsSchema = z.object({
   uiLanguage: z.enum(['auto', 'zh', 'en']).default('auto'),
   previewBeforeFill: z.boolean().default(false),
@@ -404,6 +429,10 @@ export const SettingsSchema = z.object({
   sensitiveFields: z.enum(SENSITIVE_FIELD_MODES).default(DEFAULT_SENSITIVE_FIELD_MODE),
   /** When sensitiveFields was last chosen, so that sync keeps the newer choice. Absent: never chosen here. */
   sensitiveFieldsUpdatedAt: z.number().int().nonnegative().optional(),
+  /** The applicant's own long-text templates. Absent: the defaults. */
+  answerTemplates: AnswerTemplatesSchema.optional(),
+  /** Whether a drafted long-text answer offers a rewrite by the local AI. Absent: off. */
+  longTextAiRewrite: z.boolean().optional(),
 });
 
 export const ProfileSchema = z.object({
@@ -425,6 +454,7 @@ export type SiteRecipe = z.infer<typeof SiteRecipeSchema>;
 
 export type Region = z.infer<typeof RegionSchema>;
 export type Basics = z.infer<typeof BasicsSchema>;
+export type WorkSample = z.infer<typeof WorkSampleSchema>;
 export type Address = z.infer<typeof AddressSchema>;
 export type Contact = z.infer<typeof ContactSchema>;
 export type WorkRights = z.infer<typeof WorkRightsSchema>;

@@ -22,7 +22,7 @@ export function createContentListener(handlers: FrameHandlers, steps?: StepHandl
         return true;
       }
       case 'frame:preview': {
-        const { resume, files, presetId, recipes, sensitiveFields } = message;
+        const { resume, files, presetId, recipes, sensitiveFields, answerTemplates } = message;
         if (typeof resume !== 'object' || resume === null || typeof files !== 'object' || files === null) return false;
         Promise.resolve()
           .then(() =>
@@ -32,13 +32,14 @@ export function createContentListener(handlers: FrameHandlers, steps?: StepHandl
               ...(presetId ? { presetId } : {}),
               ...(Array.isArray(recipes) ? { recipes } : {}),
               ...(sensitiveFields === 'fill' ? { sensitiveFields } : {}),
+              ...(answerTemplates && typeof answerTemplates === 'object' ? { answerTemplates } : {}),
             }),
           )
           .then(sendResponse, () => sendResponse(undefined));
         return true;
       }
       case 'frame:fill': {
-        const { resume, files, filter, presetId, recipes, sensitiveFields } = message;
+        const { resume, files, filter, presetId, recipes, sensitiveFields, answerTemplates } = message;
         if (typeof resume !== 'object' || resume === null || typeof files !== 'object' || files === null) return false;
         handlers
           .fill({
@@ -48,6 +49,7 @@ export function createContentListener(handlers: FrameHandlers, steps?: StepHandl
             ...(presetId ? { presetId } : {}),
             ...(Array.isArray(recipes) ? { recipes } : {}),
             ...(sensitiveFields === 'fill' ? { sensitiveFields } : {}),
+            ...(answerTemplates && typeof answerTemplates === 'object' ? { answerTemplates } : {}),
           })
           .then(sendResponse, () => sendResponse(undefined));
         return true;
@@ -74,9 +76,10 @@ export function createContentListener(handlers: FrameHandlers, steps?: StepHandl
       }
       case 'frame:apply': {
         if (typeof message.fieldId !== 'string') return false;
-        const request: { fieldId: string; text?: string; optionLabel?: string } = { fieldId: message.fieldId };
+        const request: { fieldId: string; text?: string; optionLabel?: string; undo?: boolean } = { fieldId: message.fieldId };
         if (typeof message.text === 'string') request.text = message.text;
         if (typeof message.optionLabel === 'string') request.optionLabel = message.optionLabel;
+        if (message.undo === true) request.undo = true;
         handlers.apply(request).then(sendResponse, () => sendResponse(undefined));
         return true;
       }

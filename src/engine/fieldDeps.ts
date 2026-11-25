@@ -28,13 +28,13 @@ export const isAttachmentKey = (key: string): key is AttachmentKey =>
 
 /** Sections that repeat as cards (one per resume entry). */
 export const REPEAT_SECTIONS: readonly SectionKey[] = [
-  'education', 'work', 'internship', 'projects', 'campus', 'awards', 'languages', 'certificates', 'skills',
+  'education', 'work', 'internship', 'projects', 'works', 'campus', 'awards', 'languages', 'certificates', 'skills',
   'family', 'referees',
 ];
 
 /** Array modules of the resume (`internship` cards are fed by the `work` module). */
 export const ARRAY_MODULE_NAMES = [
-  'education', 'work', 'projects', 'campus', 'awards', 'languages', 'certificates', 'skills', 'family', 'referees',
+  'education', 'work', 'projects', 'works', 'campus', 'awards', 'languages', 'certificates', 'skills', 'family', 'referees',
 ] as const;
 export type ArrayModuleName = (typeof ARRAY_MODULE_NAMES)[number];
 
@@ -102,6 +102,12 @@ const ADDRESS_KEYS = [
   'contact.addressStreet', 'contact.postcode',
 ];
 
+const DRAFT_KEYS = [
+  'misc.selfIntroduction', 'basics.familyName', 'basics.givenName', 'basics.englishName',
+  'work.company', 'work.position', 'work.description', 'projects.name', 'projects.role', 'projects.description',
+  'skills.name', 'awards.name', 'jobIntention.positions', 'jobIntention.industry',
+];
+
 /**
  * Field key → the other keys whose leaves its value is computed from (beyond its own leaf).
  *  - derived keys: see `derived()` in values.ts;
@@ -129,6 +135,16 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'work.period': ['work.startDate', 'work.endDate', 'work.current'],
   'projects.period': ['projects.startDate', 'projects.endDate', 'projects.current'],
   'campus.period': ['campus.startDate', 'campus.endDate', 'campus.current'],
+  // Long-text drafts (src/answers/draft.ts) read the introduction, the first work entry or project, skills, awards
+  // and the job intention.
+  ...Object.fromEntries(
+    ['answers.coverLetter', 'answers.whyUs', 'answers.strengths', 'answers.careerPlan'].map((key) => [key, DRAFT_KEYS]),
+  ),
+  'projects.duties': ['projects.role', 'projects.description'],
+  // With no works, a works card takes the portfolio link (the portfolio file goes as attachments.portfolio).
+  'works.link': ['contact.portfolio'],
+  'languages.listeningSpeaking': ['languages.proficiency'],
+  'languages.readingWriting': ['languages.proficiency'],
   'education.endDate': ['education.current'],
   'work.endDate': ['work.current'],
   'projects.endDate': ['projects.current'],

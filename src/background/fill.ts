@@ -5,7 +5,7 @@ import type { FileData } from '../drivers/types';
 import { ATTACHMENT_PROP, isEmptyNeeds, parseFrameNeeds, type AttachmentKey, type FrameNeeds } from '../engine/fieldDeps';
 import type { FillFilter, FillPreview, FillReport, FramePreview } from '../engine/types';
 import { sendToFrame, type FillRequestResponse } from '../messaging';
-import { materializeResume, type Resume, type SensitiveFieldMode, type SiteRecipe } from '../schema';
+import { materializeResume, type AnswerTemplates, type Resume, type SensitiveFieldMode, type SiteRecipe } from '../schema';
 import { BUILTIN_SITE_RECIPES, matchRecipesForPage } from '../recipes';
 import { isValidPresetId, type MappingPresetId } from '../templates/presets';
 import { VaultLockedError, fileToFileData, getFile, loadProfile } from '../storage';
@@ -65,6 +65,8 @@ export interface FramePayload {
   recipes?: SiteRecipe[];
   /** Sent only as 'fill': a frame told nothing reminds, which is the default. */
   sensitiveFields?: SensitiveFieldMode;
+  /** settings.answerTemplates: the applicant's own long-text templates. */
+  answerTemplates?: AnswerTemplates;
 }
 
 const defaultSendFill = (tabId: number, frameId: number, p: FramePayload): Promise<unknown> =>
@@ -79,6 +81,7 @@ const defaultSendPreview = (tabId: number, frameId: number, p: FramePayload): Pr
     ...(p.presetId ? { presetId: p.presetId } : {}),
     ...(p.recipes ? { recipes: p.recipes } : {}),
     ...(p.sensitiveFields ? { sensitiveFields: p.sensitiveFields } : {}),
+    ...(p.answerTemplates ? { answerTemplates: p.answerTemplates } : {}),
   });
 
 const defaultSendNeeds = (tabId: number, frameId: number): Promise<unknown> =>
@@ -91,6 +94,12 @@ export function attachmentIds(resume: Resume, keys: readonly AttachmentKey[] = A
   return keys.map((k) => resume.attachments[ATTACHMENT_PROP[k]]).filter((id): id is string => !!id);
 }
 
+/** A work's own files, sent when the frame has a works upload (the portfolio file goes as attachments.portfolio). */
+export function worksFileIds(resume: Resume, needs: Pick<FrameNeeds, 'fieldKeys'>): string[] {
+  if (!needs.fieldKeys.includes('works.fileId')) return [];
+  return resume.works.map((w) => w.fileId).filter((id): id is string => !!id);
+}
+
 /**
  * Load the resume's attachments as driver-ready data, only for the given attachment keys (default: all).
  * Missing / unreadable files are left out.
@@ -98,9 +107,10 @@ export function attachmentIds(resume: Resume, keys: readonly AttachmentKey[] = A
 export async function loadAttachmentFiles(
   resume: Resume,
   keys: readonly AttachmentKey[] = ALL_ATTACHMENT_KEYS,
+  extraIds: readonly string[] = [],
 ): Promise<Record<string, FileData>> {
   const files: Record<string, FileData> = {};
-  for (const id of new Set(attachmentIds(resume, keys))) {
+  for (const id of new Set([...attachmentIds(resume, keys), ...extraIds])) {
     try {
       const record = await getFile(id);
       if (record) files[id] = await fileToFileData(record);
@@ -115,9 +125,10 @@ export async function loadAttachmentFiles(
 export async function loadAttachmentMeta(
   resume: Resume,
   keys: readonly AttachmentKey[] = ALL_ATTACHMENT_KEYS,
+  extraIds: readonly string[] = [],
 ): Promise<Record<string, FileData>> {
   const files: Record<string, FileData> = {};
-  for (const id of new Set(attachmentIds(resume, keys))) {
+  for (const id of new Set([...attachmentIds(resume, keys), ...extraIds])) {
     try {
       const record = await getFile(id);
       if (record) files[id] = { name: record.name, type: record.type, dataUrl: '' };
@@ -185,6 +196,7 @@ async function runPreviewInternal(
   recipes: SiteRecipe[] | undefined,
   deps: FillDeps,
   sensitiveFields?: SensitiveFieldMode,
+  answerTemplates?: AnswerTemplates,
 ): Promise<FillRequestResponse> {
   const runId = crypto.randomUUID();
   const frameIds = await (deps.listFrameIds ?? listFrameIds)(tabId);
@@ -196,9 +208,10 @@ async function runPreviewInternal(
       const payload: FramePayload = {
         runId,
         resume: buildResumeSubset(resume, needs, sensitiveFields ? { sensitiveFields } : {}),
-        files: await loadAttachmentMeta(resume, needs.attachmentKeys),
+        files: await loadAttachmentMeta(resume, needs.attachmentKeys, worksFileIds(resume, needs)),
         ...(presetId ? { presetId } : {}),
         ...(sensitiveFields ? { sensitiveFields } : {}),
+        ...(answerTemplates ? { answerTemplates } : {}),
         ...(recipes && recipes.length > 0 ? { recipes } : {}),
       };
       if (deps.expectOrigin !== undefined && (await tabOrigin(tabId)) !== deps.expectOrigin) throw new OriginChangedError();
@@ -250,6 +263,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
       ? profile.settings.mappingPresetId
       : undefined;
     const sensitiveFields = profile.settings.sensitiveFields === 'fill' ? ('fill' as const) : undefined;
+    const answerTemplates = profile.settings.answerTemplates;
 
     const tabInfo = await browser.tabs.get(tabId).catch(() => null);
     const tabUrl = typeof tabInfo?.url === 'string' ? tabInfo.url : '';
@@ -263,7 +277,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
     const pageRecipes = tabUrl ? matchRecipesForPage(allRecipes, tabUrl) : undefined;
 
     if (profile.settings.previewBeforeFill && !deps.forceFill) {
-      return await runPreviewInternal(tabId, resume, presetId, pageRecipes, deps, sensitiveFields);
+      return await runPreviewInternal(tabId, resume, presetId, pageRecipes, deps, sensitiveFields, answerTemplates);
     }
 
     const runId = crypto.randomUUID();
@@ -279,10 +293,11 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
         const payload: FramePayload = {
           runId,
           resume: buildResumeSubset(resume, needs, sensitiveFields ? { sensitiveFields } : {}),
-          files: await loadAttachmentFiles(resume, needs.attachmentKeys),
+          files: await loadAttachmentFiles(resume, needs.attachmentKeys, worksFileIds(resume, needs)),
           ...(filter ? { filter } : {}),
           ...(presetId ? { presetId } : {}),
           ...(sensitiveFields ? { sensitiveFields } : {}),
+          ...(answerTemplates ? { answerTemplates } : {}),
           ...(pageRecipes && pageRecipes.length > 0 ? { recipes: pageRecipes } : {}),
         };
         return sendFill(tabId, frameId, payload);

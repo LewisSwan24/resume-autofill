@@ -26,7 +26,7 @@ export const MAX_FILES = 3;
 export const MAX_DATA_URL_CHARS = 15_000_000;
 
 const SECTION_KEYS = [
-  'basics', 'contact', 'jobIntention', 'education', 'work', 'internship', 'projects', 'campus', 'awards', 'languages',
+  'basics', 'contact', 'jobIntention', 'education', 'work', 'internship', 'projects', 'works', 'campus', 'awards', 'languages',
   'certificates', 'skills', 'family', 'emergencyContact', 'referees', 'workRights', 'diversity', 'selfIntro',
   'attachments', 'other',
 ] as const satisfies readonly SectionKey[];
@@ -72,7 +72,7 @@ const FieldReportShape = z.strictObject({
     )
     .max(MAX_CANDIDATES)
     .optional(),
-  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled']).optional(),
+  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft']).optional(),
   entry: z.number().int().min(0).max(MAX_ENTRY_INDEX).optional(),
 });
 

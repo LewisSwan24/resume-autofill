@@ -12,7 +12,7 @@ export type FieldKey = string;
 export type SectionKey =
   | 'basics' | 'contact' | 'jobIntention' | 'education' | 'work' | 'internship' | 'projects'
   | 'campus' | 'awards' | 'languages' | 'certificates' | 'skills' | 'family'
-  | 'emergencyContact' | 'referees' | 'workRights' | 'diversity' | 'selfIntro'
+  | 'emergencyContact' | 'referees' | 'workRights' | 'diversity' | 'selfIntro' | 'works'
   | 'attachments' | 'other';
 export type ValueType = 'text' | 'longtext' | 'date' | 'enum' | 'bool' | 'region' | 'file' | 'number' | 'list' | 'period';
 export interface FieldKeyDef {
@@ -134,6 +134,8 @@ export const FIELD_KEYS: FieldKeyDef[] = [
     description: 'longtext', link: 'text',
   }),
 
+  ...module('works', ['works'], { title: 'text', link: 'text', description: 'longtext', fileId: 'file' }),
+
   ...module('campus', ['campus'], {
     organization: 'text', role: 'text', startDate: 'date', endDate: 'date', current: yesNo(),
     description: 'longtext',
@@ -157,6 +159,7 @@ export const FIELD_KEYS: FieldKeyDef[] = [
 
   ...module('languages', ['languages'], {
     language: 'text', proficiency: ['enum', 'proficiency'], certificate: 'text', score: 'text',
+    listeningSpeaking: ['enum', 'proficiency'], readingWriting: ['enum', 'proficiency'],
   }),
 
   ...module('certificates', ['certificates'], { name: 'text', date: 'date', issuer: 'text', number: 'text' }),
@@ -183,6 +186,12 @@ export const FIELD_KEYS: FieldKeyDef[] = [
 
   def('misc.selfIntroduction', 'longtext', ['selfIntro', 'other']),
   def('misc.hobbies', 'longtext', ['selfIntro', 'other']),
+  // Long-text answers drafted from the resume and the page's job, never filled without the applicant (src/answers).
+  def('answers.coverLetter', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
+  def('answers.whyUs', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
+  def('answers.strengths', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
+  def('answers.careerPlan', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
+  def('projects.duties', 'longtext', ['projects'], { derived: true }),
 
   ...module('attachments', ['attachments', 'other'], { resume: 'file', photo: 'file', transcript: 'file', portfolio: 'file' }),
 ];

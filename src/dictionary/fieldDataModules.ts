@@ -184,9 +184,33 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '项目描述|项目内容|项目简介|项目介绍|项目职责|项目成果|项目业绩|项目经历描述|主要工作',
     'Project description|Project details|Project summary|Project overview|Description|Responsibilities|Outcomes|Describe the project',
   ),
+  // What the applicant did in the project, asked apart from what the project was: drafted from the role and the
+  // description, written only when the applicant says so. A plain 项目职责 stays the description, filled as before.
+  'projects.duties': s(
+    '项目中职责|项目中的职责|项目中承担的职责|个人职责|本人职责|个人负责内容|本人负责内容|你在项目中的职责|你在项目中负责什么|承担工作',
+    'Your responsibilities in the project|Your responsibilities|Your contribution|Your contributions|What was your contribution|What did you do on this project|My responsibilities|Personal contribution',
+  ),
   'projects.link': s(
     '项目链接|项目地址|项目网址|项目主页|作品链接|代码链接|仓库地址',
     'Project link|Project URL|Project link/URL|Demo link|Repository|Repository URL|Link|URL',
+  ),
+
+  // ------------------------------------------------------------ works
+  'works.title': s(
+    '作品名称|作品标题|作品名|作品题目|名称|标题',
+    'Title|Work title|Piece title|Sample title|Name of work|Portfolio piece title',
+  ),
+  'works.link': s(
+    '作品链接|作品地址|作品网址|作品URL|链接|网址',
+    'Link|URL|Work link|Sample link|Portfolio link|Link to work',
+  ),
+  'works.description': s(
+    '作品描述|作品介绍|作品说明|作品简介|描述|简介|说明',
+    'Description|Work description|About this work|Sample description',
+  ),
+  'works.fileId': s(
+    '作品附件|上传作品|作品文件|作品上传|作品附件上传',
+    'Work file|Sample file|Upload work sample|Work sample file|File of work',
   ),
 
   // ------------------------------------------------------------ campus
@@ -245,9 +269,20 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '等级|水平|证书|成绩|level|proficiency|certificate|score|test',
   ),
   'languages.proficiency': s(
-    '精通程度|熟练程度|掌握程度|语言水平|语言能力|外语水平|掌握情况|听说能力|读写能力|水平|熟练度|语言熟练度|外语能力',
-    'Proficiency|Language proficiency|Proficiency level|Fluency|Level|Language level|Speaking level|Skill level',
-    '证书|考试|成绩|certificate|test|exam|score',
+    '精通程度|熟练程度|掌握程度|语言水平|语言能力|外语水平|掌握情况|水平|熟练度|语言熟练度|外语能力',
+    'Proficiency|Language proficiency|Proficiency level|Fluency|Level|Language level|Skill level',
+    '证书|考试|成绩|听说|读写|certificate|test|exam|score|speaking|listening|reading|writing',
+  ),
+  // Asked apart from the overall level; the overall level answers them when the applicant gave none.
+  'languages.listeningSpeaking': s(
+    '听说能力|听说水平|听说|听说程度|口语能力|口语水平|口语|听力口语|听说熟练程度',
+    'Speaking and listening|Listening and speaking|Speaking|Spoken|Oral|Speaking level|Spoken proficiency|Oral proficiency|Listening/Speaking|Speaking/Listening',
+    '读写|阅读|写作|reading|writing|written',
+  ),
+  'languages.readingWriting': s(
+    '读写能力|读写水平|读写|读写程度|书面能力|书面表达|阅读写作|读写熟练程度',
+    'Reading and writing|Writing and reading|Reading|Writing|Written|Written proficiency|Reading/Writing|Writing/Reading',
+    '听说|口语|speaking|listening|spoken|oral',
   ),
   'languages.certificate': s(
     '英语等级|外语等级|语言等级|语言证书|外语证书|英语证书|等级证书|语言考试|语言考试类型|英语考试|考试类型|英语水平考试|英语四六级|四六级|所获证书|已获证书|获得证书',

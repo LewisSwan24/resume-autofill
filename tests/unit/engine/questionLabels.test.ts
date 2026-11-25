@@ -39,6 +39,7 @@ const asked: [string, string, string?][] = [
   ['亲友姓名及关系', 'questions.relativesDetail'],
   ['是否曾在本公司工作', 'questions.workedHereBefore', YES_NO],
   ['Have you previously worked for this company?', 'questions.workedHereBefore', YES_NO],
+  ['Have you worked for us before?', 'questions.workedHereBefore', YES_NO],
   ['内推人姓名', 'questions.referrerName'],
   ['Who referred you to this role?', 'questions.referrerName'],
   ['是否愿意成为校园大使', 'questions.campusAmbassador', YES_NO],
@@ -94,4 +95,14 @@ describe('a referral code or staff number', () => {
   it.each(['推荐人工号', '推荐码', 'Referral code', 'Referrer employee ID'])('"%s" is not the referrer’s name', (label) => {
     expect(classify(label).fieldKey).not.toBe('questions.referrerName');
   });
+});
+
+describe('years in one industry', () => {
+  // The resume counts years worked, not years in one trade: a question about one industry stays with the applicant.
+  it.each(['Years in telecommunications', 'How many years of experience do you have in banking?', '在通信行业的工作年限', '行业经验年限'])(
+    '"%s" is not the years worked',
+    (label) => {
+      expect(classify(label).fieldKey).not.toBe('questions.yearsExperience');
+    },
+  );
 });

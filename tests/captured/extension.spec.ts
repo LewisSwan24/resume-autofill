@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '../e2e/fixtures';
 import { fillFixture } from '../e2e/helpers';
-import { listSamples, recordScore, scoreLine, scoreProblems, scoreSample } from '../shared/capturedExpectations';
+import { listSamples, recordScore, replayOptionsFor, scoreLine, scoreProblems, scoreSample } from '../shared/capturedExpectations';
 import { answerUploads, type UploadStubs } from '../shared/uploadStubs';
 import { answerSearches } from '../shared/searchAnswers';
 import { replayFromHar, sameDocument } from '../shared/harReplay';
 import { inspect, locatorsOf } from './readState';
+import { openForm } from '../../scripts/capture/open';
 
 // Phones run no extensions. The app injects the engine itself, which is what the harness replay in
 // captured.spec.ts does, on the device the sample was captured with.
@@ -19,7 +20,7 @@ for (const sample of listSamples().filter((s) => s.device === 'desktop')) {
     // uploads get stub answers.
     let uploads: UploadStubs = { settled: async () => {} };
     if (!sample.readInPlace) {
-      await replayFromHar(context, path.join(sample.dir, 'page.har'), /^https?:\/\//);
+      await replayFromHar(context, path.join(sample.dir, 'page.har'), /^https?:\/\//, replayOptionsFor(sample.expected, sample.url, sample.storage));
       uploads = await answerUploads(context);
       await answerSearches(context);
     } else {
@@ -40,6 +41,7 @@ for (const sample of listSamples().filter((s) => s.device === 'desktop')) {
     const firstField = Object.values(sample.expected.fields)[0]!.selector;
     const run = await fillFixture(context, serviceWorker, '', sample.expected.__resume, {
       url: sample.url,
+      ...(sample.expected.__open && !sample.readInPlace ? { afterLoad: (page) => openForm(page, sample.expected.__open!) } : {}),
       beforeFill: async (page) => {
         await page.locator(firstField).first().waitFor({ state: 'attached', timeout: 20_000 });
         if (sample.expected.__banner) {

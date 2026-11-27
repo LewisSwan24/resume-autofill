@@ -77,6 +77,18 @@ async function waitForUploadRead(doc: Document, busy: string, justUploaded: bool
 }
 
 /** Looks in the largest box around this input that holds no other file input, so another slot's file does not count. */
+/** How long a page that empties its file box may take to list the file it took. */
+const HELD_FILE_MS = 2500;
+
+/** The file box itself, or the one the page put in its place after taking a file: same id, else same name. */
+function liveFileBox(box: Element, doc: Document): Element | null {
+  if (box.isConnected) return box;
+  const id = box.getAttribute('id');
+  const name = box.getAttribute('name');
+  const boxes = Array.from(doc.querySelectorAll('input[type="file"]'));
+  return boxes.find((el) => id && el.id === id) ?? boxes.find((el) => name && el.getAttribute('name') === name) ?? null;
+}
+
 function holdsFile(input: Element, held: HeldFile, name: string): boolean {
   let box: Element = input;
   while (box.parentElement && box.parentElement.querySelectorAll('input[type="file"]').length === 1) box = box.parentElement;
@@ -285,8 +297,10 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
   }
 
   const results: FieldReport[] = [...plan.reports, ...left].filter((r) => !only || only.has(r.fieldId));
-  // Files first: many forms read an uploaded resume and write over their fields with what they find.
-  const steps = [...plannedSteps].sort((a, b) => Number(b.intent.kind === 'file') - Number(a.intent.kind === 'file'));
+  // Files first: many forms read an uploaded resume and write over their fields with what they find. Then the
+  // country: a page may offer only that country's states once it is chosen, wherever its box sits.
+  const stepRank = (s: FillStep): number => (s.intent.kind === 'file' ? 0 : s.fieldKey === 'contact.addressCountry' ? 1 : 2);
+  const steps = [...plannedSteps].sort((a, b) => stepRank(a) - stepRank(b));
   const uploadBusy = adapter?.uploadBusy;
   let uploaded = false;
   // Only a resume the page took can start a read, so only then is the adapter's longer sign window worth waiting.
@@ -313,8 +327,21 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
     }
     if (step.intent.kind === 'file') uploaded = true;
     const started = performance.now();
-    const result = { ...(await runStep(step, controls, doc)), ms: Math.round(performance.now() - started) };
+    let result = { ...(await runStep(step, controls, doc)), ms: Math.round(performance.now() - started) };
     opts.onProgress?.();
+    // A page that takes the file into a list of its own leaves an empty box, often a new one in place of the old: the
+    // list, a render later, says the file went in.
+    if (step.intent.kind === 'file' && result.outcome === 'action_failed' && box && adapter?.heldFile) {
+      const { heldFile } = adapter;
+      const name = step.intent.file.name;
+      const listed = (): boolean => {
+        const live = liveFileBox(box, doc);
+        return live !== null && holdsFile(live, heldFile, name);
+      };
+      if (await waitFor(listed, { timeout: HELD_FILE_MS, root: doc })) {
+        result = { ...result, outcome: 'filled', observed: name };
+      }
+    }
     if (step.intent.kind === 'file' && step.fieldKey === 'attachments.resume' && result.outcome === 'filled') resumeTaken = true;
     // Filled because the applicant chose to: the row still says it was a sensitive field.
     results.push(result.outcome === 'filled' && isSensitiveFieldKey(step.fieldKey) ? { ...result, note: 'sensitive_filled' } : result);

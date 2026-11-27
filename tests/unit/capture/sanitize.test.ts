@@ -6,9 +6,11 @@ import {
   Scrubber,
   auditHar,
   auditHtml,
+  auditStorage,
   sanitizeHar,
   resumeTerms,
   sanitizeStaticHtml,
+  sanitizeStorage,
   type HarFile,
 } from '../../../scripts/capture/sanitize';
 import { createSampleProfile } from '../../../src/schema/samples';
@@ -263,6 +265,21 @@ describe('sanitizeHar', () => {
     expect(res).not.toContain('set-cookie');
     expect(e!.request.cookies).toEqual([]);
     expect(e!.response.cookies).toEqual([]);
+  });
+
+  it("drops a sign-in an app sends in headers of its own naming, and the audit reports one left in", () => {
+    const signIn = ['Ora-Irc-Access-Code', 'X-Session-Id', 'X-Refresh-Token', 'X-Client-Secret', 'X-Apikey', 'x-access_code'];
+    const kept = ['accept', 'Content-Type', 'Ora-Irc-Language', 'X-Requested-With'];
+    const withHeaders = () => {
+      const har = makeHar();
+      har.log.entries[0]!.request.headers = [...signIn, ...kept].map((name) => ({ name, value: '1f2e3d4c-5b6a-4789-8abc-def012345678' }));
+      return har;
+    };
+    const audited = auditHar(withHeaders(), sidecarStore().io).filter((f) => f.kind === 'sensitive-header').map((f) => f.sample);
+    expect(audited).toEqual(expect.arrayContaining(signIn.map((n) => n.toLowerCase())));
+    const har = withHeaders();
+    sanitizeHar(har, new Scrubber(), sidecarStore().io);
+    expect(har.log.entries[0]!.request.headers.map((h) => h.name)).toEqual(kept);
   });
 
   it('drops content-length and content-encoding, since bodies change size and are stored decoded', () => {
@@ -842,5 +859,35 @@ describe('pages built with Next.js', () => {
 
   it('leaves a stream it cannot read to the plain scrub', () => {
     expect(new Scrubber().html(push('not a flight row jane@corp.example'))).not.toContain('jane@corp');
+  });
+});
+
+// A signed-in page reads part of what it shows from the tab's session storage, which a recording of its requests
+// never holds. The capture keeps it, without the sign-in itself, scrubbed like everything else.
+describe('session storage', () => {
+  const tab = {
+    vt: '"[12,34]"',
+    vt_ed: '"eyJrIjoiWzFdIn0="',
+    st: '"[56]"',
+    st_ed: '"eyJpIjoiWzJdIn0="',
+    refreshToken: TOKEN,
+    flowId: '"300000123"',
+    draftUser: JSON.stringify({ email: 'jane@corp.example', firstName: 'Jane' }),
+  };
+
+  it('drops the sign-in and scrubs the rest', () => {
+    const kept = sanitizeStorage(tab, new Scrubber({ terms: ['Jane'] }));
+    expect(Object.keys(kept).sort()).toEqual(['draftUser', 'flowId']);
+    expect(kept.flowId).toBe('"300000123"');
+    expect(kept.draftUser).not.toContain('jane@corp.example');
+    expect(kept.draftUser).not.toContain('Jane');
+    expect(() => JSON.parse(kept.draftUser!)).not.toThrow();
+  });
+
+  it('reports a sign-in key or an address left in', () => {
+    const kinds = auditStorage(tab).map((f) => f.kind);
+    expect(kinds).toContain('sign-in-storage');
+    expect(kinds).toContain('email');
+    expect(auditStorage(sanitizeStorage(tab, new Scrubber()))).toEqual([]);
   });
 });

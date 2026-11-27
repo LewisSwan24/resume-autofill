@@ -7,7 +7,20 @@
 //
 // Regexes cannot recognise a person's name or address. On logged-in pages those come from an explicit
 // term list. The audit walks the parsed structures rather than grepping the file, because a HAR is one line.
-import { JSDOM } from 'jsdom';
+// The HTML parts parse with whatever DOM the caller hands them: jsdom in the command-line tool, the browser's own
+// DOMParser in the extension's recorder. Nothing here may need Node.
+
+/** Parses a page and writes it back out. */
+export interface HtmlDom {
+  parse(html: string): Document;
+  serialize(doc: Document): string;
+}
+
+/** The browser's own parser, which is also what a test environment that emulates a browser provides. */
+export const browserDom: HtmlDom = {
+  parse: (html) => new DOMParser().parseFromString(html, 'text/html'),
+  serialize: (doc) => `${doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : ''}${doc.documentElement.outerHTML}`,
+};
 
 // ---------------------------------------------------------------------------------------- text patterns
 
@@ -42,7 +55,20 @@ function splitEscape(m: string, at: number, s: string): { escape: string; addres
   const lead = s[at - 1] === BACKSLASH ? AFTER_BACKSLASH : s[at - 1] === '%' ? AFTER_PERCENT : null;
   const escape = lead?.exec(m)?.[0] ?? '';
   const address = m.slice(escape.length);
-  return escape && /^[\w.+-]+(?:@|%40)/.test(address) ? { escape, address } : { escape: '', address: m };
+  if (!escape) return { escape: '', address: m };
+  // With the escape set apart, nothing may be left before the @: the page shows only the domain ("@corp.example").
+  // That is no address, and taking the escape's tail as its name would break the escape. Only when the escape stands
+  // for a character no name holds, though: %61@corp.example is a@corp.example, written escaped.
+  if (/^(?:@|%40)/.test(address)) return endsName(escape) ? { escape, address: '' } : { escape: '', address: m };
+  return /^[\w.+-]+(?:@|%40)/.test(address) ? { escape, address } : { escape: '', address: m };
+}
+
+/** True when an escape (the part after its backslash or %) stands for a character an address's name cannot hold. */
+function endsName(escape: string): boolean {
+  const code = /^(?:u|x)?([\da-fA-F]{2,4})$/.exec(escape)?.[1];
+  // A one-letter escape: \n, \t and the like are white space; any other letter stands for itself.
+  const ch = code !== undefined ? String.fromCharCode(parseInt(code, 16)) : /^[nrtbfv]$/.test(escape) ? ' ' : escape;
+  return !/[\w.+-]/.test(ch);
 }
 const ASSET_SUFFIX = /\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|mjs|map|woff2?|ttf|json|html?)$/i;
 const EMAIL_PLACEHOLDER = /^redacted-\d+@example\.invalid$/i;
@@ -179,7 +205,7 @@ function termRes(terms: string[] | undefined): RegExp[] {
     });
 }
 
-const isRealEmail = (m: string): boolean => !ASSET_SUFFIX.test(m) && !EMAIL_PLACEHOLDER.test(m.replace('%40', '@'));
+const isRealEmail = (m: string): boolean => m !== '' && !ASSET_SUFFIX.test(m) && !EMAIL_PLACEHOLDER.test(m.replace('%40', '@'));
 
 export interface ScrubOptions {
   /** Literal strings that must not survive: the account holder's name, address, and so on. */
@@ -531,6 +557,12 @@ function scanText(text: string, where: string, terms: RegExp[], cn = false): Fin
 
 // ---------------------------------------------------------------------------------------- static HTML
 
+// NodeFilter's values, which a parsed document's window may not expose.
+const SHOW_TEXT = 0x4;
+const SHOW_COMMENT = 0x80;
+
+// This extension's floating button (entrypoints/fab.content), in a page recorded with the extension on.
+const OWN_UI = 'raf-fab';
 const KEEP_VALUE_TYPES = new Set(['radio', 'checkbox', 'submit', 'button', 'reset', 'image']);
 const REMOVE_SELECTOR = 'script,noscript,link,base,object,embed,applet,meta[http-equiv]';
 const VISIBLE_ATTRS = new Set(['href', 'title', 'alt', 'placeholder', 'aria-label', 'value', 'content']);
@@ -542,8 +574,9 @@ function allRoots(root: ParentNode): ParentNode[] {
   return out;
 }
 
-function cleanRoot(root: ParentNode, scrub: Scrubber, win: { NodeFilter: typeof NodeFilter; document: Document }): void {
+function cleanRoot(root: ParentNode, scrub: Scrubber, doc: Document): void {
   for (const el of root.querySelectorAll(REMOVE_SELECTOR)) el.remove();
+  for (const el of root.querySelectorAll(OWN_UI)) el.remove();
   for (const el of root.querySelectorAll('meta[name]')) {
     if (/csrf|xsrf|token/i.test(el.getAttribute('name') ?? '')) el.remove();
   }
@@ -557,7 +590,7 @@ function cleanRoot(root: ParentNode, scrub: Scrubber, win: { NodeFilter: typeof 
   for (const el of root.querySelectorAll('option')) el.removeAttribute('selected');
 
   // Comments and text. Templates are walked as their own roots.
-  const walker = win.document.createTreeWalker(root as unknown as Node, win.NodeFilter.SHOW_TEXT | win.NodeFilter.SHOW_COMMENT);
+  const walker = doc.createTreeWalker(root as unknown as Node, SHOW_TEXT | SHOW_COMMENT);
   const comments: Node[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.nodeType === 8) comments.push(n);
@@ -580,26 +613,25 @@ function cleanRoot(root: ParentNode, scrub: Scrubber, win: { NodeFilter: typeof 
 export interface StaticOptions {
   /** Collected page CSS. Inlined so hidden things stay hidden when the snapshot loads offline. */
   css?: string | undefined;
+  dom?: HtmlDom | undefined;
 }
 
 export function sanitizeStaticHtml(html: string, scrub: Scrubber, opts: StaticOptions = {}): string {
-  const dom = new JSDOM(html);
-  const { document } = dom.window;
-  const win = { NodeFilter: dom.window.NodeFilter as unknown as typeof NodeFilter, document: document as unknown as Document };
-  for (const root of allRoots(document as unknown as ParentNode)) cleanRoot(root, scrub, win);
+  const dom = opts.dom ?? browserDom;
+  const document = dom.parse(html);
+  for (const root of allRoots(document)) cleanRoot(root, scrub, document);
   if (opts.css) {
     const style = document.createElement('style');
     style.setAttribute('data-raf-inlined', '');
     style.textContent = scrub.text(opts.css);
     document.head.append(style);
   }
-  return dom.serialize();
+  return dom.serialize(document);
 }
 
-export function auditHtml(html: string, opts: ScrubOptions = {}): Finding[] {
+export function auditHtml(html: string, opts: ScrubOptions & { dom?: HtmlDom | undefined } = {}): Finding[] {
   const out: Finding[] = [];
-  const dom = new JSDOM(html);
-  const roots = allRoots(dom.window.document as unknown as ParentNode);
+  const roots = allRoots((opts.dom ?? browserDom).parse(html));
   for (const root of roots) {
     for (const el of root.querySelectorAll(REMOVE_SELECTOR)) {
       out.push({ kind: 'script', where: 'html', sample: el.tagName.toLowerCase() });
@@ -714,6 +746,13 @@ function scrubSidecar(name: string, mime: string | undefined, scrub: Scrubber, i
   if (next !== text) io.write(name, next);
 }
 
+/** A base64 body as UTF-8 text, in Node or a browser. */
+function fromBase64(text: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+}
+
+const byteLength = (text: string): number => new TextEncoder().encode(text).length;
+
 function scrubContent(c: HarContent, scrub: Scrubber, io: SidecarIo): void {
   if (c._file) {
     scrubSidecar(c._file, c.mimeType, scrub, io);
@@ -721,11 +760,11 @@ function scrubContent(c: HarContent, scrub: Scrubber, io: SidecarIo): void {
   }
   if (c.text === undefined || c.text === '') return;
   const base64 = c.encoding === 'base64';
-  const decoded = base64 ? Buffer.from(c.text, 'base64').toString('utf8') : c.text;
+  const decoded = base64 ? fromBase64(c.text) : c.text;
   if (!isTextBody(c.mimeType, decoded)) return;
   c.text = scrub.body(decoded, c.mimeType);
   delete c.encoding;
-  c.size = Buffer.byteLength(c.text);
+  c.size = byteLength(c.text);
 }
 
 /**
@@ -818,7 +857,7 @@ export function auditHar(har: HarFile, io: SidecarIo, opts: ScrubOptions = {}): 
     if (c._file) {
       scanSidecar(c._file, c.mimeType, `${where} body sidecar`);
     } else if (c.text && isTextBody(c.mimeType, c.text)) {
-      scan(c.encoding === 'base64' ? Buffer.from(c.text, 'base64').toString('utf8') : c.text, `${where} body`, c.mimeType);
+      scan(c.encoding === 'base64' ? fromBase64(c.text) : c.text, `${where} body`, c.mimeType);
     }
   });
   return out;
@@ -831,8 +870,14 @@ const SIGN_IN_STORAGE_KEY = /^(?:vt|st)(?:_ed)?$|token|secret|password|access[-_
 /** A tab's session storage as a replay may start from it: no sign-in, every value scrubbed. */
 export function sanitizeStorage(items: Record<string, string>, scrub: Scrubber): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(items)) if (!SIGN_IN_STORAGE_KEY.test(key)) out[key] = scrub.text(value);
+  // A key may be the address of a request whose answer the page cached.
+  for (const [key, value] of Object.entries(items)) if (!SIGN_IN_STORAGE_KEY.test(key)) out[scrub.text(key)] = scrub.text(value);
   return out;
+}
+
+/** Identifying values left in a piece of text: an address, a phone, a secret, a listed term. */
+export function auditText(text: string, where: string, opts: ScrubOptions = {}): Finding[] {
+  return scanText(text, where, termRes(opts.terms), opts.cn);
 }
 
 export function auditStorage(items: Record<string, string>, opts: ScrubOptions = {}): Finding[] {
@@ -840,6 +885,7 @@ export function auditStorage(items: Record<string, string>, opts: ScrubOptions =
   const out: Finding[] = [];
   for (const [key, value] of Object.entries(items)) {
     if (SIGN_IN_STORAGE_KEY.test(key)) out.push({ kind: 'sign-in-storage', where: 'sessionStorage', sample: key });
+    out.push(...scanText(key, 'sessionStorage key', terms, opts.cn));
     out.push(...scanText(value, `sessionStorage ${key}`, terms, opts.cn));
   }
   return out;

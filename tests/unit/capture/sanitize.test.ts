@@ -1,4 +1,3 @@
-// @vitest-environment node
 // Everything captured from a real page passes through these functions before it stays on disk.
 // All values below are fake; the test's job is to prove none of them survive.
 import { describe, expect, it } from 'vitest';
@@ -12,7 +11,7 @@ import {
   sanitizeStaticHtml,
   sanitizeStorage,
   type HarFile,
-} from '../../../scripts/capture/sanitize';
+} from '../../../src/capture/sanitize';
 import { createSampleProfile } from '../../../src/schema/samples';
 
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVl';
@@ -99,6 +98,12 @@ describe('Scrubber.text', () => {
 describe('sanitizeStaticHtml', () => {
   const clean = (html: string, opts?: { css?: string; terms?: string[] }) =>
     sanitizeStaticHtml(html, new Scrubber({ terms: opts?.terms }), { css: opts?.css });
+
+  it("drops this extension's own button, which a recording made with the extension on finds in the page", () => {
+    const out = clean('<html><body><form><input name="a"></form><raf-fab></raf-fab></body></html>');
+    expect(out).not.toContain('raf-fab');
+    expect(out).toContain('<input name="a">');
+  });
 
   it('removes everything that can execute or fetch', () => {
     const out = clean(`<!doctype html><html><head>
@@ -831,6 +836,23 @@ describe('pages built with Next.js', () => {
     expect(auditHtml(`<p>a${BS}x3eredacted-1@example.invalid ${u('>')}redacted-2@example.invalid</p>`)).toEqual([]);
   });
 
+  it('takes no escape for the name in an address: a page may show only the part from the @ on', () => {
+    // Personio's footer links "impressum" and "@1komma5grad.com" apart; in page script the second reads >@...
+    const text = `"${u('>')}impressum${u('<')}/a${u('>')}${u('<')}a${u('>')}@corp.example${u('<')}/a${u('>')}"`;
+    expect(new Scrubber().text(text)).toBe(text);
+    expect(auditHtml(`<script>var s = ${text}</script>`).filter((f) => f.kind === 'email')).toEqual([]);
+    expect(new Scrubber().text(`${u('>')}jane@corp.example`)).toBe(`${u('>')}redacted-1@example.invalid`);
+  });
+
+  it('still takes an escape that spells a letter of the name as part of the address', () => {
+    // %61, \x6a and j are a, j and j: "a@corp.example" written escaped, not a bare domain.
+    for (const escaped of ['%61@corp.example', `${BS}x6a@corp.example`, `${BS}u006a@corp.example`]) {
+      const text = `see ${escaped} now`;
+      expect(new Scrubber().text(text), escaped).not.toContain('@corp.example');
+      expect(auditHtml(`<p>${text}</p>`).map((f) => f.kind), escaped).toContain('email');
+    }
+  });
+
   it('gives a text row the length of its scrubbed text', () => {
     const text = 'Write to jane@corp.example — thanks'; // the dash is three bytes
     const flight = `0:["$","div",null,{}]\n1:T${bytes(text).toString(16)},${text}2:["$","p",null,{}]\n`;
@@ -889,5 +911,13 @@ describe('session storage', () => {
     expect(kinds).toContain('sign-in-storage');
     expect(kinds).toContain('email');
     expect(auditStorage(sanitizeStorage(tab, new Scrubber()))).toEqual([]);
+  });
+
+  it('scrubs and audits the keys too: a page may cache an answer under the address it asked', () => {
+    const cached = { '/api/candidate?email=jane@corp.example': '{}', 'draft:Jane': '1' };
+    expect(auditStorage(cached, { terms: ['Jane'] }).map((f) => f.kind)).toEqual(expect.arrayContaining(['email', 'term']));
+    const kept = sanitizeStorage(cached, new Scrubber({ terms: ['Jane'] }));
+    expect(Object.keys(kept).join(' ')).not.toMatch(/jane|Jane/);
+    expect(auditStorage(kept, { terms: ['Jane'] })).toEqual([]);
   });
 });

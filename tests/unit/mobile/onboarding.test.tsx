@@ -53,6 +53,17 @@ describe('Onboarding', () => {
     expect(two.onStep).toHaveBeenCalledWith(1);
   });
 
+  it('importing names an export from this app too, for someone reinstalling it, as the permanent-key build asks', () => {
+    renderStep(2);
+    expect(screen.getByText('选扩展「导入 / 导出」里导出的 JSON 文件，或者重装前从这个 App 导出的文件。')).toBeTruthy();
+    cleanup();
+    setLanguage('en');
+    renderStep(2, { language: 'en' });
+    expect(
+      screen.getByText("Pick the JSON file exported from the extension's Import / Export, or one this app exported before you reinstalled it."),
+    ).toBeTruthy();
+  });
+
   it('Skip calls onSkip on either step', () => {
     const one = renderStep(1);
     fireEvent.click(screen.getByRole('button', { name: '跳过' }));

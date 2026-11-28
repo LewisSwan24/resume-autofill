@@ -36,6 +36,11 @@ export interface CapturedField {
   /** On an entry the fill adds: the page before the fill has no such control to judge. Replays still check it. */
   added?: true;
   /**
+   * The snapshot was taken after the recording sent the file, and the page swapped the box for its list of files
+   * (BambooHR): the snapshot has no box to judge. Replays still check it.
+   */
+  goneInSnapshot?: true;
+  /**
    * The control keeps its answer as text with no input behind it (a date on wheels): `selector` names the boxes
    * showing it, read as their text, two of them as a start and an end joined by ' ~ '.
    */
@@ -67,6 +72,8 @@ export interface KnownGap extends CapturedField {
   /** As on `LeaveEmpty`, for a gap with no `fieldKey`. */
   triage?: TriageTag;  /** Matches its report row's label, when the page words it so that the entry's own label is not part of it. */
   labelRe?: string;
+  /** In a card the fill adds, so the snapshot, taken before any fill, has no box for it. */
+  added?: true;
 }
 
 /** A control that is right to leave alone. Every control on a sample's page needs a verdict. */
@@ -77,6 +84,8 @@ export interface LeaveEmpty extends LocatedEntry {
   /** Why it stays empty, for an entry with no `fieldKey`; see `coverageTriage.ts`. */
   triage?: TriageTag;  /** Matches its report row's label, when the page words it so that the entry's own label is not part of it. */
   labelRe?: string;
+  /** In a card the fill adds, so the snapshot, taken before any fill, has no box for it. */
+  added?: true;
 }
 
 /**
@@ -120,6 +129,11 @@ export interface CapturedExpected {
    * its consent, which the applicant gave while recording. A replay arrives with that recorded post.
    */
   __arrive?: 'post';
+  /**
+   * `recorded`: the recording holds the answer to the page's upload (the applicant chose the sample's file while
+   * recording), so a replay answers it from there and no stub of ours stands in.
+   */
+  __uploads?: 'recorded';
   /**
    * Session storage a signed-in visitor has on the page's origin, with made-up values: the sign-in the recorded page
    * read its answers with (Oracle Recruiting's `vt`). A replay puts it in place before the page's scripts run.
@@ -290,7 +304,7 @@ function entryRows(report: FillReport, label: string, labelRe: string | undefine
 /** Every selector that gives a control on the page its verdict. */
 export function verdictSelectors(expected: CapturedExpected): string[] {
   const of = (f: CapturedField): string[] => {
-    if (f.added) return [];
+    if (f.added || f.goneInSnapshot) return [];
     if (f.control) return [f.control];
     return f.exists || f.follows ? [] : [f.selector];
   };
@@ -298,7 +312,7 @@ export function verdictSelectors(expected: CapturedExpected): string[] {
     ...Object.values(expected.fields).flatMap(of),
     ...Object.values(expected.__knownGaps ?? {}).flatMap(of),
     ...Object.values(expected.__review ?? {}).flatMap((r) => (r.added ? [] : [r.selector])),
-    ...Object.values(expected.__leaveEmpty ?? {}).map((r) => r.selector),
+    ...Object.values(expected.__leaveEmpty ?? {}).flatMap((r) => (r.added ? [] : [r.selector])),
   ];
 }
 
@@ -544,16 +558,23 @@ const percent = (x: number): string => `${Math.round(1000 * x) / 10}%`;
 
 /** Hosts that send a phone to the same path under /m/: the ones the Moka adapter claims (src/adapters/cnPortals.ts). */
 const PHONE_UNDER_M = /(?:^|\.)mokahr\.com$/;
+// Feishu sends a phone to /m/ just after the portal's own first segment: /campus/resume/… is /campus/m/resume/….
+const PHONE_AFTER_PORTAL = /(?:^|\.)jobs\.feishu\.cn$/;
 
 /**
- * Host and path: a phone capture of a page often lands on it with another query or fragment, and Moka sends a phone
- * to the same path under /m/. On any other site /m/ may be another page, so it stays.
+ * Host and path: a phone capture of a page often lands on it with another query or fragment, Moka sends a phone
+ * to the same path under /m/, and Feishu puts /m/ after the portal's segment. On any other site /m/ may be another
+ * page, so it stays.
  */
 function pageUrl(url: string): string {
   try {
     const u = new URL(url);
     const host = u.hostname.toLowerCase();
-    const route = PHONE_UNDER_M.test(host) ? u.pathname.replace(/^\/m(?=\/)/, '') : u.pathname;
+    const route = PHONE_UNDER_M.test(host)
+      ? u.pathname.replace(/^\/m(?=\/)/, '')
+      : PHONE_AFTER_PORTAL.test(host)
+        ? u.pathname.replace(/^(\/[^/]+)\/m(?=\/)/, '$1')
+        : u.pathname;
     return `${u.host.toLowerCase()}${route.replace(/\/+$/, '')}`;
   } catch {
     return url;

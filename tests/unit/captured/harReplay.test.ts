@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { arrival, pageShell, recordedRequests, sameDocument, stableTwin, type RecordedRequest } from '../../shared/harReplay';
+import { arrival, pageShell, pastSelfRedirect, recordedRequests, sameDocument, stableTwin, type RecordedRequest } from '../../shared/harReplay';
 
 const get = (url: string): RecordedRequest => ({ method: 'GET', url, postData: null });
 const post = (url: string, body: unknown): RecordedRequest => ({
@@ -29,6 +29,35 @@ describe('sameDocument', () => {
     expect(sameDocument('https://jobs.example.test/portal/1?a=2', 'https://jobs.example.test/portal/1?a=1#/x')).toBe(false);
     expect(sameDocument('https://other.example.test/portal/1', 'https://jobs.example.test/portal/1#/x')).toBe(false);
     expect(sameDocument('not a url', 'https://jobs.example.test/portal/1')).toBe(false);
+  });
+});
+
+/** A multipart body as Chrome sends one; Chrome's recording leaves the file's bytes out. */
+const multipart = (boundary: string, parts: { name: string; filename?: string; type?: string; value: string }[]): string =>
+  parts
+    .map(
+      (p) =>
+        `--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"${p.filename ? `; filename="${p.filename}"` : ''}\r\n` +
+        `${p.type ? `Content-Type: ${p.type}\r\n` : ''}\r\n${p.value}\r\n`,
+    )
+    .join('') + `--${boundary}--\r\n`;
+
+describe('stableTwin and a file sent as multipart', () => {
+  const URL_UP = 'https://jobs.example.test/ajax/files/attachTemporary.php';
+  const recorded = post(URL_UP, multipart('----WebKitFormBoundaryAAAA', [{ name: 'upload', filename: 'resume.pdf', type: 'application/pdf', value: '' }]));
+
+  it('answers the same upload from the recording, whatever its boundary and the bytes of its file', () => {
+    const sent = post(URL_UP, multipart('----WebKitFormBoundaryBBBB', [{ name: 'upload', filename: 'resume.pdf', type: 'application/pdf', value: '%PDF-1.4 bytes' }]));
+    expect(stableTwin(sent, [recorded])).toEqual(recorded);
+  });
+
+  it('tells apart another file, another field, or another value beside the file', () => {
+    const other = (parts: Parameters<typeof multipart>[1]) => stableTwin(post(URL_UP, multipart('----X', parts)), [recorded]);
+    expect(other([{ name: 'upload', filename: 'cover.pdf', type: 'application/pdf', value: '' }])).toBeNull();
+    expect(other([{ name: 'attachment', filename: 'resume.pdf', type: 'application/pdf', value: '' }])).toBeNull();
+    const withJob = post(URL_UP, multipart('----A', [{ name: 'job', value: '30' }, { name: 'upload', filename: 'resume.pdf', value: '' }]));
+    expect(stableTwin(post(URL_UP, multipart('----B', [{ name: 'job', value: '31' }, { name: 'upload', filename: 'resume.pdf', value: 'x' }])), [withJob])).toBeNull();
+    expect(stableTwin(post(URL_UP, multipart('----B', [{ name: 'job', value: '30' }, { name: 'upload', filename: 'resume.pdf', value: 'x' }])), [withJob])).toEqual(withJob);
   });
 });
 
@@ -160,5 +189,25 @@ describe('arrival', () => {
   it('gives none when nothing was posted there, or two different answers were', () => {
     expect(arrival(page, [doc(get(page)), doc(post('https://jobs.example.test/other', 'a=1'))])).toBeNull();
     expect(arrival(page, [doc(post(page, 'policyIds=1')), doc(post(page, 'policyIds=2'))])).toBeNull();
+  });
+});
+
+// A site that answers its page with a redirect to that same address (Moka, setting a cookie first) and then with the
+// page. The cookie is scrubbed from the recording, so a replay served the redirect again forever and never loaded.
+describe('pastSelfRedirect', () => {
+  const page = 'https://jobs.example.test/campus/acme/41';
+  const redirect = (url: string, to: string): RecordedRequest => ({ ...get(url), document: true, redirect: to });
+  const doc = (url: string): RecordedRequest => ({ ...get(url), document: true });
+
+  it('answers with the page, past the redirect back to its own address', () => {
+    const recorded = [redirect(page, page), doc(page), get('https://cdn.example.test/app.js')];
+    expect(pastSelfRedirect({ method: 'GET', url: `${page}#/job/1/apply` }, recorded)).toBe(1);
+  });
+
+  it('leaves a redirect elsewhere, and an address with no such loop, to the recording', () => {
+    expect(pastSelfRedirect({ method: 'GET', url: page }, [redirect(page, `${page}/home`), doc(page)])).toBeNull();
+    expect(pastSelfRedirect({ method: 'GET', url: page }, [doc(page)])).toBeNull();
+    // Two different pages behind the loop: no telling which one the replay should get.
+    expect(pastSelfRedirect({ method: 'GET', url: page }, [redirect(page, page), { ...doc(page), answer: '200 a' }, { ...doc(page), answer: '200 b' }])).toBeNull();
   });
 });

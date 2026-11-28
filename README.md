@@ -181,3 +181,7 @@ How recordings, expectations and scoring fit together is in [Development](https:
 ## Documentation
 
 The [wiki](https://github.com/LewisSwan24/resume-autofill/wiki) covers [getting started](https://github.com/LewisSwan24/resume-autofill/wiki/Getting-Started), [the fill report](https://github.com/LewisSwan24/resume-autofill/wiki/Fill-Report), [your resume data](https://github.com/LewisSwan24/resume-autofill/wiki/Resume-Data), [supported sites](https://github.com/LewisSwan24/resume-autofill/wiki/Supported-Sites), [the Android app](https://github.com/LewisSwan24/resume-autofill/wiki/Android-App), [local AI](https://github.com/LewisSwan24/resume-autofill/wiki/Local-AI), [privacy](https://github.com/LewisSwan24/resume-autofill/wiki/Privacy-and-Security), [architecture](https://github.com/LewisSwan24/resume-autofill/wiki/Architecture), [development](https://github.com/LewisSwan24/resume-autofill/wiki/Development) and a [FAQ](https://github.com/LewisSwan24/resume-autofill/wiki/FAQ).
+
+## License
+
+[MIT](LICENSE).

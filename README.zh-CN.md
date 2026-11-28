@@ -181,3 +181,7 @@ sequenceDiagram
 ## 文档
 
 [Wiki](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%A6%96%E9%A1%B5) 里有：[安装与上手](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E8%A3%85%E4%B8%8E%E4%B8%8A%E6%89%8B)、[填写报告](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%A1%AB%E5%86%99%E6%8A%A5%E5%91%8A)、[简历资料](https://github.com/LewisSwan24/resume-autofill/wiki/%E7%AE%80%E5%8E%86%E8%B5%84%E6%96%99)、[支持的网站](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%94%AF%E6%8C%81%E7%9A%84%E7%BD%91%E7%AB%99)、[安卓应用](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E5%8D%93%E5%BA%94%E7%94%A8)、[本机 AI](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9C%AC%E6%9C%BAAI)、[隐私与安全](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%9A%90%E7%A7%81%E4%B8%8E%E5%AE%89%E5%85%A8)、[架构](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9E%B6%E6%9E%84)、[开发](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%BC%80%E5%8F%91) 和 [常见问题](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98)。
+
+## 许可证
+
+[MIT](LICENSE)。

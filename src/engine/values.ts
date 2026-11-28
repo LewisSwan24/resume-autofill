@@ -283,9 +283,36 @@ function periodText(start: string, end: string, locale: Locale): string | null {
   return `${start} - ${end === STILL_GOING ? 'Present' : end}`;
 }
 
+const ASKS_PER_YEAR = /年薪|[（(]\s*年\s*[)）]|每年|annual|per annum|p\.\s?a\.|yearly|per year|a year/i;
+const ASKS_PER_MONTH = /月薪|[（(]\s*月\s*[)）]|每月|monthly|per month|a month/i;
+
+/** The period a salary box says it wants (期望年薪, per month), or null when it does not say. */
+export function salaryPeriodAsked(askedAs: string): 'year' | 'month' | null {
+  if (ASKS_PER_YEAR.test(askedAs)) return 'year';
+  if (ASKS_PER_MONTH.test(askedAs)) return 'month';
+  return null;
+}
+
+/**
+ * A salary figure in the period its box asks for: a monthly figure times twelve for 期望年薪, a yearly one over twelve
+ * for 期望月薪. Null when nothing needs converting: no figure, or a box or a resume that does not say its period.
+ */
+function salaryIn(fieldKey: 'jobIntention.salaryMin' | 'jobIntention.salaryMax', resume: Resume, askedAs: string): ResolvedValue | null {
+  const field = fieldKey === 'jobIntention.salaryMin' ? 'salaryMin' : 'salaryMax';
+  const kept = resume.jobIntention[field];
+  const from = resume.jobIntention.salaryPeriod;
+  const to = salaryPeriodAsked(askedAs);
+  if (typeof kept !== 'number' || !from || !to || from === to) return null;
+  const raw = to === 'year' ? kept * 12 : Math.round(kept / 12);
+  return { raw, source: `jobIntention.${field}` };
+}
+
 function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): ResolvedValue | null {
   const { basics, contact } = resume;
   switch (fieldKey) {
+    case 'jobIntention.salaryMin':
+    case 'jobIntention.salaryMax':
+      return salaryIn(fieldKey, resume, opts.askedAs ?? '');
     case 'basics.fullName': {
       const family = basics.familyName.trim();
       const given = basics.givenName.trim();

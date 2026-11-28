@@ -16,6 +16,7 @@ const zhInput: ResumeInput = {
     gender: 'male',
     birthDate: '2002-03-15',
     ethnicity: '汉族',
+    nationality: '中国',
     politicalStatus: 'league_member',
     idType: 'id_card',
     idNumber: '110101200203150019',
@@ -39,6 +40,10 @@ const zhInput: ResumeInput = {
     acceptAdjustment: true,
     acceptRelocation: true,
     availableFrom: '2026-07',
+    salaryMin: 15000,
+    salaryMax: 20000,
+    salaryCurrency: 'CNY',
+    salaryPeriod: 'month',
   },
   questions: {
     canTravel: true,
@@ -60,22 +65,22 @@ const zhInput: ResumeInput = {
   },
   education: [
     {
-      school: '浙江大学', degree: 'bachelor', educationType: 'full_time', major: '计算机科学与技术',
+      school: '浙江大学', country: '中国', degree: 'bachelor', educationType: 'full_time', major: '计算机科学与技术',
       startDate: '2020-09', endDate: '2024-06', current: false, gpa: '3.8', gpaScale: '4.0', ranking: '5/120',
     },
     {
-      school: '澳大利亚国立大学', schoolEn: 'The Australian National University', degree: 'master', major: '计算机科学',
+      school: '澳大利亚国立大学', schoolEn: 'The Australian National University', country: '澳大利亚', degree: 'master', major: '计算机科学',
       startDate: '2024-07', endDate: '2026-06', current: false,
     },
   ],
   work: [
     {
-      kind: 'internship', company: '腾讯', position: '后端开发实习生', city: '深圳',
+      kind: 'internship', company: '腾讯', department: '后台开发部', position: '后端开发实习生', city: '深圳',
       startDate: '2023-06', endDate: '2023-09', current: false,
       description: '参与内部服务的接口开发与性能优化，编写单元测试并跟进线上问题。',
     },
     {
-      kind: 'internship', company: '字节跳动', position: '数据分析实习生',
+      kind: 'internship', company: '字节跳动', department: '数据平台部', position: '数据分析实习生', city: '北京',
       startDate: '2025-11', endDate: null, current: true,
       description: '负责业务指标的数据清洗与分析，搭建日常监控看板。',
     },

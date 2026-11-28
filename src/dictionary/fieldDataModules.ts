@@ -41,13 +41,14 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'education.degree': s(
     '学历|学位|学历/学位|最高学历|最高学位|学历层次|学历学位|学历水平|受教育程度|教育程度|文化程度|毕业学历',
-    'Degree|Degree level|Degree type|Qualification|Qualification level|Level of education|Education level|Highest level of education|Highest level of tertiary education|Highest qualification|Level of study|Type of degree|Degree/qualification',
+    'Degree|Degree level|Degree type|Qualification|Qualification level|Level of education|Education level|Highest level of education|Highest level of tertiary education|Highest qualification|Highest degree|Highest degree obtained|Highest qualification obtained|Level of study|Type of degree|Degree/qualification',
     '编号|证书|证号|授予|论文|number|certificate|专业|major|name of degree',
   ),
   // Asked on each schooling card: is this one the highest?
   'education.isHighest': s(
     '是否最高学历|是否为最高学历|是否最高学位|是否为最高学位|是否是最高学历|最高学历与否',
-    'Is this your highest degree|Is this your highest qualification|Highest degree?|Highest qualification?',
+    // Not "Highest qualification?": with its mark dropped it reads as the degree asked over a list of degrees.
+    'Is this your highest degree|Is this your highest qualification|Is this the highest degree you hold',
   ),
   'education.educationType': s(
     '学历类型|学历性质|学习形式|学习方式|教育形式|学制类型|培养方式|就读方式|教育类型|全日制/非全日制|是否全日制|学习类型',

@@ -157,7 +157,7 @@ const MIN_HAN_OVERLAP = 0.5;
  * with. So words at the start of a label name its subject only if nothing but a word like 名称 comes after them.
  */
 /** A measure, and the unit a form writes after it in brackets: 实习时长（月）, 工作年限（年）, 期望月薪（元）. */
-const MEASURE_END = /(?:时长|天数|年限|年数|月数|数量|人数|个数|月薪|年薪|薪资|薪酬|工资|期限|周期)$/;
+const MEASURE_END = /(?:时长|天数|年限|年数|月数|数量|人数|个数|月薪|年薪|薪资|薪酬|工资|待遇|期限|周期)$/;
 const UNIT_TAIL = /^(?:年|月|天|日|周|小时|元|万|万元|千元|份|个|人)$/;
 
 function endsOnAnotherSubject(longer: string, shorter: string): boolean {

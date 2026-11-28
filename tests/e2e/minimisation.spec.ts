@@ -89,8 +89,8 @@ test('frames receive only the resume data they need (third-party iframe gets not
   for (const id of [topId, sameOriginId, thirdPartyId]) {
     expect(to(id)[0]?.msg, `frame ${id} is asked first`).toEqual({ type: 'frame:needs' });
   }
-  // the third-party frame got nothing but that question
-  expect(to(thirdPartyId).map((s) => s.msg.type)).toEqual(['frame:needs']);
+  // the third-party frame got nothing but questions: what it needs, and (auto-advance) which step it shows
+  for (const s of to(thirdPartyId)) expect([{ type: 'frame:needs' }, { type: 'frame:stepState' }]).toContainEqual(s.msg);
   for (const s of sent) {
     if (s.frameId === thirdPartyId) expect(JSON.stringify(s.msg)).not.toMatch(/zhiyuan|Zhiyuan|data:/);
   }

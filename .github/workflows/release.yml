@@ -84,7 +84,9 @@ jobs:
           echo "$badging"
           echo "$badging" | grep -q "versionCode='${{ steps.release.outputs.version_code }}' versionName='${{ steps.release.outputs.version }}'" \
             || { echo "::error::the APK's version is not the tag's"; exit 1; }
-          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)"
+          # Older build tools print "Signer #1 certificate ...", newer ones "V2 Signer: certificate ...".
+          cert="$(sed -n 's/^.*certificate SHA-256 digest: \([0-9a-f]\{64\}\).*$/\1/p' certs.txt | head -1)"
+          [ -n "$cert" ] || { echo "::error::could not read the certificate's SHA-256 from apksigner"; exit 1; }
           pinned="$(tr -d '[:space:]' < mobile/signing-cert.sha256 2>/dev/null || true)"
           if [ -z "$pinned" ]; then
             if [ "${{ steps.release.outputs.rehearsal }}" = "true" ]; then

@@ -651,6 +651,30 @@ describe('drafts', () => {
     run = r.session.getState().run;
     expect(run.phase === 'done' && run.report.fields[1]).toMatchObject({ outcome: 'needs_review', note: 'draft', value: '您好！' });
     expect(applies).toEqual(['您好！我改过了。', 'undo']);
+    const sent = kinds(r, 'apply').map((c) => (c.cmd as { origin: string }).origin);
+    expect(sent).toEqual([ORIGIN, ORIGIN]);
+  });
+
+  it('a frame that came back as another site gets no draft, and neither does a run already undone', async () => {
+    const r = await rig();
+    const applies: string[] = [];
+    r.checkIn(1, { main: false });
+    r.checkIn(0);
+    r.pages.set(0, page(needs({ fieldKeys: ['basics.familyName'] })));
+    r.pages.set(1, draftPage(applies));
+    await r.session.fill();
+    await flush();
+    // The frame navigates: it says bye, and another site's document checks in under the same frame.
+    r.emitReply(1, { v: 1, kind: 'bye' });
+    r.checkIn(1, { main: false, origin: 'https://other.example.net' });
+    expect(await r.session.writeDraft('1:cl', 'x')).toBe('gone');
+    r.checkIn(1, { main: false });
+    // The draft frame does not answer undo; the run still counts as undone once it gives up.
+    const undone = r.session.undo();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await undone;
+    expect(await r.session.writeDraft('1:cl', 'x')).toBe('gone');
+    expect(applies).toEqual([]);
   });
 
   it('only a draft row can be written, and only in a frame that is still there', async () => {

@@ -35,6 +35,7 @@ const done = (runId: string, o: { sample?: boolean; undo?: boolean } = {}): Run 
     runId,
     report,
     frames: [0],
+    origins: { 0: 'https://jobs.example.com' },
     handedOver: { fields: [], wholeSections: [], files: [], leaves: 0 },
     countAtFill: 4,
     framesAtFill: 1,

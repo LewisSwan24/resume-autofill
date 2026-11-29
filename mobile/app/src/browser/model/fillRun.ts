@@ -38,6 +38,8 @@ export type RunState =
       report: FillReport;
       /** Frames that received a fill (undo goes to exactly these). */
       frames: number[];
+      /** The origin each of those frames had when it was filled: a draft goes only to a frame still there. */
+      origins: Record<number, string>;
       handedOver: HandedOver;
       countAtFill: number;
       framesAtFill: number;
@@ -237,6 +239,7 @@ export async function executeRun(
     runId,
     report,
     frames: filled,
+    origins: Object.fromEntries(filled.map((frame) => [frame, originOf.get(frame) ?? ''])),
     handedOver: { ...handedOver(pick.resume, sentPlans, fileInfos), otherSites: hostsOf(sentPlans) },
     countAtFill: live.reduce((sum, f) => sum + f.count, 0),
     framesAtFill: live.length,
@@ -286,17 +289,20 @@ export async function executeFillOne(ctx: RunContext, rowKeyOf: string, resume: 
  */
 export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { text: string } | { undo: true }): Promise<'ok' | 'gone' | 'failed'> {
   const run = ctx.getRun();
-  if (run.phase !== 'done') return 'gone';
+  if (run.phase !== 'done' || run.undo) return 'gone';
   const colon = rowKeyOf.indexOf(':');
   const frame = Number(rowKeyOf.slice(0, colon));
   const fieldId = rowKeyOf.slice(colon + 1);
   const row = run.report.fields.find((f) => (f.frameId ?? 0) === frame && f.fieldId === fieldId);
   const live = ctx.frames().find((f) => f.frame === frame);
-  if (colon < 0 || !row || row.note !== 'draft' || !live) return 'gone';
+  // The draft holds resume text: it goes only to the document of the site the fill went to.
+  const origin = run.origins[frame];
+  if (colon < 0 || !row || row.note !== 'draft' || !live || !origin || live.origin !== origin) return 'gone';
   const generation = ctx.generation();
-  const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, ...change }), ctx.timeouts.undo);
+  const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, origin, ...change }), ctx.timeouts.undo);
   const now = ctx.getRun();
   if (ctx.generation() !== generation || now.phase !== 'done' || now.runId !== run.runId) return 'gone';
+  if (answer?.kind === 'error' && answer.code === 'wrong_origin') return 'gone';
   if (answer?.kind !== 'applied' || answer.row.fieldId !== fieldId) return 'failed';
   const updated: FieldReport = { ...(answer.row as FieldReport), frameId: frame };
   const fields = now.report.fields.map((f) => ((f.frameId ?? 0) === frame && f.fieldId === fieldId ? updated : f));

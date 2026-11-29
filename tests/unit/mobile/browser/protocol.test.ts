@@ -156,7 +156,7 @@ describe('decodeAppCommand', () => {
     clear: { v: 1, kind: 'clear' },
     step: { v: 1, kind: 'step', reqId: 'q5' },
     press: { v: 1, kind: 'press', reqId: 'q6' },
-    apply: { v: 1, kind: 'apply', reqId: 'q7', fieldId: 'c1', text: '您好！' },
+    apply: { v: 1, kind: 'apply', reqId: 'q7', fieldId: 'c1', origin: 'https://jobs.example.com', text: '您好！' },
   };
 
   it('a fill may carry the person’s answer templates', () => {
@@ -170,12 +170,14 @@ describe('decodeAppCommand', () => {
   });
 
   it('an apply writes a text into one box or takes it back, never both and never neither', () => {
-    const undo = decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', undo: true }));
+    const undo = decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', origin: 'https://jobs.example.com', fieldId: 'c1', undo: true }));
     expect(undo?.kind === 'apply' && undo.undo).toBe(true);
-    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', text: 'x', undo: true }))).toBeNull();
-    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1' }))).toBeNull();
-    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', text: 'x'.repeat(MAX_DRAFT + 1) }))).toBeNull();
-    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: '', text: 'x' }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', origin: 'https://jobs.example.com', fieldId: 'c1', text: 'x', undo: true }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', origin: 'https://jobs.example.com', fieldId: 'c1' }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', origin: 'https://jobs.example.com', fieldId: 'c1', text: 'x'.repeat(MAX_DRAFT + 1) }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', origin: 'https://jobs.example.com', fieldId: '', text: 'x' }))).toBeNull();
+    // Like a fill, it names the origin it is meant for.
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', text: 'x' }))).toBeNull();
   });
 
   it('a fill may say to write sensitive fields and to fill only some fields', () => {

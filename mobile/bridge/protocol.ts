@@ -187,7 +187,16 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('press'), reqId }),
   /** Write a text into one box from the report sheet (a draft the person read), or take the last such write back. */
   z
-    .strictObject({ ...base, kind: z.literal('apply'), reqId, fieldId, text: z.string().max(MAX_DRAFT).optional(), undo: z.literal(true).optional() })
+    .strictObject({
+      ...base,
+      kind: z.literal('apply'),
+      reqId,
+      fieldId,
+      /** The origin the fill went to; a document with any other origin refuses, as it does a fill. */
+      origin: z.string().max(2048),
+      text: z.string().max(MAX_DRAFT).optional(),
+      undo: z.literal(true).optional(),
+    })
     .refine((c) => (c.text === undefined) !== (c.undo === undefined)),
 ]);
 

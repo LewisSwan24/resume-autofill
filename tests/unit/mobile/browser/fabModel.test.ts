@@ -20,6 +20,7 @@ const done = (over: Partial<Extract<RunState, { phase: 'done' }>> = {}): RunStat
   runId: 'r',
   report: { url: '', startedAt: 0, finishedAt: 0, fields, counts: countOutcomes(fields) },
   frames: [0],
+  origins: { 0: 'https://jobs.example.com' },
   handedOver: { fields: [], wholeSections: [], files: [], total: 0, otherSites: [] },
   countAtFill: 12,
   framesAtFill: 1,

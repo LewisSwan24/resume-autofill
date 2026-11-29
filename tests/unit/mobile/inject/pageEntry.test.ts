@@ -303,19 +303,31 @@ describe('page entry – drafts written from the report sheet', () => {
     expect(box.value).toBe('');
 
     box.value = 'mine';
-    b.send({ v: 1, kind: 'apply', reqId: 'a1', fieldId: row.fieldId, text: '改过的求职信' });
+    b.send({ v: 1, kind: 'apply', reqId: 'a1', origin: 'https://jobs.example.com', fieldId: row.fieldId, text: '改过的求职信' });
     expect(await b.reply('a1')).toMatchObject({ kind: 'applied', row: { fieldId: row.fieldId, outcome: 'filled', note: 'draft' } });
     expect(box.value).toBe('改过的求职信');
 
-    b.send({ v: 1, kind: 'apply', reqId: 'a2', fieldId: row.fieldId, undo: true });
+    b.send({ v: 1, kind: 'apply', reqId: 'a2', origin: 'https://jobs.example.com', fieldId: row.fieldId, undo: true });
     expect(await b.reply('a2')).toMatchObject({ kind: 'applied', row: { fieldId: row.fieldId, outcome: 'needs_review', note: 'draft', value: row.value } });
     expect(box.value).toBe('mine');
+  });
+
+  it('refuses an apply meant for another origin: the frame navigated after the fill', async () => {
+    setPage(COVER);
+    const b = await boot();
+    const subset = buildResumeSubset(resume, computeFrameNeeds(document));
+    b.send({ v: 1, kind: 'fill', reqId: 'd2', runId: 'run1', origin: 'https://jobs.example.com', resume: subset, files: {}, answerTemplates: { zh: { coverLetter: '模板。' } } });
+    const m = (await b.reply('d2')) as unknown as { report: { fields: Row[] } };
+    const row = m.report.fields.find((f) => f.fieldKey === 'answers.coverLetter')!;
+    b.send({ v: 1, kind: 'apply', reqId: 'a4', origin: 'https://evil.example.net', fieldId: row.fieldId, text: '求职信' });
+    expect(await b.reply('a4')).toEqual({ v: 1, kind: 'error', reqId: 'a4', code: 'wrong_origin' });
+    expect((document.getElementById('cl') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('an apply to a box the page does not know answers with its row unchanged, not an error', async () => {
     setPage(COVER);
     const b = await boot();
-    b.send({ v: 1, kind: 'apply', reqId: 'a3', fieldId: 'c99999', text: 'x' });
+    b.send({ v: 1, kind: 'apply', reqId: 'a3', origin: 'https://jobs.example.com', fieldId: 'c99999', text: 'x' });
     expect(await b.reply('a3')).toMatchObject({ kind: 'applied', row: { fieldId: 'c99999', outcome: 'no_control' } });
   });
 });

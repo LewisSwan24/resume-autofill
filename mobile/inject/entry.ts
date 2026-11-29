@@ -217,6 +217,10 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
       }
       case 'apply': {
         // A draft the person read in the report sheet, written into its box, or the last such write taken back.
+        if (command.origin !== globalThis.location?.origin) {
+          post({ v, kind: 'error', reqId: command.reqId, code: 'wrong_origin' });
+          return;
+        }
         try {
           const request = command.undo ? { fieldId: command.fieldId, undo: true } : { fieldId: command.fieldId, text: command.text ?? '' };
           post({ v, kind: 'applied', reqId: command.reqId, row: rowToWire(await h.apply(request)) });

@@ -356,15 +356,15 @@ describe('Settings: about and privacy', () => {
     expect(within(screen.getByRole('dialog')).getByText('网申简历填写')).toBeTruthy();
   });
 
-  it('privacy row opens the privacy page, which has all six sections', async () => {
+  it('privacy row opens the privacy page, which has all seven sections', async () => {
     await renderSettings();
     fireEvent.click(screen.getByRole('button', { name: /^隐私说明/ }));
     expect(await screen.findByRole('heading', { level: 1, name: '隐私说明' })).toBeTruthy();
     const zhHeads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
-    expect(zhHeads).toEqual(['资料存在哪里', '不上传', '不替你提交', '填写时交出什么', '导出的文件', '随时删除']);
+    expect(zhHeads).toEqual(['资料存在哪里', '不上传', '不替你提交', '填写时交出什么', '导出的文件', '随时删除', '权限']);
     setLanguage('en');
     expect(await screen.findByRole('heading', { level: 1, name: 'Privacy' })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(7);
     expect(screen.getByRole('heading', { level: 2, name: 'Nothing is uploaded' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
@@ -377,7 +377,21 @@ describe('Settings: about and privacy', () => {
     for (const start of ['网申记录（公司、岗位', '只有你回到 App、剪贴板里有新的链接时', '截止提醒由手机系统按时发出', '加到桌面的图标和长按 App 图标']) {
       expect(screen.getByText((text) => text.startsWith(start))).toBeTruthy();
     }
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(7);
+  });
+
+  it('the privacy page says what each permission is for, how sync travels, and where the full policy is', async () => {
+    await renderSettings();
+    fireEvent.click(screen.getByRole('button', { name: /^隐私说明/ }));
+    await screen.findByRole('heading', { level: 1, name: '隐私说明' });
+    const permissions = screen.getByRole('region', { name: '权限' });
+    const lines = within(permissions).getAllByRole('paragraph').map((p) => p.textContent ?? '');
+    expect(lines.slice(0, 3).map((l) => l.split('：')[0])).toEqual(['网络', '通知', '开机后运行']);
+    expect(lines[3]).toContain('github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.zh-CN.md');
+    expect(screen.getByText((text) => text.startsWith('同步只在你的局域网里'))).toBeTruthy();
+    setLanguage('en');
+    const en = await screen.findByRole('region', { name: 'Permissions' });
+    expect(within(en).getAllByRole('paragraph')[3]!.textContent).toContain('github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.md');
   });
 });
 

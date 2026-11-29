@@ -35,6 +35,8 @@ const STATUS_TEXT: Record<Outcome, MessageKey> = {
   no_control: 'help.status.no_control',
 };
 
+/** The manifest's permissions, each with what it is for (the stores ask the same). */
+const PERMISSIONS = ['help.privacy.perm.storage', 'help.privacy.perm.sidePanel', 'help.privacy.perm.webNavigation', 'help.privacy.perm.allSites'] as const;
 const FAQ = ['button', 'missed', 'wrong', 'file', 'stale', 'language'] as const;
 
 function Section({ id, children }: { id: SectionId; children: ReactNode }) {
@@ -125,7 +127,19 @@ export default function App() {
         <Section id="privacy">
           <p>{t('help.privacy.local')}</p>
           <p>{t('help.privacy.noSubmit')}</p>
+          <p>{t('help.privacy.network')}</p>
+          <p>{t('help.privacy.permissionsLead')}</p>
+          <ul className="raf-doc-list">
+            {PERMISSIONS.map((key) => (
+              <li key={key}>{t(key)}</li>
+            ))}
+          </ul>
           <p className="raf-doc-muted">{t('help.privacy.backup')}</p>
+          <p>
+            <a href={t('help.privacy.fullUrl')} target="_blank" rel="noreferrer">
+              {t('help.privacy.full')}
+            </a>
+          </p>
         </Section>
 
         <Section id="faq">

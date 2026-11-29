@@ -83,6 +83,27 @@ describe('Help page', () => {
     expect(text).toMatch(/never presses Submit/);
   });
 
+  it('says what goes over the network, what each permission is for, and links the full policy', async () => {
+    await renderHelp();
+    const privacy = section('Privacy');
+    expect(privacy.textContent).toMatch(/make no network requests/);
+    const permissions = within(privacy).getAllByRole('listitem').map((li) => li.textContent ?? '');
+    expect(permissions).toHaveLength(4);
+    expect(permissions[0]).toMatch(/^storage, unlimitedStorage: /);
+    expect(permissions[3]).toMatch(/^Access to all sites: /);
+    const full = within(privacy).getByRole('link', { name: 'Full privacy policy' });
+    expect(full.getAttribute('href')).toBe('https://github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.md');
+    expect(full.getAttribute('target')).toBe('_blank');
+    expect(full.getAttribute('rel')).toBe('noreferrer');
+  });
+
+  it('links the Chinese policy in Chinese', async () => {
+    setLanguage('zh');
+    await renderHelp(makeProfile('zh'));
+    const full = within(section('隐私')).getByRole('link', { name: '完整的隐私说明' });
+    expect(full.getAttribute('href')).toBe('https://github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.zh-CN.md');
+  });
+
   it('answers the common problems as question and answer pairs', async () => {
     await renderHelp();
     const questions = within(section('Troubleshooting')).getAllByRole('heading', { level: 3 });

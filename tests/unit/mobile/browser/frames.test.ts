@@ -138,6 +138,21 @@ describe('reply book', () => {
     await expect(undo).resolves.toBeNull();
   });
 
+  it('hands an answer that came after its timeout to onLate, with or without a trace, once', () => {
+    const late: unknown[] = [];
+    const book = createReplyBook({ onLate: (frame, kind, message) => late.push([frame, kind, message.kind]) });
+    void book.wait(1, 'b', 'fill');
+    void book.wait(2, 'c', 'fill');
+    book.forget('b');
+    book.forget('c', 'undelivered');
+    const answer = reply({ v: 1, kind: 'error', reqId: 'b', code: 'fill_failed' });
+    expect(book.settle(2, answer)).toBe(false);
+    expect(book.settle(1, answer)).toBe(false);
+    expect(book.settle(1, answer)).toBe(false);
+    expect(book.settle(2, reply({ v: 1, kind: 'error', reqId: 'c', code: 'fill_failed' }))).toBe(false);
+    expect(late).toEqual([[1, 'fill', 'error']]);
+  });
+
   it('traces each round trip: kind, frame, time taken and how it ended, and an answer that came after its timeout', () => {
     let now = 1000;
     const seen: unknown[] = [];

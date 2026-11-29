@@ -115,7 +115,7 @@ export function unreachableCount(state: FramesState): number {
 // ---------------------------------------------------------------- outstanding requests
 
 export type RequestKind = 'needs' | 'fill' | 'focus' | 'undo' | 'step' | 'press' | 'apply';
-type Reply = PageMessageOf<'needs' | 'report' | 'focused' | 'undone' | 'error' | 'step' | 'pressed' | 'applied'>;
+export type Reply = PageMessageOf<'needs' | 'report' | 'focused' | 'undone' | 'error' | 'step' | 'pressed' | 'applied'>;
 
 const ANSWERS: Readonly<Record<RequestKind, readonly Reply['kind'][]>> = {
   needs: ['needs', 'error'],
@@ -144,15 +144,22 @@ export interface BridgeTraceEntry {
   kind: RequestKind;
   frame: number;
   ms: number;
-  /** late: the answer came after the request had timed out, and was dropped. */
+  /** late: the answer came after the request had timed out (a fill report still goes into its run's report). */
   outcome: 'answered' | 'error' | 'timeout' | 'undelivered' | 'cancelled' | 'late';
 }
 
-/** Timed-out requests remembered so a late answer can still be traced; the oldest go first. */
+/** Timed-out requests remembered so a late answer can still be traced and used; the oldest go first. */
 const LATE_MEMORY = 50;
 
-export function createReplyBook(options: { trace?: (entry: BridgeTraceEntry) => void; now?: () => number } = {}): ReplyBook {
-  const { trace } = options;
+export function createReplyBook(
+  options: {
+    trace?: (entry: BridgeTraceEntry) => void;
+    now?: () => number;
+    /** An answer that came after its request timed out (once per request): a fill may still report what it did. */
+    onLate?: (frame: number, kind: RequestKind, message: Reply) => void;
+  } = {},
+): ReplyBook {
+  const { trace, onLate } = options;
   const now = options.now ?? (() => Date.now());
   type Open = { frame: number; kind: RequestKind; at: number };
   const open = new Map<string, Open & { resolve: (r: Reply | null) => void }>();
@@ -173,6 +180,7 @@ export function createReplyBook(options: { trace?: (entry: BridgeTraceEntry) => 
         if (gone && gone.frame === frame && (ANSWERS[gone.kind] as readonly string[]).includes(message.kind)) {
           timedOut.delete(message.reqId);
           note(gone, 'late');
+          onLate?.(frame, gone.kind, message as Reply);
         }
         return false;
       }
@@ -188,7 +196,7 @@ export function createReplyBook(options: { trace?: (entry: BridgeTraceEntry) => 
       if (!entry) return;
       open.delete(reqId);
       note(entry, reason);
-      if (trace && reason === 'timeout') {
+      if (reason === 'timeout') {
         timedOut.set(reqId, entry);
         if (timedOut.size > LATE_MEMORY) timedOut.delete(timedOut.keys().next().value as string);
       }

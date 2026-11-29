@@ -48,6 +48,8 @@ export type RunState =
       undo: UndoResult | null;
       /** Frames that got the payload but sent no report (timed out or the report was dropped): they may have changed. */
       unanswered: number;
+      /** Each frame's own report, so one that comes late can be merged in. */
+      parts?: readonly FramePart[];
       /** The fill language had no resume of its own. */
       fallback: boolean;
       /** Filled with the made-up sample resume. */
@@ -246,9 +248,25 @@ export async function executeRun(
     stepAtFill: live.find((f) => f.main)?.step ?? null,
     undo: null,
     unanswered: filled.length - parts.length,
+    parts,
     fallback: pick.fallback,
     sample: pick.sample,
   });
+}
+
+/**
+ * A frame's fill report that came after the run stopped waiting for it: it joins the report, and the frame no longer
+ * counts as unanswered. Null when it does not belong: another run, an undone run, a frame that got no fill or has
+ * reported already.
+ */
+export function withLateReport(run: RunState, frame: number, answer: { runId: string; report: FillReport }, main: boolean): RunState | null {
+  if (run.phase !== 'done' || run.undo || answer.runId !== run.runId) return null;
+  const before = run.parts ?? [];
+  if (!run.frames.includes(frame) || before.some((p) => p.frameId === frame)) return null;
+  const parts = [...before, { frameId: frame, report: answer.report }];
+  const merged = mergeFrameReports(parts);
+  const url = main ? answer.report.url : before.length > 0 ? run.report.url : merged.url;
+  return { ...run, parts, report: { ...merged, url }, unanswered: Math.max(0, run.unanswered - 1) };
 }
 
 /**

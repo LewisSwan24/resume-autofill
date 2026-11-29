@@ -357,6 +357,97 @@ describe('fill run – edge cases', () => {
     expect(after.phase === 'done' && after.undo).toEqual({ restored: ['0:c1'], manual: [], addedCards: 0 });
   });
 
+  /** A fill report the page sends on its own, for a fill command it got earlier. */
+  type FillCommand = Extract<AppCommand, { kind: 'fill' }>;
+  const lateReport = (cmd: FillCommand, rows: string[]) => {
+    const fields = rows.map(filledRow);
+    return { v: 1, kind: 'report', reqId: cmd.reqId, runId: cmd.runId, report: { url: URL_, startedAt: 1, finishedAt: 2, fields, counts: countOutcomes(fields) } };
+  };
+  const fillsTo = (r: Rig, frame: number) =>
+    r.commands.flatMap((c) => (c.frame === frame && c.cmd.kind === 'fill' ? [c.cmd] : []));
+
+  it('a report that comes after the fill timed out goes into the report, and the warning goes away', async () => {
+    const r = await rig();
+    r.checkIn(0);
+    const answersNeedsOnly = page(needs({ fieldKeys: ['contact.email'] }));
+    r.pages.set(0, (cmd) => (cmd.kind === 'fill' ? 'silent' : answersNeedsOnly(cmd)));
+    await r.session.fill();
+    await flush();
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(r.session.getState().run).toMatchObject({ phase: 'done', unanswered: 1 });
+    r.emitReply(0, lateReport(fillsTo(r, 0)[0]!, ['c1', 'c2']));
+    await flush();
+    const run = r.session.getState().run;
+    expect(run.phase).toBe('done');
+    if (run.phase !== 'done') return;
+    expect(run.unanswered).toBe(0);
+    expect(run.report.fields.map((f) => f.fieldId)).toEqual(['c1', 'c2']);
+    expect(run.report.counts.filled).toBe(2);
+    expect(run.frames).toEqual([0]);
+  });
+
+  it('a late report of a frame that already reported, or of a frame that got no fill, changes nothing', async () => {
+    const r = await rig();
+    r.checkIn(0);
+    r.pages.set(0, page(needs({ fieldKeys: ['contact.email'] })));
+    await r.session.fill();
+    await flush();
+    const before = r.session.getState().run;
+    r.emitReply(0, lateReport(fillsTo(r, 0)[0]!, ['c1', 'c2', 'c3']));
+    r.emitReply(5, lateReport(fillsTo(r, 0)[0]!, ['c4']));
+    await flush();
+    expect(r.session.getState().run).toBe(before);
+  });
+
+  it('a late report after undo, or after the next fill started, is ignored', async () => {
+    const r = await rig();
+    r.checkIn(0);
+    const answersNeedsOnly = page(needs({ fieldKeys: ['contact.email'] }));
+    r.pages.set(0, (cmd) => (cmd.kind === 'fill' ? 'silent' : answersNeedsOnly(cmd)));
+    await r.session.fill();
+    await flush();
+    await vi.advanceTimersByTimeAsync(30_001);
+    const first = fillsTo(r, 0)[0]!;
+    // after undo
+    r.pages.set(0, (cmd) => (cmd.kind === 'undo' ? { v: 1, kind: 'undone', reqId: cmd.reqId, runId: cmd.runId, restored: ['c1'], manual: [], addedCards: 0 } : answersNeedsOnly(cmd)));
+    await r.session.undo();
+    await flush();
+    r.emitReply(0, lateReport(first, ['c1']));
+    await flush();
+    const undone = r.session.getState().run;
+    expect(undone.phase === 'done' && [undone.unanswered, undone.report.fields.length]).toEqual([1, 0]);
+    // after the next fill
+    r.pages.set(0, page(needs({ fieldKeys: ['contact.email'] }), ['c9']));
+    await r.session.fill();
+    await flush();
+    r.emitReply(0, lateReport(first, ['c1']));
+    await flush();
+    const next = r.session.getState().run;
+    expect(next.phase === 'done' && next.report.fields.map((f) => f.fieldId)).toEqual(['c9']);
+  });
+
+  it('a late report that comes while another frame is still filling is kept for the end of the run', async () => {
+    const r = await rig();
+    r.checkIn(0);
+    r.checkIn(1, { main: false });
+    const answersNeeds = page(needs({ fieldKeys: ['contact.email'] }));
+    r.pages.set(0, (cmd) => (cmd.kind === 'fill' ? 'silent' : answersNeeds(cmd)));
+    r.pages.set(1, (cmd) => (cmd.kind === 'fill' ? 'silent' : answersNeeds(cmd)));
+    await r.session.fill();
+    await flush();
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(r.session.getState().run.phase).toBe('filling');
+    r.emitReply(0, lateReport(fillsTo(r, 0)[0]!, ['c1']));
+    await flush();
+    r.emitReply(1, lateReport(fillsTo(r, 1)[0]!, ['c2']));
+    await flush();
+    const run = r.session.getState().run;
+    expect(run.phase).toBe('done');
+    if (run.phase !== 'done') return;
+    expect(run.unanswered).toBe(0);
+    expect(run.report.fields.map((f) => `${f.frameId}:${f.fieldId}`).sort()).toEqual(['0:c1', '1:c2']);
+  });
+
   it('a report from every frame leaves unanswered at 0', async () => {
     const r = await rig();
     r.checkIn(0);

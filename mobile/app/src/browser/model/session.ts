@@ -30,12 +30,13 @@ import { displayHost } from './displayHost';
 import { fabModel, joinA11y, type EngineState, type FabView, type Msg } from './fabModel';
 import { MARGIN, anchorFromDrop, placeFab, toAreaBoxes, type Anchor, type Box, type Size } from './fabPlacement';
 import { pickResume, type ResumeChoice } from './fillPlan';
-import { askFrame, executeDraft, executeFillOne, executeRun, executeUndo, isRunActive, type RunContext, type RunState } from './fillRun';
+import { askFrame, executeDraft, executeFillOne, executeRun, executeUndo, isRunActive, withLateReport, type RunContext, type RunState } from './fillRun';
 import { checkInbound, createReplyBook, removeFrame, unreachableCount, type BridgeTraceEntry, type FrameEntry } from './frames';
 import { buildReportModel, type ReportModel } from './reportModel';
 import { decideExternal, type ExternalDecision } from './urlPolicy';
 import { ADVANCE_DEFAULTS, runAutoAdvance, stopAutoAdvance, type PressResult, type StepState } from '../../../../../src/background/autoAdvance';
 import type { FillRequestResponse } from '../../../../../src/messaging/protocol';
+import type { FillReport } from '../../../../../src/engine/types';
 import { recordStep, stepNumber, summarizeStep, type AdvanceView, type WizardState } from './advance';
 
 export type { ResumeChoice } from './fillPlan';
@@ -381,7 +382,14 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
     undo: deps.timeouts?.undo ?? UNDO_TIMEOUT_MS,
     focus: deps.timeouts?.focus ?? FOCUS_TIMEOUT_MS,
   };
-  const book = createReplyBook(deps.trace ? { trace: deps.trace } : {});
+  // A fill report that comes after its frame timed out: into the finished run's report, or held until the run ends.
+  const lateFills: { runId: string; frame: number; report: FillReport }[] = [];
+  const book = createReplyBook({
+    ...(deps.trace ? { trace: deps.trace } : {}),
+    onLate: (frame, kind, message) => {
+      if (kind === 'fill' && message.kind === 'report') takeLateFill(frame, message.runId, message.report as FillReport);
+    },
+  });
   const listeners = new Set<() => void>();
   const tapListeners = new Set<(e: FabTapEvent) => void>();
   const scrimListeners = new Set<() => void>();
@@ -604,7 +612,8 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
       return { info: file.info, data: { name: file.info.name, type, dataUrl: `data:${type};base64,${toBase64(file.bytes)}` } };
     },
     getRun: () => state.run,
-    setRun: (run) => {
+    setRun: (next) => {
+      const run = next.phase === 'done' ? withHeldLateFills(next) : next;
       patch({ run });
       if (run.phase === 'done' && !run.undo && !stepChecks.has(run.runId)) stepChecks.set(run.runId, checkStep(run));
     },
@@ -618,6 +627,23 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
         largeAnswer = resolve;
       }),
   };
+
+  const isMainFrame = (frame: number) => state.frames.some((f) => f.frame === frame && f.main);
+
+  function takeLateFill(frame: number, runId: string, report: FillReport): void {
+    const run = state.run;
+    if (isRunActive(run) && 'runId' in run && run.runId === runId) {
+      lateFills.push({ runId, frame, report });
+      return;
+    }
+    const next = withLateReport(run, frame, { runId, report }, isMainFrame(frame));
+    if (next) patch({ run: next });
+  }
+
+  function withHeldLateFills(run: RunState): RunState {
+    const held = lateFills.splice(0);
+    return held.reduce((r, l) => withLateReport(r, l.frame, l, isMainFrame(l.frame)) ?? r, run);
+  }
 
   function resolveLarge(go: boolean): void {
     const answer = largeAnswer;

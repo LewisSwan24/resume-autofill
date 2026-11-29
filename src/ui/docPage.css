@@ -85,6 +85,16 @@ body {
 .raf-doc-card p {
   margin: 0;
 }
+/* A link in a card (the full privacy policy): the accent colour, underlined. */
+.raf-doc-card a {
+  color: var(--raf-color-primary);
+  text-underline-offset: 0.2em;
+}
+.raf-doc-card a:focus-visible {
+  outline: var(--raf-focus-ring-width) solid var(--raf-color-focus);
+  outline-offset: var(--raf-focus-ring-offset);
+  border-radius: var(--raf-radius-xs);
+}
 .raf-doc-muted {
   color: var(--raf-color-text-muted);
   font-size: var(--raf-font-size-md);

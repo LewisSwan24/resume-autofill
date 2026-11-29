@@ -1,0 +1,76 @@
+# Chrome Web Store: English listing
+
+## Name
+
+网申简历一键填写助手 / Resume Autofill
+
+## Summary
+
+The store takes the manifest's `description` and the dashboard cannot change it. It is now:
+
+> One-click autofill of job application forms from a locally stored resume.
+
+To change it, edit `description` in `wxt.config.ts` (132 characters at most).
+
+## Description
+
+Open an application page, press the button on the page, and the form is filled from the resume you keep in the extension.
+
+What it does
+• One-click fill: every frame of the form is filled. When the form has too few education, work or project entries, it adds them; your resume, photo, transcript and portfolio files go to the matching upload boxes.
+• No guessing: a field it is not sure about is left empty and outlined for you to check. It never touches captchas, consent boxes or referral codes.
+• Fill report: every field's result (filled, needs review, not recognised and so on), with a jump to the field so you can change it.
+• Multi-page forms: it presses the page's own Next and fills page by page, and always stops before the final submit.
+• Two languages: keep a Chinese and an English resume as a pair; one switch changes the resume and the interface.
+• Local import: reads a PDF or Word resume on your own computer and asks you to confirm each value before saving.
+• Also: several resumes, an encrypted vault, sync between your devices on your local network, an application tracker, and templates for long answers.
+
+Works on Chinese campus-recruiting platforms and on international applicant tracking systems; a general engine handles other sites.
+
+Privacy
+• Resumes and attachments stay in this browser. Nothing is uploaded, there is no account and no analytics.
+• The extension only fills in. It never presses Submit for you.
+• Full policy: https://github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.md
+
+Open source (MIT): https://github.com/LewisSwan24/resume-autofill
+
+## Category and languages
+
+- Category: Tools
+- Languages: Chinese (Simplified), English
+
+## Privacy practices tab
+
+**Single purpose**
+
+Fill in job application web forms from a resume the user keeps locally in the extension.
+
+**Permission justifications**
+
+| Permission | Justification |
+|---|---|
+| `storage` | Keeps the user's resumes and settings in the browser. |
+| `unlimitedStorage` | Attachments (resume PDF, photo, portfolio) can exceed the default quota. |
+| `sidePanel` | The side panel shows the fill report and each field's result. |
+| `webNavigation` | Finds the frames of a page, so an application form inside an embedded frame can be filled. |
+| Host permission (all sites) | Application forms are on thousands of different recruiting sites that cannot be listed in advance. The extension reads a page's form fields to count what it can fill, and writes into them only when the user presses Fill. |
+
+**Remote code**: No. Every script ships inside the extension package.
+
+**Data usage**
+
+The form asks which kinds of user data the item collects. The extension handles a resume (name, contact details,
+education, work history) and the files the user attaches, but keeps them in the browser and never sends them to the
+developer or anyone else. Recommended answers:
+
+- Personally identifiable information: tick it. The extension stores it locally and enters it into forms the user
+  chooses.
+- Every other type (health, financial and payment, authentication, personal communications, location, web
+  history, user activity, website content): leave unticked.
+- Certify all three: not sold to third parties; not used or transferred for purposes unrelated to the single
+  purpose; not used or transferred to determine creditworthiness or for lending.
+
+Read the form's current wording before submitting: if it defines "collect" as sending data off the device only, the
+first box can stay unticked too.
+
+**Privacy policy URL**: https://github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.md

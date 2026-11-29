@@ -15,6 +15,7 @@
     "e2e": "pnpm build && playwright test --project=e2e",
     "e2e:headed": "pnpm build && playwright test --project=e2e --headed",
     "visual": "pnpm build && playwright test --project=visual",
+    "store:screenshots": "pnpm build && playwright test --project=store",
     "typecheck": "wxt prepare && tsc --noEmit && tsc --noEmit -p fixtures/synthetic/tsconfig.json",
     "postinstall": "wxt prepare",
     "fixtures:dev": "vite --config fixtures/synthetic/vite.config.ts",

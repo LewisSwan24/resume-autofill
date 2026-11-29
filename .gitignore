@@ -43,3 +43,6 @@ DerivedData/
 *.keystore
 *.p12
 *.mobileprovision
+
+# Store screenshots are generated (pnpm store:screenshots, the device test with RAF_STORE_SHOTS=1) and uploaded by hand
+store/screenshots/

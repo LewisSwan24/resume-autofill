@@ -9,20 +9,24 @@ export const EXT = process.env.RAF_EXT_DIR
   : path.join(ROOT, '.output', 'chrome-mv3');
 
 interface ExtensionFixtures {
+  /** Chromium's own interface language (`--lang`), for pictures whose browser parts must match: unset keeps the machine's. */
+  browserLang: string | undefined;
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;
 }
 
 export const test = base.extend<ExtensionFixtures>({
+  browserLang: [undefined, { option: true }],
   // Extensions need a persistent context and the full (new-headless) Chromium,
   // not the headless shell: hence channel 'chromium'.
-  context: async ({ headless }, use) => {
+  context: async ({ headless, browserLang }, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       // `headless` is Playwright's built-in option (false with --headed); HEADED=1 also forces a window.
       headless: headless && !process.env.HEADED,
-      args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+      args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, ...(browserLang ? [`--lang=${browserLang}`] : [])],
+      ...(browserLang ? { locale: browserLang } : {}),
     });
     await use(context);
     await context.close();

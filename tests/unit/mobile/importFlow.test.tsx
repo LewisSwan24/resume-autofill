@@ -108,7 +108,7 @@ describe('import flow', () => {
     expect(within(sheet).getByText('3 份简历')).toBeTruthy();
     expect(within(sheet).getByText('有 1 份和手机上的同一份简历内容不同，合并时会另存为副本。')).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: '合并：加到现有简历里' }));
-    await waitFor(() => expect(titles()).toBe('简历一|简历二|简历二（导入）|English'));
+    await waitFor(() => expect(titles()).toBe('简历二（导入）|English|简历一|简历二'));
     expect(toastText()).toContain('已加入 2 份简历，1 份已有');
     expect(onImported).toHaveBeenCalledTimes(1);
   });

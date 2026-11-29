@@ -234,7 +234,7 @@ function Options({ autosaveDelayMs }: AppProps) {
     }
     // Read only now: the profile may have changed while the file was being stored.
     const current = latest.current;
-    const next = current && addResume(current, setAttachment(draftToResume(draft, { id, title }), 'resumeFileId', fileId), { activate: true });
+    const next = current && addResume(current, setAttachment(draftToResume(draft, { id, title }), 'resumeFileId', fileId), { activate: true, first: true });
     if (!next || validateProfile(next).length > 0) {
       await deleteFile(fileId).catch(() => undefined);
       stopped({ kind: next ? 'other_resume' : 'store' });

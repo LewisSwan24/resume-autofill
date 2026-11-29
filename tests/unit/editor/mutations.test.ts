@@ -144,6 +144,12 @@ describe('resumes in a profile', () => {
     expect(addResume(one, resume('b'), { activate: true }).activeResumeId).toBe('b');
   });
 
+  it('addResume puts the new resume first when asked (an import), else last', () => {
+    const one = addResume(ProfileSchema.parse({ schemaVersion: 1 }), resume('a'));
+    expect(addResume(one, resume('b')).resumes.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(addResume(one, resume('b'), { first: true }).resumes.map((r) => r.id)).toEqual(['b', 'a']);
+  });
+
   it('removeResume clears links and moves the active id', () => {
     let p = profileOf('a', 'b', 'c');
     p = setLinkedResume(p, 'b', 'a');

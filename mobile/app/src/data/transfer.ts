@@ -172,7 +172,8 @@ export function mergeInto(
   const profile = ProfileSchema.parse({
     ...current,
     settings: { ...current.settings, ...newerSensitiveChoice(current.settings, incoming.settings) },
-    resumes: [...current.resumes, ...linked],
+    // What came in goes first, in the file's order: it is what the person is looking for next.
+    resumes: [...linked, ...current.resumes],
     activeResumeId: activeOnPhone ?? linked[0]?.id ?? current.resumes[0]?.id ?? null,
   });
   return { profile, added: appended.length, skipped };

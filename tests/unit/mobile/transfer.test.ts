@@ -137,7 +137,7 @@ describe('preview, replace, merge', () => {
     expect(result.activeResumeId).toBe('a');
   });
 
-  it('mergeInto: new resumes appended; an identical one skipped; a changed same-id one added as a copy with a new id and the suffix', () => {
+  it('mergeInto: new resumes first, in the file’s order; an identical one skipped; a changed same-id one added as a copy with a new id and the suffix', () => {
     const same = resume('s', { basics: { familyName: '张' } });
     const changedOnPhone = resume('x', { title: '北京岗位', basics: { familyName: '李' } });
     const current = profile([same, changedOnPhone]);
@@ -153,13 +153,13 @@ describe('preview, replace, merge', () => {
     expect(added).toBe(2);
     expect(skipped).toBe(1);
     expect(merged.resumes.map((r) => [r.id, r.title])).toEqual([
-      ['s', same.title],
-      ['x', '北京岗位'],
       ['new1', '北京岗位（导入）'],
       ['n', '新的'],
+      ['s', same.title],
+      ['x', '北京岗位'],
     ]);
-    expect(merged.resumes[2]!.basics.familyName).toBe('张');
-    expect(merged.resumes[1]!.basics.familyName).toBe('李');
+    expect(merged.resumes[0]!.basics.familyName).toBe('张');
+    expect(merged.resumes[3]!.basics.familyName).toBe('李');
   });
 
   it('mergeInto remaps links between imported resumes and drops links to resumes that are nowhere', () => {
@@ -214,7 +214,8 @@ describe('preview, replace, merge', () => {
     const current = profile([resume('a', { title: '不同' })]);
     const incoming = profile([filled]);
     const { profile: merged } = mergeInto(current, incoming, new Set(['file-2']), { copySuffix: '（导入）' });
-    const copy = merged.resumes[1]!;
+    // The copy came in, so it is first.
+    const copy = merged.resumes[0]!;
     expect(copy.id).not.toBe('a');
     expect(copy.id.length).toBeGreaterThan(0);
     expect(copy.attachments).toEqual({ photoFileId: 'file-2' });

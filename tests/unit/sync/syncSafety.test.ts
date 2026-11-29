@@ -273,6 +273,19 @@ describe('#5 merge never deletes files itself', () => {
   });
 });
 
+describe('merge order', () => {
+  it('resumes new to this device come first, in the sender’s order; the ones already here keep theirs', async () => {
+    const local = createSampleProfile();
+    const incoming = createSampleProfile();
+    const extra = (id: string, title: string) => ({ ...incoming.resumes[0]!, id, title, linkedResumeId: undefined });
+    incoming.resumes = [...incoming.resumes, extra('sent-1', 'First sent'), extra('sent-2', 'Second sent')];
+    const unlocked = await unlockSyncArchive(await buildRafArchive({ profile: incoming, mode: 'light', password: PASS }), PASS);
+    const merged = await applySyncMerge(local, unlocked, [], makeMemoryStorage(), { strategy: 'merge' });
+    const ids = merged.profile.resumes.map((r) => r.id);
+    expect(ids).toEqual(['sent-1', 'sent-2', ...local.resumes.map((r) => r.id)]);
+  });
+});
+
 describe('a work’s own file', () => {
   it('travels in a full archive, is stored under a local id the work then points at, and is no orphan', async () => {
     const workBytes = enc('poster');

@@ -138,10 +138,11 @@ export function duplicateResume(source: Resume, input: { title: string; id?: str
   return { ...rest, id: input.id ?? newResumeId(), title: input.title, createdAt: now, updatedAt: now };
 }
 
-export function addResume(profile: Profile, resume: Resume, options: { activate?: boolean } = {}): Profile {
+/** Add a resume at the end, or first (`first`: an imported resume, the one the person is looking for next). */
+export function addResume(profile: Profile, resume: Resume, options: { activate?: boolean; first?: boolean } = {}): Profile {
   return {
     ...profile,
-    resumes: [...profile.resumes, resume],
+    resumes: options.first ? [resume, ...profile.resumes] : [...profile.resumes, resume],
     activeResumeId: options.activate || profile.activeResumeId === null ? resume.id : profile.activeResumeId,
   };
 }

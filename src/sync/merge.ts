@@ -235,7 +235,8 @@ export async function applySyncMerge(
         adoptedCount++;
         return remapResumeAttachments(r, idMap, knownIds, undefined);
       });
-    mergedResumes = [...keptLocal, ...additions];
+    // Resumes new to this device go first, in the sender's order; the ones already here keep theirs.
+    mergedResumes = [...additions, ...keptLocal];
   }
 
   const repairedResumes = normalizeLinks(mergedResumes);

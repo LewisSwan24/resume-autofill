@@ -259,7 +259,7 @@ export function buildImport(
     // Only the resume built here is checked: another one may hold a value the editor keeps on screen while it saves a
     // repaired copy, and that is not this import's to refuse.
     if (!ResumeSchema.safeParse(resume).success) return { ok: false, refused: [], problem: 'invalid' };
-    const next = addResume(profile, resume, { activate: true });
+    const next = addResume(profile, resume, { activate: true, first: true });
     return { ok: true, profile: next, resumeId: id, before: null, previousActiveId };
   }
 

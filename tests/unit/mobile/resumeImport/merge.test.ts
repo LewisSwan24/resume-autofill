@@ -251,7 +251,8 @@ describe('new resume', () => {
     expect(r.attachments.resumeFileId).toBe('f-pdf');
     expect(r.basics.familyName).toBe('张');
     expect(r.education.map((e) => e.school)).toEqual(['示例大学', '示例学院']);
-    expect(result.profile.resumes).toHaveLength(3);
+    // The imported resume is the one at the top of the list.
+    expect(result.profile.resumes.map((x) => x.id)).toEqual(['r-new', 'r-old', 'r-other']);
     // An empty title takes the default for the language.
     const untitled = build(newState({ type: 'target', target: { kind: 'new', locale: 'zh-CN', title: ' ' } }), profile);
     expect(untitled.ok && untitled.profile.resumes.find((x) => x.id === 'r-new')!.title).toBe('我的中文简历');

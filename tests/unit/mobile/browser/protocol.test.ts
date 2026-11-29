@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_DRAFT,
   MAX_PAGE_MESSAGE_CHARS,
+  MAX_VALUE,
   PROTOCOL_VERSION,
   decodeAppCommand,
   decodePageMessage,
@@ -42,6 +44,7 @@ const valid: Record<string, unknown> = {
     state: { url: 'https://jobs.example.com/apply#2', fingerprint: 'fields:3:abc', action: 'next', blocker: null, userInputAt: 0, title: '教育经历' },
   },
   pressed: { v: 1, kind: 'pressed', reqId: 'r7', pressed: false, reason: 'final_step' },
+  applied: { v: 1, kind: 'applied', reqId: 'r8', row: { ...row(1), note: 'draft' } },
 };
 
 describe('decodePageMessage', () => {
@@ -85,6 +88,20 @@ describe('decodePageMessage', () => {
     const date = { ...row(1), outcome: 'needs_review', note: 'day_missing', value: '2021-09' };
     const out = decodePageMessage(JSON.stringify({ ...(valid.report as object), report: report([date]) }));
     expect(out?.kind === 'report' && out.report.fields[0]?.note).toBe('day_missing');
+  });
+
+  it('a draft row may carry a text up to MAX_DRAFT; any other row stays within MAX_VALUE', () => {
+    const draft = { ...row(1), outcome: 'needs_review', note: 'draft', value: 'x'.repeat(MAX_DRAFT) };
+    expect(decodePageMessage(JSON.stringify({ ...(valid.report as object), report: report([draft]) }))?.kind).toBe('report');
+    const tooLong = { ...draft, value: 'x'.repeat(MAX_DRAFT + 1) };
+    expect(decodePageMessage(JSON.stringify({ ...(valid.report as object), report: report([tooLong]) }))).toBeNull();
+    const plain = { ...row(1), value: 'x'.repeat(MAX_VALUE + 1) };
+    expect(decodePageMessage(JSON.stringify({ ...(valid.report as object), report: report([plain]) }))).toBeNull();
+    expect(decodePageMessage(JSON.stringify({ ...(valid.applied as object), row: tooLong }))).toBeNull();
+  });
+
+  it('an error may say an apply failed', () => {
+    expect(decodePageMessage(JSON.stringify({ ...(valid.error as object), code: 'apply_failed' }))?.kind).toBe('error');
   });
 
   it('drops a step whose action or blocker it does not know, and a pressed with an unknown reason', () => {
@@ -139,7 +156,27 @@ describe('decodeAppCommand', () => {
     clear: { v: 1, kind: 'clear' },
     step: { v: 1, kind: 'step', reqId: 'q5' },
     press: { v: 1, kind: 'press', reqId: 'q6' },
+    apply: { v: 1, kind: 'apply', reqId: 'q7', fieldId: 'c1', text: '您好！' },
   };
+
+  it('a fill may carry the person’s answer templates', () => {
+    const answerTemplates = { zh: { coverLetter: '致{公司}：' }, en: { whyUs: 'Because {company}.' } };
+    const cmd = decodeAppCommand(JSON.stringify({ ...(commands.fill as object), answerTemplates }));
+    expect(cmd?.kind === 'fill' && cmd.answerTemplates).toEqual(answerTemplates);
+    const long = { zh: { coverLetter: 'x'.repeat(4001) } };
+    expect(decodeAppCommand(JSON.stringify({ ...(commands.fill as object), answerTemplates: long }))).toBeNull();
+    const unknownKind = { zh: { poem: 'x' } };
+    expect(decodeAppCommand(JSON.stringify({ ...(commands.fill as object), answerTemplates: unknownKind }))).toBeNull();
+  });
+
+  it('an apply writes a text into one box or takes it back, never both and never neither', () => {
+    const undo = decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', undo: true }));
+    expect(undo?.kind === 'apply' && undo.undo).toBe(true);
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', text: 'x', undo: true }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1' }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: 'c1', text: 'x'.repeat(MAX_DRAFT + 1) }))).toBeNull();
+    expect(decodeAppCommand(JSON.stringify({ v: 1, kind: 'apply', reqId: 'q8', fieldId: '', text: 'x' }))).toBeNull();
+  });
 
   it('a fill may say to write sensitive fields and to fill only some fields', () => {
     const cmd = decodeAppCommand(JSON.stringify({ ...(commands.fill as object), sensitiveFields: 'fill', only: ['c1'] }));

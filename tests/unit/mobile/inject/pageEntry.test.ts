@@ -283,3 +283,39 @@ describe('page entry – steps and sensitive fields', () => {
     expect(m.report.entries?.some((e) => e.section === 'education' && e.index === 0)).toBe(true);
   });
 });
+
+describe('page entry – drafts written from the report sheet', () => {
+  const COVER = '<form><label for="cl">求职信</label><textarea id="cl"></textarea><label for="name">姓名</label><input id="name"></form>';
+  type Row = { fieldId: string; fieldKey: string | null; outcome: string; note?: string; value?: string };
+
+  it('drafts from the person’s own template, writes one box and takes it back', async () => {
+    setPage(COVER);
+    const b = await boot();
+    const box = document.getElementById('cl') as HTMLTextAreaElement;
+    const subset = buildResumeSubset(resume, computeFrameNeeds(document));
+    const answerTemplates = { zh: { coverLetter: '您好，我是{姓名}，这是我自己的求职信模板。' } };
+
+    b.send({ v: 1, kind: 'fill', reqId: 'd1', runId: 'run1', origin: 'https://jobs.example.com', resume: subset, files: {}, answerTemplates });
+    const m = (await b.reply('d1')) as unknown as { report: { fields: Row[] } };
+    const row = m.report.fields.find((f) => f.fieldKey === 'answers.coverLetter')!;
+    expect(row).toMatchObject({ outcome: 'needs_review', note: 'draft' });
+    expect(row.value).toContain('这是我自己的求职信模板');
+    expect(box.value).toBe('');
+
+    box.value = 'mine';
+    b.send({ v: 1, kind: 'apply', reqId: 'a1', fieldId: row.fieldId, text: '改过的求职信' });
+    expect(await b.reply('a1')).toMatchObject({ kind: 'applied', row: { fieldId: row.fieldId, outcome: 'filled', note: 'draft' } });
+    expect(box.value).toBe('改过的求职信');
+
+    b.send({ v: 1, kind: 'apply', reqId: 'a2', fieldId: row.fieldId, undo: true });
+    expect(await b.reply('a2')).toMatchObject({ kind: 'applied', row: { fieldId: row.fieldId, outcome: 'needs_review', note: 'draft', value: row.value } });
+    expect(box.value).toBe('mine');
+  });
+
+  it('an apply to a box the page does not know answers with its row unchanged, not an error', async () => {
+    setPage(COVER);
+    const b = await boot();
+    b.send({ v: 1, kind: 'apply', reqId: 'a3', fieldId: 'c99999', text: 'x' });
+    expect(await b.reply('a3')).toMatchObject({ kind: 'applied', row: { fieldId: 'c99999', outcome: 'no_control' } });
+  });
+});

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { REPEAT_SECTIONS, isAttachmentKey, parseFrameNeeds, type FrameNeeds } from '../../src/engine/fieldDeps';
 import { OUTCOMES } from '../../src/engine/types';
 import { getFieldKeyDef, type SectionKey } from '../../src/schema/fieldKeys';
-import { ResumeSchema } from '../../src/schema/resume';
+import { AnswerTemplateSetSchema, ResumeSchema } from '../../src/schema/resume';
 import { SENSITIVE_FIELD_MODES } from '../../src/schema/sensitive';
 
 export const PROTOCOL_VERSION = 1;
@@ -15,6 +15,8 @@ export const MAX_FRAMES = 32;
 export const MAX_REPORT_ROWS = 1000;
 export const MAX_LABEL = 300;
 export const MAX_VALUE = 2000;
+/** A long-text draft (a cover letter, why us) and the text the person writes back from the report sheet. */
+export const MAX_DRAFT = 8000;
 export const MAX_CANDIDATES = 20;
 /** Entries of one section a report may number. */
 export const MAX_ENTRY_INDEX = 199;
@@ -52,14 +54,14 @@ export const FrameNeedsShape = z
   )
   .transform((n): FrameNeeds => parseFrameNeeds(n)!);
 
-const FieldReportShape = z.strictObject({
+const FieldRowShape = z.strictObject({
   fieldId,
   label: z.string().max(MAX_LABEL),
   fieldKey: z.string().max(100).refine(knownKey).nullable(),
   section: z.enum(SECTION_KEYS).nullable(),
   outcome: z.enum(OUTCOMES as unknown as readonly [string, ...string[]]).transform((o) => o as (typeof OUTCOMES)[number]),
   confidence: z.number().min(0).max(1),
-  value: z.string().max(MAX_VALUE).optional(),
+  value: z.string().max(MAX_DRAFT).optional(),
   observed: z.string().max(MAX_VALUE).nullable().optional(),
   source: z.string().max(200).optional(),
   candidates: z
@@ -75,6 +77,8 @@ const FieldReportShape = z.strictObject({
   note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft', 'day_missing']).optional(),
   entry: z.number().int().min(0).max(MAX_ENTRY_INDEX).optional(),
 });
+/** Only a draft's text may run past MAX_VALUE. */
+const FieldReportShape = FieldRowShape.refine((r) => r.value === undefined || r.value.length <= MAX_VALUE || r.note === 'draft');
 
 const EntryProgressShape = z.strictObject({
   section: z.enum(SECTION_KEYS),
@@ -140,10 +144,12 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
     addedCards: z.number().int().min(0).max(500),
   }),
   z.strictObject({ ...base, kind: z.literal('obstacles'), boxes: z.array(box).max(MAX_OBSTACLES), viewport }),
-  z.strictObject({ ...base, kind: z.literal('error'), reqId, code: z.enum(['fill_failed', 'undo_failed', 'bad_payload', 'wrong_origin']) }),
+  z.strictObject({ ...base, kind: z.literal('error'), reqId, code: z.enum(['fill_failed', 'undo_failed', 'apply_failed', 'bad_payload', 'wrong_origin']) }),
   z.strictObject({ ...base, kind: z.literal('bye') }),
   z.strictObject({ ...base, kind: z.literal('step'), reqId, state: StepStateShape }),
   z.strictObject({ ...base, kind: z.literal('pressed'), reqId, pressed: z.boolean(), reason: z.enum(PRESS_STOPS).optional() }),
+  /** One box written or taken back from the report sheet: its row as it is now. */
+  z.strictObject({ ...base, kind: z.literal('applied'), reqId, row: FieldReportShape }),
 ]);
 
 export const FileDataShape = z.strictObject({
@@ -151,6 +157,8 @@ export const FileDataShape = z.strictObject({
   type: z.string().max(100),
   dataUrl: z.string().max(MAX_DATA_URL_CHARS).startsWith('data:'),
 });
+
+const TemplateSetShape = z.strictObject(AnswerTemplateSetSchema.shape);
 
 export const AppCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('needs'), reqId }),
@@ -167,6 +175,8 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
     sensitiveFields: z.enum(SENSITIVE_FIELD_MODES).optional(),
     /** Fill only these fields (「这次填上」); the page keeps the last full fill's undo. */
     only: z.array(fieldId).min(1).max(MAX_REPORT_ROWS).optional(),
+    /** settings.answerTemplates: the person's own long-text templates; absent means the defaults. */
+    answerTemplates: z.strictObject({ zh: TemplateSetShape.optional(), en: TemplateSetShape.optional() }).optional(),
   }),
   z.strictObject({ ...base, kind: z.literal('focus'), reqId, fieldId: z.string().max(64) }),
   z.strictObject({ ...base, kind: z.literal('undo'), reqId, runId: reqId }),
@@ -175,6 +185,10 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('step'), reqId }),
   /** Top frame only: press the page's own Next button, never one that sends the application. */
   z.strictObject({ ...base, kind: z.literal('press'), reqId }),
+  /** Write a text into one box from the report sheet (a draft the person read), or take the last such write back. */
+  z
+    .strictObject({ ...base, kind: z.literal('apply'), reqId, fieldId, text: z.string().max(MAX_DRAFT).optional(), undo: z.literal(true).optional() })
+    .refine((c) => (c.text === undefined) !== (c.undo === undefined)),
 ]);
 
 export type PageMessage = z.output<typeof PageMessageSchema>;

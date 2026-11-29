@@ -15,6 +15,7 @@ import { stepTitle } from '../../src/fill/nextStep';
 import { runFill, type FillRun } from '../../src/fill/runFill';
 import {
   MAX_CANDIDATES,
+  MAX_DRAFT,
   MAX_ENTRY_INDEX,
   MAX_FRAMES,
   MAX_LABEL,
@@ -41,31 +42,34 @@ interface Bridge {
 const v = PROTOCOL_VERSION as 1;
 const cut = (s: string, max: number) => (s.length > max ? s.slice(0, max) : s);
 
+/** One row as the bridge schema accepts it: long texts cut, a draft's at MAX_DRAFT. */
+function rowToWire(f: FieldReport): FieldReport {
+  const out: FieldReport = {
+    fieldId: cut(f.fieldId, 64),
+    label: cut(f.label ?? '', MAX_LABEL),
+    fieldKey: f.fieldKey,
+    section: f.section,
+    outcome: f.outcome,
+    confidence: Math.max(0, Math.min(1, Number.isFinite(f.confidence) ? f.confidence : 0)),
+  };
+  if (typeof f.value === 'string') out.value = cut(f.value, f.note === 'draft' ? MAX_DRAFT : MAX_VALUE);
+  if (typeof f.observed === 'string' || f.observed === null) out.observed = f.observed === null ? null : cut(f.observed, MAX_VALUE);
+  if (typeof f.source === 'string') out.source = cut(f.source, 200);
+  if (f.candidates) {
+    out.candidates = f.candidates.slice(0, MAX_CANDIDATES).map((c) => ({
+      label: cut(c.label, MAX_LABEL),
+      ...(c.value !== undefined ? { value: cut(c.value, MAX_VALUE) } : {}),
+      ...(c.fieldKey !== undefined ? { fieldKey: c.fieldKey } : {}),
+    }));
+  }
+  if (f.note) out.note = f.note;
+  if (typeof f.entry === 'number' && f.entry >= 0 && f.entry <= MAX_ENTRY_INDEX) out.entry = f.entry;
+  return out;
+}
+
 /** The report as the bridge schema accepts it: long texts cut, rows capped. Counts are recomputed by the app. */
 function toWire(report: FillReport): FillReport {
-  const fields = report.fields.slice(0, MAX_REPORT_ROWS).map((f): FieldReport => {
-    const out: FieldReport = {
-      fieldId: cut(f.fieldId, 64),
-      label: cut(f.label ?? '', MAX_LABEL),
-      fieldKey: f.fieldKey,
-      section: f.section,
-      outcome: f.outcome,
-      confidence: Math.max(0, Math.min(1, Number.isFinite(f.confidence) ? f.confidence : 0)),
-    };
-    if (typeof f.value === 'string') out.value = cut(f.value, MAX_VALUE);
-    if (typeof f.observed === 'string' || f.observed === null) out.observed = f.observed === null ? null : cut(f.observed, MAX_VALUE);
-    if (typeof f.source === 'string') out.source = cut(f.source, 200);
-    if (f.candidates) {
-      out.candidates = f.candidates.slice(0, MAX_CANDIDATES).map((c) => ({
-        label: cut(c.label, MAX_LABEL),
-        ...(c.value !== undefined ? { value: cut(c.value, MAX_VALUE) } : {}),
-        ...(c.fieldKey !== undefined ? { fieldKey: c.fieldKey } : {}),
-      }));
-    }
-    if (f.note) out.note = f.note;
-    if (typeof f.entry === 'number' && f.entry >= 0 && f.entry <= MAX_ENTRY_INDEX) out.entry = f.entry;
-    return out;
-  });
+  const fields = report.fields.slice(0, MAX_REPORT_ROWS).map(rowToWire);
   const entries = (report.entries ?? [])
     .filter((e) => e.index >= 0 && e.index <= MAX_ENTRY_INDEX)
     .slice(0, MAX_REPORT_ROWS)
@@ -150,13 +154,16 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
           post({ v, kind: 'error', reqId: command.reqId, code: 'wrong_origin' });
           return;
         }
-        const sensitive = command.sensitiveFields ? { sensitiveFields: command.sensitiveFields } : {};
+        const fillOptions = {
+          ...(command.sensitiveFields ? { sensitiveFields: command.sensitiveFields } : {}),
+          ...(command.answerTemplates ? { answerTemplates: command.answerTemplates } : {}),
+        };
         try {
           if (command.only) {
             // 「这次填上」: one field, the rest left alone. The full fill's undo stays the one to go back to.
             const only = new Set(command.only);
             const excludedFieldIds = scanDocument(doc, idFor).contexts.map((c) => c.control.id).filter((id) => !only.has(id));
-            const report = await h.fill({ resume: command.resume, files: command.files, filter: { excludedFieldIds }, ...sensitive });
+            const report = await h.fill({ resume: command.resume, files: command.files, filter: { excludedFieldIds }, ...fillOptions });
             const fields = report.fields.filter((f) => only.has(f.fieldId));
             post({ v, kind: 'report', reqId: command.reqId, runId: command.runId, report: toWire({ ...report, fields, entries: [] }) });
             return;
@@ -164,7 +171,7 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
           const journal = createUndoJournal(doc);
           journal.snapshot();
           lastRun = null;
-          const report = await h.fill({ resume: command.resume, files: command.files, ...sensitive });
+          const report = await h.fill({ resume: command.resume, files: command.files, ...fillOptions });
           const finished = lastRun as FillRun | null;
           journal.afterFill(finished?.controls ?? new Map(), report.fields);
           remembered = { runId: command.runId, journal, growth: finished?.growth ?? [] };
@@ -205,6 +212,16 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
           });
         } catch {
           post({ v, kind: 'error', reqId: command.reqId, code: 'undo_failed' });
+        }
+        return;
+      }
+      case 'apply': {
+        // A draft the person read in the report sheet, written into its box, or the last such write taken back.
+        try {
+          const request = command.undo ? { fieldId: command.fieldId, undo: true } : { fieldId: command.fieldId, text: command.text ?? '' };
+          post({ v, kind: 'applied', reqId: command.reqId, row: rowToWire(await h.apply(request)) });
+        } catch {
+          post({ v, kind: 'error', reqId: command.reqId, code: 'apply_failed' });
         }
         return;
       }

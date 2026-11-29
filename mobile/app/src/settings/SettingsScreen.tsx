@@ -20,6 +20,8 @@ import { DeleteAllSheet } from './DeleteAllSheet';
 import { ExportSheet, type SaveDocument } from './ExportSheet';
 import { FILL_LANGUAGE_LABELS, FillLanguageSheet } from './FillLanguageSheet';
 import { SENSITIVE_LABELS, SensitiveFieldsSheet } from './SensitiveFieldsSheet';
+import { AnswerTemplatesSheet, ownTemplateCount } from './AnswerTemplatesSheet';
+import type { AnswerTemplates } from '../../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../../src/schema/sensitive';
 import { LanguageSwitch } from './LanguageSwitch';
 import { OpenLinksSheet } from './OpenLinksSheet';
@@ -37,6 +39,8 @@ export interface SettingsScreenProps {
   onLanguage: (language: Language) => void;
   /** profile.settings.sensitiveFields changed here (stamped with the time, so sync keeps the newer choice). */
   onSensitiveFields?: (mode: SensitiveFieldMode) => void;
+  /** profile.settings.answerTemplates changed here: the long answers a fill drafts. */
+  onAnswerTemplates?: (templates: AnswerTemplates) => void;
   appState: AppState;
   updateAppState: (change: (s: AppState) => AppState) => Promise<boolean>;
   /** Saves pending edits and returns the stored profile (what export writes). */
@@ -80,7 +84,7 @@ function reminderValueKey(r: AppState['reminders']): string {
   return 'm.remind.valueNone';
 }
 
-type OpenSheet = 'fill' | 'sensitive' | 'export' | 'sync' | 'templates' | 'siteData' | 'wipe' | 'about' | 'links' | 'reminders' | null;
+type OpenSheet = 'fill' | 'sensitive' | 'answers' | 'export' | 'sync' | 'templates' | 'siteData' | 'wipe' | 'about' | 'links' | 'reminders' | null;
 
 /** A setting that is on or off: a checkbox with role="switch", named by its label and described by its hint.
  *  Exported for the resume keyboard's setup page. */
@@ -204,6 +208,17 @@ export function SettingsScreen(props: SettingsScreenProps) {
             onClick={() => setSheet('sensitive')}
           />
         ) : null}
+        {profile && props.onAnswerTemplates ? (
+          <Row
+            icon="card-text"
+            label={t('m.templates.row')}
+            value={(() => {
+              const n = ownTemplateCount(profile.settings.answerTemplates);
+              return n === 0 ? t('m.templates.valueDefault') : t('m.templates.valueOwn', { n });
+            })()}
+            onClick={() => setSheet('answers')}
+          />
+        ) : null}
         <Row
           icon="bell"
           label={t('m.remind.title')}
@@ -250,6 +265,15 @@ export function SettingsScreen(props: SettingsScreenProps) {
           open={sheet === 'sensitive'}
           value={profile.settings.sensitiveFields}
           onChoose={props.onSensitiveFields}
+          onClose={close}
+        />
+      ) : null}
+      {profile && props.onAnswerTemplates ? (
+        <AnswerTemplatesSheet
+          open={sheet === 'answers'}
+          value={profile.settings.answerTemplates}
+          uiLanguage={language === 'en' ? 'en' : 'zh'}
+          onChange={props.onAnswerTemplates}
           onClose={close}
         />
       ) : null}

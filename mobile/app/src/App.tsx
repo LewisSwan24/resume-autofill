@@ -8,6 +8,7 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import { referencedFileIds, setActive, type ModuleMeta } from '../../../src/editor';
 import { resolveLanguage, setLanguage, useLanguage, type Language } from '../../../src/i18n';
 import type { Locale } from '../../../src/schema';
+import type { AnswerTemplates } from '../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../src/schema/sensitive';
 import { rememberSite } from './browser/model/advance';
 import { BrowserScreen, type BrowserScreenHandle } from './browser/BrowserScreen';
@@ -428,6 +429,10 @@ function AppContent({
       // The time goes with the choice, so sync and import keep the one made last on any device.
       edit((p) => ({ ...p, settings: { ...p.settings, sensitiveFields: mode, sensitiveFieldsUpdatedAt: Date.now() } }), { immediate: true });
     },
+    [edit],
+  );
+  const chooseTemplates = useCallback(
+    (answerTemplates: AnswerTemplates) => edit((p) => ({ ...p, settings: { ...p.settings, answerTemplates } })),
     [edit],
   );
   const rememberAdvanceSite = useCallback(
@@ -1045,6 +1050,7 @@ function AppContent({
           language={language}
           onLanguage={chooseLanguage}
           onSensitiveFields={chooseSensitive}
+          onAnswerTemplates={chooseTemplates}
           appState={appState}
           updateAppState={updateAppState}
           readStoredProfile={readStoredProfile}

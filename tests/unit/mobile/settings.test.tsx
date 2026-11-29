@@ -13,6 +13,7 @@ import { createFakeBrowserRole, type FakeBrowserRole } from '../../../mobile/app
 import type { SettingsPage } from '../../../mobile/app/src/navigation';
 import { createFakeResumeKeyboard, type KeyboardStatus } from '../../../mobile/app/src/native/resumeKeyboard';
 import type { KeyboardProps } from '../../../mobile/app/src/keyboard/KeyboardSetupScreen';
+import { DEFAULT_TEMPLATES } from '../../../src/answers';
 import { parseProfileJson } from '../../../src/editor';
 import { setLanguage, useLanguage, type Language } from '../../../src/i18n';
 import { CURRENT_SCHEMA_VERSION, ProfileSchema, ResumeSchema, type Profile } from '../../../src/schema';
@@ -44,6 +45,7 @@ interface Fakes {
   browserRole?: FakeBrowserRole | null;
   keyboard?: KeyboardProps | null;
   onSensitiveFields?: SettingsScreenProps['onSensitiveFields'];
+  onAnswerTemplates?: SettingsScreenProps['onAnswerTemplates'];
 }
 
 let store: AppStateStore;
@@ -103,6 +105,7 @@ async function renderSettings(f: Fakes = {}) {
       browserRole={f.browserRole ?? null}
       keyboard={f.keyboard ?? null}
       onSensitiveFields={f.onSensitiveFields}
+      onAnswerTemplates={f.onAnswerTemplates}
     />,
   );
   await screen.findByRole('heading', { level: 1, name: f.title ?? '设置' });
@@ -177,6 +180,47 @@ describe('Settings: sensitive fields', () => {
   it('without a profile there is nothing to set, so no row', async () => {
     await renderSettings({ profile: null, onSensitiveFields: vi.fn() });
     expect(screen.queryByRole('button', { name: /^敏感字段/ })).toBeNull();
+  });
+});
+
+describe('Settings: long-answer templates', () => {
+  const withOwn = (): Profile => {
+    const p = two();
+    return { ...p, settings: { ...p.settings, answerTemplates: { zh: { whyUs: '我想加入{公司}。' } } } };
+  };
+
+  it('the row says the defaults are in use; each kind shows its default, and an edit hands back only what changed', async () => {
+    const onAnswerTemplates = vi.fn();
+    await renderSettings({ onAnswerTemplates });
+    fireEvent.click(screen.getByRole('button', { name: /^长回答模板默认/ }));
+    const sheet = screen.getByRole('dialog', { name: '长回答模板' });
+    expect(within(sheet).getByRole('radio', { name: '中文简历' }).getAttribute('aria-checked')).toBe('true');
+    const cover = within(sheet).getByRole('textbox', { name: '求职信' }) as HTMLTextAreaElement;
+    expect(cover.value).toBe(DEFAULT_TEMPLATES.zh.coverLetter);
+    expect(sheet.textContent).toContain('{公司}');
+    expect(within(sheet).queryByRole('button', { name: /^恢复默认/ })).toBeNull();
+    fireEvent.change(cover, { target: { value: '致{公司}：我自己写的。' } });
+    expect(onAnswerTemplates).toHaveBeenLastCalledWith({ zh: { coverLetter: '致{公司}：我自己写的。' } });
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: '英文简历' }));
+    expect((within(sheet).getByRole('textbox', { name: '求职信' }) as HTMLTextAreaElement).value).toBe(DEFAULT_TEMPLATES.en.coverLetter);
+  });
+
+  it('a kind of one’s own says so on the row and can go back to the default; the other language is kept', async () => {
+    const onAnswerTemplates = vi.fn();
+    const own = withOwn();
+    own.settings.answerTemplates = { ...own.settings.answerTemplates, en: { strengths: 'Mine.' } };
+    await renderSettings({ profile: own, onAnswerTemplates });
+    fireEvent.click(screen.getByRole('button', { name: /^长回答模板改过 2 个/ }));
+    const sheet = screen.getByRole('dialog', { name: '长回答模板' });
+    expect((within(sheet).getByRole('textbox', { name: '为什么选择我们' }) as HTMLTextAreaElement).value).toBe('我想加入{公司}。');
+    fireEvent.click(within(sheet).getByRole('button', { name: '恢复默认：为什么选择我们' }));
+    expect(onAnswerTemplates).toHaveBeenLastCalledWith({ zh: {}, en: { strengths: 'Mine.' } });
+  });
+
+  it('without a profile there is nothing to set, so no row', async () => {
+    await renderSettings({ profile: null, onAnswerTemplates: vi.fn() });
+    expect(screen.queryByRole('button', { name: /^长回答模板/ })).toBeNull();
   });
 });
 

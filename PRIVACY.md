@@ -22,7 +22,8 @@ cleared after a time without use.
 **What goes over the network.** The scripts that run in web pages and in the background make no network requests.
 The extension's own pages may connect to one address only: a local Ollama on `127.0.0.1:11434` or
 `localhost:11434`, and only if you turn on local AI. That is a program on your own computer; nothing leaves it.
-A content security policy enforces this.
+A content security policy enforces this. The optional writing help can also use Chrome's built-in AI, whose model
+runs inside Chrome on your computer.
 
 **When you fill a form.** When you press Fill, the extension reads the form on the current page to work out what it
 asks, and writes the matching parts of your resume into it, including files you attached for it to upload. The

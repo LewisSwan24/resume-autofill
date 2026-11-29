@@ -1,5 +1,5 @@
 // Conflict-aware resume + tracker + SHA-256 deduplicated attachment merge engine for `.raf` and WebRTC sync.
-import { ATTACHMENT_SLOTS, pruneMissingAttachments, referencedFileIds } from '../editor';
+import { mapResumeFileIds, pruneMissingAttachments, referencedFileIds } from '../editor';
 import type { Profile, Resume, Settings } from '../schema';
 import { mergeTrackerRecords, recordKey } from '../tracker';
 import type { ApplicationRecord } from '../tracker/schema';
@@ -142,23 +142,14 @@ function remapResumeAttachments(
   knownIds: Set<string>,
   local: Resume | undefined,
 ): Resume {
-  const nextAttachments = { ...resume.attachments };
-  let changed = false;
-  for (const slot of ATTACHMENT_SLOTS) {
-    const oldId = nextAttachments[slot];
-    if (!oldId) continue;
+  return mapResumeFileIds(resume, (oldId, at) => {
     const mapped = idMap.get(oldId);
-    if (mapped && mapped !== oldId) {
-      nextAttachments[slot] = mapped;
-      changed = true;
-    } else if (!mapped && !knownIds.has(oldId)) {
-      const keep = local?.attachments[slot];
-      if (keep) nextAttachments[slot] = keep;
-      else delete nextAttachments[slot];
-      changed = true;
-    }
-  }
-  return changed ? { ...resume, attachments: nextAttachments } : resume;
+    if (mapped) return mapped;
+    if (knownIds.has(oldId)) return oldId;
+    // Unknown here: keep what the local resume has in that place (a work matched by its id), else drop it.
+    if ('slot' in at) return local?.attachments[at.slot] ?? null;
+    return (at.work && local?.works.find((w) => w.id === at.work)?.fileId) || null;
+  });
 }
 
 /** Repair linkedResumeId pointers so paired resumes remain valid and point only to existing ids. */

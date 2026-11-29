@@ -193,29 +193,47 @@ export function setAttachment(resume: Resume, slot: AttachmentSlot, fileId: stri
   return { ...resume, attachments: fileId === null ? rest : { ...rest, [slot]: fileId } };
 }
 
-/** Every attachment file id referenced by any resume in the profile. */
-export function referencedFileIds(profile: Profile): Set<string> {
-  const ids = new Set<string>();
-  for (const r of profile.resumes) {
-    for (const slot of ATTACHMENT_SLOTS) {
-      const id = r.attachments[slot];
-      if (id) ids.add(id);
-    }
+/** Every file id one resume points at: its attachment slots, then each work's own file (作品). */
+export function resumeFileIds(resume: Resume): string[] {
+  const ids: string[] = [];
+  for (const slot of ATTACHMENT_SLOTS) {
+    const id = resume.attachments[slot];
+    if (id) ids.push(id);
   }
-  return ids;
+  for (const w of resume.works) if (w.fileId) ids.push(w.fileId);
+  return [...new Set(ids)];
 }
 
-/** Drop attachment ids that are not in `existing` (e.g. after importing a JSON exported elsewhere). */
+/**
+ * The resume with each file id it points at passed through `map`: a string keeps or replaces it, null drops it. A work
+ * left without a file of its own uses the portfolio file again.
+ */
+export function mapResumeFileIds(resume: Resume, map: (id: string, at: { slot: AttachmentSlot } | { work: string | undefined }) => string | null): Resume {
+  let next = resume;
+  for (const slot of ATTACHMENT_SLOTS) {
+    const id = resume.attachments[slot];
+    if (!id) continue;
+    const mapped = map(id, { slot });
+    if (mapped !== id) next = setAttachment(next, slot, mapped);
+  }
+  let worksChanged = false;
+  const works = resume.works.map((w) => {
+    if (!w.fileId) return w;
+    const mapped = map(w.fileId, { work: w.id });
+    if (mapped === w.fileId) return w;
+    worksChanged = true;
+    const { fileId: _old, ...rest } = w;
+    return mapped === null ? rest : { ...rest, fileId: mapped };
+  });
+  return worksChanged ? { ...next, works } : next;
+}
+
+/** Every file id referenced by any resume in the profile: attachments and works' own files. */
+export function referencedFileIds(profile: Profile): Set<string> {
+  return new Set(profile.resumes.flatMap(resumeFileIds));
+}
+
+/** Drop file ids that are not in `existing` (e.g. after importing a JSON exported elsewhere). */
 export function pruneMissingAttachments(profile: Profile, existing: ReadonlySet<string>): Profile {
-  return {
-    ...profile,
-    resumes: profile.resumes.map((r) => {
-      let next = r;
-      for (const slot of ATTACHMENT_SLOTS) {
-        const id = r.attachments[slot];
-        if (id && !existing.has(id)) next = setAttachment(next, slot, null);
-      }
-      return next;
-    }),
-  };
+  return { ...profile, resumes: profile.resumes.map((r) => mapResumeFileIds(r, (id) => (existing.has(id) ? id : null))) };
 }

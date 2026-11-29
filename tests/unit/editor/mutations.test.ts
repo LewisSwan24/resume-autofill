@@ -11,6 +11,7 @@ import {
   parsePath,
   pruneMissingAttachments,
   referencedFileIds,
+  resumeFileIds,
   removeEntry,
   removeResume,
   setActive,
@@ -189,5 +190,22 @@ describe('attachments', () => {
     const pruned = pruneMissingAttachments(p, new Set(['f1']));
     expect(pruned.resumes[0]!.attachments).toEqual({ resumeFileId: 'f1' });
     expect(pruned.resumes[1]!.attachments).toEqual({ resumeFileId: 'f1' });
+  });
+
+  it('a work’s own file counts as referenced, and pruning drops it when the file is gone (the portfolio takes over)', () => {
+    let p = profileOf('a');
+    p = updateResume(p, 'a', (r) => ({
+      ...setAttachment(r, 'portfolioFileId', 'pf'),
+      works: [
+        { id: 'w1', title: '海报', link: '', description: '', fileId: 'w-file' },
+        { id: 'w2', title: '网站', link: '', description: '', fileId: 'w-gone' },
+        { id: 'w3', title: '短片', link: '', description: '' },
+      ],
+    }));
+    expect([...referencedFileIds(p)].sort()).toEqual(['pf', 'w-file', 'w-gone']);
+    expect(resumeFileIds(p.resumes[0]!)).toEqual(['pf', 'w-file', 'w-gone']);
+    const pruned = pruneMissingAttachments(p, new Set(['pf', 'w-file']));
+    expect(pruned.resumes[0]!.works.map((w) => w.fileId)).toEqual(['w-file', undefined, undefined]);
+    expect('fileId' in pruned.resumes[0]!.works[1]!).toBe(false);
   });
 });

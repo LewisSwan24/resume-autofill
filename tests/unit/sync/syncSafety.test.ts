@@ -273,6 +273,28 @@ describe('#5 merge never deletes files itself', () => {
   });
 });
 
+describe('a work’s own file', () => {
+  it('travels in a full archive, is stored under a local id the work then points at, and is no orphan', async () => {
+    const workBytes = enc('poster');
+    const incoming = createSampleProfile();
+    incoming.resumes[0]!.works = [{ id: 'w1', title: '海报', link: '', description: '', fileId: 'remote-work' }];
+    const unlocked = await unlockSyncArchive(
+      await buildRafArchive({
+        profile: incoming,
+        mode: 'full',
+        password: PASS,
+        attachments: [{ id: 'remote-work', name: 'poster.png', type: 'image/png', bytes: workBytes }],
+      }),
+      PASS,
+    );
+    const storage = makeMemoryStorage();
+    const merged = await applySyncMerge(createSampleProfile(), unlocked, [], storage, { strategy: 'replace' });
+    const localId = merged.profile.resumes[0]!.works[0]!.fileId!;
+    expect(new TextDecoder().decode(storage.items.get(localId)?.bytes)).toBe('poster');
+    expect(merged.orphanFileIds).toEqual([]);
+  });
+});
+
 describe('#6 damaged chunks and iteration bounds', () => {
   it('reports a corrupted attachment chunk as tampered, not as a wrong password', async () => {
     const profile = createSampleProfile();

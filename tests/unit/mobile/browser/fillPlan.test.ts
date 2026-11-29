@@ -36,6 +36,24 @@ describe('planFrames', () => {
     expect(plan!.resume.attachments.photoFileId).toBeUndefined();
   });
 
+  it('a works upload gets each work’s own file, after the attachments asked for, and never more than the page takes', () => {
+    const withWorks: Resume = {
+      ...resume,
+      attachments: { ...resume.attachments, portfolioFileId: 'f-pf' },
+      works: [
+        { id: 'w1', title: '海报', link: '', description: '', fileId: 'f-w1' },
+        { id: 'w2', title: '网站', link: '', description: '' },
+        { id: 'w3', title: '短片', link: '', description: '', fileId: 'f-w3' },
+      ],
+    };
+    const [plan] = planFrames(withWorks, new Map([[0, needs({ fieldKeys: ['works.fileId'], attachmentKeys: ['attachments.portfolio'] })]]));
+    expect(plan!.fileIds).toEqual(['f-pf', 'f-w1', 'f-w3']);
+    const [crowded] = planFrames(withWorks, new Map([[0, needs({ fieldKeys: ['works.fileId'], attachmentKeys: ['attachments.resume', 'attachments.portfolio'] })]]));
+    expect(crowded!.fileIds).toEqual(['f-cv', 'f-pf', 'f-w1']);
+    const [noWorks] = planFrames(withWorks, new Map([[0, needs({ attachmentKeys: ['attachments.portfolio'] })]]));
+    expect(noWorks!.fileIds).toEqual(['f-pf']);
+  });
+
   it('a frame with empty needs gets no plan', () => {
     const plans = planFrames(resume, new Map([[0, needs()], [3, needs({ fieldKeys: ['contact.email'] })]]));
     expect(plans.map((p) => p.frame)).toEqual([3]);

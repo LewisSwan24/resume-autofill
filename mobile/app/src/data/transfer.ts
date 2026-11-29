@@ -3,11 +3,11 @@
 // Attachment files never travel: their ids are kept, and on import ids missing on this phone are dropped.
 // The 网申 records can ride along under one extra key (mobileTracker) that the extension ignores.
 import {
-  ATTACHMENT_SLOTS,
   MODULES,
   exportProfile,
   parseProfileJson,
   pruneMissingAttachments,
+  referencedFileIds,
 } from '../../../../src/editor';
 import { ProfileSchema, type Locale, type Profile, type Resume } from '../../../../src/schema';
 import { newerSensitiveChoice } from '../../../../src/sync/merge';
@@ -91,16 +91,6 @@ export async function unlockImport(envelope: string, password: string): Promise<
 
 const filledModules = (resume: Resume) => MODULES.filter((m) => isModuleFilled(m, resume)).length;
 
-function attachmentIds(profile: Profile): Set<string> {
-  const ids = new Set<string>();
-  for (const r of profile.resumes) {
-    for (const slot of ATTACHMENT_SLOTS) {
-      const id = r.attachments[slot];
-      if (id) ids.add(id);
-    }
-  }
-  return ids;
-}
 
 export interface ImportPreview {
   resumes: { id: string; title: string; locale: Locale; filledModules: number }[];
@@ -115,7 +105,7 @@ export function previewImport(incoming: Profile, current: Profile, existingFileI
   const onPhone = new Map(current.resumes.map((r) => [r.id, r]));
   return {
     resumes: incoming.resumes.map((r) => ({ id: r.id, title: r.title, locale: r.locale, filledModules: filledModules(r) })),
-    missingAttachments: [...attachmentIds(incoming)].filter((id) => !existingFileIds.has(id)).length,
+    missingAttachments: [...referencedFileIds(incoming)].filter((id) => !existingFileIds.has(id)).length,
     conflicts: pruned.resumes.filter((r) => {
       const mine = onPhone.get(r.id);
       return mine !== undefined && !sameResumeContent(mine, r);

@@ -16,6 +16,7 @@ import {
 import { FIELD_KEYS, type SectionKey } from '../../../../../src/schema/fieldKeys';
 import type { Profile, Resume } from '../../../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../../../src/schema/sensitive';
+import { MAX_FILES } from '../../../../bridge/protocol';
 import { isModuleFilled, resolveFillResume } from '../../home/summary';
 import type { FillLanguage } from '../../store/appStateStore';
 import type { FileInfo } from '../../store/fileStore';
@@ -52,6 +53,12 @@ export function attachmentIds(resume: Resume, keys: readonly AttachmentKey[] = A
   return keys.map((k) => resume.attachments[ATTACHMENT_PROP[k]]).filter((id): id is string => !!id);
 }
 
+/** A work's own files, when the frame has a works upload (the portfolio file goes as attachments.portfolio). */
+function worksFileIds(resume: Resume, needs: Pick<FrameNeeds, 'fieldKeys'>): string[] {
+  if (!needs.fieldKeys.includes('works.fileId')) return [];
+  return resume.works.map((w) => w.fileId).filter((id): id is string => !!id);
+}
+
 /** One plan per frame with something to fill, in the map's order. Identity numbers go only when settings say 「直接填」. */
 export function planFrames(
   resume: Resume,
@@ -65,7 +72,8 @@ export function planFrames(
       frame,
       needs,
       resume: buildResumeSubset(resume, needs, opts.sensitiveFields ? { sensitiveFields: opts.sensitiveFields } : {}),
-      fileIds: [...new Set(attachmentIds(resume, needs.attachmentKeys))],
+      // The page takes MAX_FILES files: the attachments it asked for first, then works' own files.
+      fileIds: [...new Set([...attachmentIds(resume, needs.attachmentKeys), ...worksFileIds(resume, needs)])].slice(0, MAX_FILES),
     });
   }
   return plans;

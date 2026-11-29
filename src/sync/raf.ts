@@ -1,6 +1,6 @@
 // Chunked encrypted `.raf` v2 container (STORED ZIP + PBKDF2-SHA256 + per-chunk AES-256-GCM + SHA-256 deduped attachments).
 import { z } from 'zod';
-import { ATTACHMENT_SLOTS } from '../editor';
+import { referencedFileIds } from '../editor';
 import { migrateProfile, type Profile } from '../schema';
 import { ApplicationRecordSchema, type ApplicationRecord } from '../tracker/schema';
 import { buildZip, isZipArchive, parseZip } from './zip';
@@ -324,13 +324,7 @@ export async function buildRafArchive(input: BuildRafInput): Promise<Uint8Array<
 
   if (input.mode === 'full' && input.attachments && input.attachments.length > 0) {
     // Deduplicate identical attachment payloads by SHA-256 and remember every referenced sourceId.
-    const referencedIds = new Set<string>();
-    for (const r of input.profile.resumes) {
-      for (const slot of ATTACHMENT_SLOTS) {
-        const id = r.attachments[slot];
-        if (id) referencedIds.add(id);
-      }
-    }
+    const referencedIds = referencedFileIds(input.profile);
 
     const byHash = new Map<string, { item: SyncAttachmentInput; sourceIds: string[] }>();
     for (const item of input.attachments) {

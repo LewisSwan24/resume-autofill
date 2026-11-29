@@ -14,6 +14,7 @@ import {
   useState,
   type Ref,
 } from 'react';
+import { resumeFileIds } from '../../../../src/editor/mutations';
 import { materializeResume, type Profile, type Resume } from '../../../../src/schema';
 import type { SensitiveFieldMode } from '../../../../src/schema/sensitive';
 import { SensitiveFieldsDockedSheet } from '../settings/SensitiveFieldsSheet';
@@ -82,8 +83,6 @@ type LocalSheet = 'report' | 'resume' | 'pageInfo' | 'advance' | 'sensitive' | n
 
 /** Sessions already started: the screen remounts when the page comes back from the 简历 tab. */
 const started = new WeakSet<object>();
-
-const ATTACHMENT_SLOTS = ['resumeFileId', 'photoFileId', 'transcriptFileId', 'portfolioFileId'] as const;
 
 /** One key per run transition worth reacting to. */
 function runKey(run: RunState): string {
@@ -488,9 +487,7 @@ export function BrowserScreen({
     }
     let alive = true;
     const resume = fillResume.sample ? null : fillResume.resume;
-    const ids = resume
-      ? ATTACHMENT_SLOTS.map((slot) => resume.attachments[slot]).filter((id): id is string => Boolean(id))
-      : [];
+    const ids = resume ? resumeFileIds(resume) : [];
     void Promise.all(ids.map((id) => files.info(id).catch(() => null))).then((infos) => {
       if (alive) setCandidates(infos.filter((i): i is FileInfo => i !== null && matchesAccept(i, chooser.accept)));
     });

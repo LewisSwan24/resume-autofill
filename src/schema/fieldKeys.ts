@@ -3,7 +3,7 @@
 // comes from card alignment at fill time. Top-level string modules live under `misc.*`.
 import {
   AWARD_LEVELS, DEGREES, DIVERSITY_ANSWERS, EDUCATION_TYPES, EMPLOYMENT_TYPES, GENDERS, GENDER_ANSWERS, ID_TYPES,
-  MARITAL_STATUSES, POLITICAL_STATUSES, PROFICIENCIES, RELATIONSHIPS, SALARY_CURRENCIES, SALARY_PERIODS,
+  MARITAL_STATUSES, POLITICAL_STATUSES, PROFICIENCIES, RELATIONSHIPS, SALARY_CURRENCIES, SALARY_PERIODS, SALUTATIONS,
   WORK_KINDS, WORK_RIGHTS_STATUSES,
 } from './resume';
 import { APPLICATION_QUESTIONS, QUESTION_ENUM_VALUES } from './questions';
@@ -26,6 +26,7 @@ export interface FieldKeyDef {
 /** Canonical codes per enum domain. Bool fields use `yesNo` (`'yes'` ↔ true, `'no'` ↔ false). */
 export const ENUM_VALUES: Readonly<Record<string, readonly string[]>> = {
   gender: GENDERS,
+  salutation: SALUTATIONS,
   idType: ID_TYPES,
   maritalStatus: MARITAL_STATUSES,
   politicalStatus: POLITICAL_STATUSES,
@@ -78,7 +79,8 @@ const yesNo = (): [ValueType, string] => ['bool', 'yesNo'];
 
 export const FIELD_KEYS: FieldKeyDef[] = [
   ...module('basics', ['basics', 'contact', 'other'], {
-    familyName: 'text', givenName: 'text', preferredName: 'text', englishName: 'text', pronouns: 'text',
+    salutation: ['enum', 'salutation'], familyName: 'text', givenName: 'text', middleName: 'text', preferredName: 'text',
+    englishName: 'text', pronouns: 'text',
     gender: ['enum', 'gender'], birthDate: 'date', nationality: 'text', ethnicity: 'text',
     idType: ['enum', 'idType'], idNumber: 'text', maritalStatus: ['enum', 'maritalStatus'],
     politicalStatus: ['enum', 'politicalStatus'], partyJoinDate: 'date', height: 'number', weight: 'number',
@@ -117,6 +119,8 @@ export const FIELD_KEYS: FieldKeyDef[] = [
   ...module('questions', ['jobIntention', 'basics', 'other'], Object.fromEntries(
     APPLICATION_QUESTIONS.map((q): [string, ValueType | [ValueType, string]] => [q.key, q.type === 'bool' ? yesNo() : q.enumDomain ? [q.type, q.enumDomain] : q.type]),
   )),
+  // "Are you currently employed by <the company>?": No follows from never having worked there.
+  def('questions.employedHereNow', 'bool', ['jobIntention', 'basics', 'other'], { derived: true, enumDomain: 'yesNo' }),
 
   ...module('education', ['education'], {
     school: 'text', schoolEn: 'text', country: 'text', city: 'text', degree: ['enum', 'degree'],

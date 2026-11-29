@@ -31,6 +31,8 @@ const nullableEnum = <const T extends readonly [string, ...string[]]>(values: T)
 // ---------------------------------------------------------------- enum codes
 
 export const GENDERS = ['male', 'female', 'nonbinary', 'undisclosed'] as const;
+/** A form's Title or 称谓. Never taken from the gender: only what the person picked. */
+export const SALUTATIONS = ['mr', 'ms', 'mrs', 'miss', 'mx', 'dr', 'undisclosed'] as const;
 export const ID_TYPES = ['id_card', 'passport', 'hk_macau_permit', 'taiwan_permit', 'other'] as const;
 export const MARITAL_STATUSES = ['single', 'married', 'divorced', 'other'] as const;
 export const POLITICAL_STATUSES = [
@@ -66,8 +68,10 @@ export const RegionSchema = z.object({
 const region = () => RegionSchema.prefault({});
 
 export const BasicsSchema = z.object({
+  salutation: nullableEnum(SALUTATIONS),
   familyName: text(),
   givenName: text(),
+  middleName: text(),
   preferredName: text(),
   englishName: text(),
   pronouns: text(),

@@ -48,9 +48,18 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'First name|Given name|Given names|Given name(s)|Forename|Firstname|First/given name|Legal first name',
     '昵称|公司|学校|项目|nick|company|school|project',
   ),
+  'basics.salutation': s(
+    '称谓|尊称|称谓(先生/女士)',
+    'Title|Salutation|Prefix|Name prefix|Honorific|Courtesy title|Mr/Ms',
+    '职位|岗位|职务|代词|job|position|role|pronoun',
+  ),
+  'basics.middleName': s(
+    '中间名|中间名字',
+    'Middle name|Middle names|Middle name(s)|Middle initial|Second name',
+  ),
   'basics.preferredName': s(
     '常用名|昵称|称呼|希望的称呼|惯用名',
-    'Preferred name|Preferred first name|Nickname|Known as|What should we call you|Preferred name (if different)',
+    'Preferred name|Preferred first name|Nickname|Known as|What should we call you|Preferred name (if different)|name you\'d prefer us to use|name you would prefer us to use|name would you prefer us to use',
     '曾用',
   ),
   'basics.englishName': s(
@@ -373,6 +382,13 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'questions.relativesDetail': s(
     '亲友姓名及关系|亲属姓名及关系|亲友姓名|亲友关系说明|在职亲友姓名|亲友所在部门|如有亲友请说明',
     'Name and relationship of relatives working here|If yes, please provide their name and relationship|Relative name and relationship|Details of relatives employed here|Name of family member employed here',
+  ),
+  // Only the company itself: "Are you currently employed?" with no employer asks about any job.
+  'questions.employedHereNow': s(
+    '是否为本公司在职员工|是否在本公司在职|目前是否在我司工作|是否为我司在职员工',
+    'Are you currently employed by|Are you currently an employee of|Are you a current employee of|Currently employed by us|Are you currently working for us',
+    'previously|before|former|ever|曾',
+    'employed by|employee of|working for us|本公司|我司|本集团',
   ),
   'questions.workedHereBefore': s(
     '是否曾在本公司工作|是否在我司工作过|是否曾在本公司任职|是否曾就职于本公司|曾在本公司工作|是否为前员工|是否曾在我司实习|是否曾在本集团工作',

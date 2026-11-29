@@ -225,7 +225,7 @@ export interface ScrubOptions {
 // referees. Bare cities, degrees, majors, skills and titles are left out: they are also the page's own option
 // labels, and scrubbing those would break the sample. A home region is taken as a phrase (province and city,
 // city and district) for the same reason.
-const NAME_KEYS = new Set(['familyName', 'givenName', 'preferredName', 'englishName']);
+const NAME_KEYS = new Set(['familyName', 'givenName', 'middleName', 'preferredName', 'englishName']);
 const HAN = /\p{Script=Han}/u;
 const RESUME_TERM_KEYS = new Set([
   'idNumber',
@@ -332,6 +332,9 @@ export function resumeTerms(resume: unknown): string[] {
     for (const given of [o.givenName, o.preferredName, o.englishName].map(str)) {
       if (given && !HAN.test(given)) for (const full of [`${given} ${family}`, `${family} ${given}`]) add(full);
     }
+    const middle = str(o.middleName);
+    const first = str(o.givenName);
+    if (middle && first && !HAN.test(first)) add(`${first} ${middle} ${family}`);
   };
   walk(resume);
   return [...out];

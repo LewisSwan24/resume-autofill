@@ -13,7 +13,7 @@ import { getFieldKeyDef } from '../../../src/schema/fieldKeys';
 
 describe('FIELD_DEPS', () => {
   it('lists the sources of every derived key (mirror of derived() in engine/values.ts)', () => {
-    expect(FIELD_DEPS['basics.fullName']).toEqual(['basics.familyName', 'basics.givenName']);
+    expect(FIELD_DEPS['basics.fullName']).toEqual(['basics.familyName', 'basics.givenName', 'basics.middleName']);
     expect(FIELD_DEPS['basics.age']).toEqual(['basics.birthDate']);
     expect(FIELD_DEPS['basics.isAdult']).toEqual(['basics.birthDate']);
     expect(FIELD_DEPS['workRights.citizenOrResident']).toEqual(['workRights.status', 'basics.nationality']);

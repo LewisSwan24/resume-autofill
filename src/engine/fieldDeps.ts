@@ -114,7 +114,7 @@ const DRAFT_KEYS = [
  *  - `<array module>.endDate` → `.current` (a current entry has no end date, see resolveValue).
  */
 export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
-  'basics.fullName': ['basics.familyName', 'basics.givenName'],
+  'basics.fullName': ['basics.familyName', 'basics.givenName', 'basics.middleName'],
   'basics.age': ['basics.birthDate'],
   'basics.isAdult': ['basics.birthDate'],
   'education.fullTimeStudent': ['education.startDate', 'education.endDate', 'education.current', 'education.educationType'],
@@ -147,6 +147,7 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'works.link': ['contact.portfolio'],
   // Worked out from the latest schooling when the applicant left it empty (derived() in values.ts).
   'questions.graduateStatus': ['education.startDate', 'education.endDate', 'education.current'],
+  'questions.employedHereNow': ['questions.workedHereBefore'],
   'languages.listeningSpeaking': ['languages.proficiency'],
   'languages.readingWriting': ['languages.proficiency'],
   'education.endDate': ['education.current'],

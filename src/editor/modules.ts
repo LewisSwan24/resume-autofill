@@ -97,7 +97,8 @@ const mod = (
 
 export const MODULES: readonly ModuleMeta[] = [
   mod('basics', 'object', [
-    text('familyName'), text('givenName'), text('preferredName'), text('englishName'), text('pronouns'),
+    select('salutation', 'salutation'), text('familyName'), text('givenName'), text('middleName'),
+    text('preferredName'), text('englishName'), text('pronouns'),
     select('gender', 'gender'),
     f('birthDate', 'birthDate', 'date'),
     text('nationality'), text('ethnicity'),

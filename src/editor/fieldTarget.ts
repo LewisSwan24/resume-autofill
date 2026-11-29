@@ -17,6 +17,7 @@ const SAME_AS: Readonly<Record<string, string>> = {
   'basics.fullName': 'familyName',
   'basics.age': 'birthDate',
   'basics.isAdult': 'birthDate',
+  'questions.employedHereNow': 'workedHereBefore',
   'education.fullTimeStudent': 'endDate',
   'education.isHighest': 'degree',
   'workRights.citizenOrResident': 'status',

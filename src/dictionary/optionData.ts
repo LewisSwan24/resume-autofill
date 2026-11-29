@@ -168,6 +168,16 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     from_resume: '按简历填写|Answer from my resume',
   }),
 
+  salutation: g({
+    mr: '先生|Mr|Mr.|Mister',
+    ms: '女士|Ms|Ms.',
+    mrs: '太太|夫人|Mrs|Mrs.',
+    miss: '小姐|Miss',
+    mx: '中性称谓|Mx|Mx.',
+    dr: '博士|Dr|Dr.|Doctor',
+    undisclosed: '不透露|Prefer not to say|Prefer not to answer|None|No title',
+  }),
+
   pronouns: g({
     he_him: 'He/him|He/him/his|He, him|He/Him/His',
     she_her: 'She/her|She/her/hers|She, her|She/Her/Hers',

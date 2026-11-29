@@ -316,7 +316,9 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
     case 'basics.fullName': {
       const family = basics.familyName.trim();
       const given = basics.givenName.trim();
-      const raw = isCjkResume(resume) ? `${family}${given}` : [given, family].filter(Boolean).join(' ');
+      // A middle name sits between the given and family names; a Chinese name has none.
+      const middle = basics.middleName.trim();
+      const raw = isCjkResume(resume) ? `${family}${given}` : [given, middle, family].filter(Boolean).join(' ');
       return raw ? { raw, source: 'basics.familyName+givenName' } : null;
     }
     case 'basics.currentLocation': {
@@ -337,6 +339,9 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
       if (latest.educationType === 'part_time') return { raw: false, source: 'education.educationType' };
       return latest.educationType === 'full_time' ? { raw: true, source: 'education.educationType' } : null;
     }
+    case 'questions.employedHereNow':
+      // Someone who worked there before may or may not still be there; only a plain No follows.
+      return resume.questions.workedHereBefore === false ? { raw: false, source: 'questions.workedHereBefore' } : null;
     case 'questions.graduateStatus': {
       // The applicant's own answer comes first; only an empty one is worked out from the latest schooling.
       if (resume.questions.graduateStatus) return null;

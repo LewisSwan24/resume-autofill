@@ -126,6 +126,8 @@ export const zh = {
   // ---------------------------------------------------------------- options.field.*
   'options.field.familyName': '姓',
   'options.field.givenName': '名',
+  'options.field.salutation': '称谓',
+  'options.field.middleName': '中间名',
   'options.field.preferredName': '常用名',
   'options.field.englishName': '英文名',
   'options.field.pronouns': '称谓代词',

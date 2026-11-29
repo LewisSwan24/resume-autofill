@@ -13,6 +13,7 @@ const zhInput: ResumeInput = {
   basics: {
     familyName: '林',
     givenName: '知远',
+    salutation: 'mr',
     gender: 'male',
     birthDate: '2002-03-15',
     ethnicity: '汉族',
@@ -130,6 +131,7 @@ const enInput: ResumeInput = {
     familyName: 'Lin',
     preferredName: 'Leo',
     pronouns: 'he/him',
+    salutation: 'mr',
     gender: 'male',
     birthDate: '2002-03-15',
   },

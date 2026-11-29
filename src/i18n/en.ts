@@ -127,6 +127,8 @@ export const en: Record<MessageKey, string> = {
   // ---------------------------------------------------------------- options.field.*
   'options.field.familyName': 'Family name',
   'options.field.givenName': 'Given name',
+  'options.field.salutation': 'Title',
+  'options.field.middleName': 'Middle name',
   'options.field.preferredName': 'Preferred name',
   'options.field.englishName': 'English name',
   'options.field.pronouns': 'Pronouns',

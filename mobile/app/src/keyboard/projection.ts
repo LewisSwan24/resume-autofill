@@ -227,7 +227,8 @@ function basicsGroup(ui: Language, r: Resume): DraftSection[] {
     r,
     'basics',
     [
-      ['familyName', ['name']], ['givenName', ['name']], ['englishName', ['name']], ['preferredName', ['name']], ['pronouns'],
+      ['salutation'], ['familyName', ['name']], ['givenName', ['name']], ['middleName', ['name']], ['englishName', ['name']],
+      ['preferredName', ['name']], ['pronouns'],
       ['gender'], ['birthDate', ['date']], ['nationality'], ['ethnicity'], ['politicalStatus'], ['partyJoinDate', ['date']],
       ['maritalStatus'], ['height', ['number']], ['weight', ['number']], ['nativePlace', ['address']], ['studentOrigin', ['address']],
       ['household', ['address']], ['currentLocation', ['address']],

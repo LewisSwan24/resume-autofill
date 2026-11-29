@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLanguage } from '../../../../src/i18n';
 import { mt } from '../i18n';
+import { debugBridgeTrace } from './bridgeTrace';
 import type { FillBrowserNative } from './native';
 import { createBrowserSession, type BrowserSession, type BrowserSessionDeps, type BrowserTarget, type SessionState } from './model/session';
 
@@ -32,6 +33,7 @@ export function useBrowserSession(native: FillBrowserNative | null, target: Brow
       setSession(null);
       return;
     }
+    const trace = debugBridgeTrace();
     const created = createBrowserSession({
       native,
       target,
@@ -39,6 +41,7 @@ export function useBrowserSession(native: FillBrowserNative | null, target: Brow
       readFile: (id) => depsRef.current.readFile(id),
       onTitle: (recentId, title, host) => depsRef.current.onTitle(recentId, title, host),
       translate: (key, params) => mt(languageRef.current, key, params),
+      ...(trace ? { trace } : {}),
     });
     setSession(created);
     return () => {

@@ -100,7 +100,7 @@ export async function askFrame(
     delivered = false;
   }
   if (!delivered) {
-    ctx.book.forget(reqId);
+    ctx.book.forget(reqId, 'undelivered');
     return null;
   }
   try {

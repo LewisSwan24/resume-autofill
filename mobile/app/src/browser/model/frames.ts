@@ -132,39 +132,76 @@ export interface ReplyBook {
   wait(frame: number, reqId: string, kind: RequestKind): Promise<Reply | null>;
   /** Offer a decoded message from frame; true when it answered an outstanding request (each is answered once). */
   settle(frame: number, message: PageMessage): boolean;
-  /** Forget one request (timed out). */
-  forget(reqId: string): void;
+  /** Forget one request: it timed out (an answer that still comes is traced as late), or never reached the page. */
+  forget(reqId: string, reason?: 'timeout' | 'undelivered'): void;
   /** Resolve every outstanding request with null (navigation, dispose). */
   cancelAll(): void;
   size(): number;
 }
 
-export function createReplyBook(): ReplyBook {
-  const open = new Map<string, { frame: number; kind: RequestKind; resolve: (r: Reply | null) => void }>();
+/** One round trip to a page, for the debug build's trace. No content of the request or the answer. */
+export interface BridgeTraceEntry {
+  kind: RequestKind;
+  frame: number;
+  ms: number;
+  /** late: the answer came after the request had timed out, and was dropped. */
+  outcome: 'answered' | 'error' | 'timeout' | 'undelivered' | 'cancelled' | 'late';
+}
+
+/** Timed-out requests remembered so a late answer can still be traced; the oldest go first. */
+const LATE_MEMORY = 50;
+
+export function createReplyBook(options: { trace?: (entry: BridgeTraceEntry) => void; now?: () => number } = {}): ReplyBook {
+  const { trace } = options;
+  const now = options.now ?? (() => Date.now());
+  type Open = { frame: number; kind: RequestKind; at: number };
+  const open = new Map<string, Open & { resolve: (r: Reply | null) => void }>();
+  const timedOut = new Map<string, Open>();
+  const note = (e: Open, outcome: BridgeTraceEntry['outcome']) => trace?.({ kind: e.kind, frame: e.frame, ms: now() - e.at, outcome });
   return {
     wait(frame, reqId, kind) {
       return new Promise((resolve) => {
         open.get(reqId)?.resolve(null);
-        open.set(reqId, { frame, kind, resolve });
+        open.set(reqId, { frame, kind, at: trace ? now() : 0, resolve });
       });
     },
     settle(frame, message) {
       if (!('reqId' in message)) return false;
       const entry = open.get(message.reqId);
-      if (!entry || entry.frame !== frame) return false;
+      if (!entry) {
+        const gone = timedOut.get(message.reqId);
+        if (gone && gone.frame === frame && (ANSWERS[gone.kind] as readonly string[]).includes(message.kind)) {
+          timedOut.delete(message.reqId);
+          note(gone, 'late');
+        }
+        return false;
+      }
+      if (entry.frame !== frame) return false;
       if (!(ANSWERS[entry.kind] as readonly string[]).includes(message.kind)) return false;
       open.delete(message.reqId);
+      note(entry, message.kind === 'error' ? 'error' : 'answered');
       entry.resolve(message as Reply);
       return true;
     },
-    forget(reqId) {
-      open.get(reqId)?.resolve(null);
+    forget(reqId, reason = 'timeout') {
+      const entry = open.get(reqId);
+      if (!entry) return;
       open.delete(reqId);
+      note(entry, reason);
+      if (trace && reason === 'timeout') {
+        timedOut.set(reqId, entry);
+        if (timedOut.size > LATE_MEMORY) timedOut.delete(timedOut.keys().next().value as string);
+      }
+      entry.resolve(null);
     },
     cancelAll() {
       const all = [...open.values()];
       open.clear();
-      for (const e of all) e.resolve(null);
+      timedOut.clear();
+      for (const e of all) {
+        note(e, 'cancelled');
+        e.resolve(null);
+      }
     },
     size: () => open.size,
   };

@@ -137,4 +137,34 @@ describe('reply book', () => {
     book.cancelAll();
     await expect(undo).resolves.toBeNull();
   });
+
+  it('traces each round trip: kind, frame, time taken and how it ended, and an answer that came after its timeout', () => {
+    let now = 1000;
+    const seen: unknown[] = [];
+    const book = createReplyBook({ trace: (e) => seen.push(e), now: () => now });
+    void book.wait(0, 'a', 'needs');
+    void book.wait(1, 'b', 'fill');
+    void book.wait(2, 'c', 'undo');
+    void book.wait(3, 'd', 'focus');
+    void book.wait(4, 'e', 'apply');
+    now = 1040;
+    book.settle(0, reply({ v: 1, kind: 'needs', reqId: 'a', needs: { fieldKeys: [], repeatSections: [], attachmentKeys: [] } }));
+    book.forget('d', 'undelivered');
+    now = 31000;
+    book.forget('b');
+    now = 32500;
+    // the page did fill, only late: the book no longer waits for it, but the trace says so
+    expect(book.settle(1, reply({ v: 1, kind: 'error', reqId: 'b', code: 'fill_failed' }))).toBe(false);
+    expect(book.settle(1, reply({ v: 1, kind: 'error', reqId: 'b', code: 'fill_failed' }))).toBe(false);
+    book.settle(4, reply({ v: 1, kind: 'error', reqId: 'e', code: 'apply_failed' }));
+    book.cancelAll();
+    expect(seen).toEqual([
+      { kind: 'needs', frame: 0, ms: 40, outcome: 'answered' },
+      { kind: 'focus', frame: 3, ms: 40, outcome: 'undelivered' },
+      { kind: 'fill', frame: 1, ms: 30000, outcome: 'timeout' },
+      { kind: 'fill', frame: 1, ms: 31500, outcome: 'late' },
+      { kind: 'apply', frame: 4, ms: 31500, outcome: 'error' },
+      { kind: 'undo', frame: 2, ms: 31500, outcome: 'cancelled' },
+    ]);
+  });
 });

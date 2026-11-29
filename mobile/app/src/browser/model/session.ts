@@ -31,7 +31,7 @@ import { fabModel, joinA11y, type EngineState, type FabView, type Msg } from './
 import { MARGIN, anchorFromDrop, placeFab, toAreaBoxes, type Anchor, type Box, type Size } from './fabPlacement';
 import { pickResume, type ResumeChoice } from './fillPlan';
 import { askFrame, executeDraft, executeFillOne, executeRun, executeUndo, isRunActive, type RunContext, type RunState } from './fillRun';
-import { checkInbound, createReplyBook, removeFrame, unreachableCount, type FrameEntry } from './frames';
+import { checkInbound, createReplyBook, removeFrame, unreachableCount, type BridgeTraceEntry, type FrameEntry } from './frames';
 import { buildReportModel, type ReportModel } from './reportModel';
 import { decideExternal, type ExternalDecision } from './urlPolicy';
 import { ADVANCE_DEFAULTS, runAutoAdvance, stopAutoAdvance, type PressResult, type StepState } from '../../../../../src/background/autoAdvance';
@@ -115,6 +115,8 @@ export interface BrowserSessionDeps {
   now?: () => number;
   newId?: () => string;
   timeouts?: Partial<Record<'needs' | 'fill' | 'hello' | 'undo' | 'focus', number>>;
+  /** Each round trip to the page (debug builds only; see browser/bridgeTrace.ts). */
+  trace?: (entry: BridgeTraceEntry) => void;
   /**
    * Translator for the native FAB's words. When given, the session drives native.setFab itself (fabModel +
    * placeFab) and handles fabTap / fabMoved / fabAction; without it the FAB stays untouched.
@@ -379,7 +381,7 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
     undo: deps.timeouts?.undo ?? UNDO_TIMEOUT_MS,
     focus: deps.timeouts?.focus ?? FOCUS_TIMEOUT_MS,
   };
-  const book = createReplyBook();
+  const book = createReplyBook(deps.trace ? { trace: deps.trace } : {});
   const listeners = new Set<() => void>();
   const tapListeners = new Set<(e: FabTapEvent) => void>();
   const scrimListeners = new Set<() => void>();

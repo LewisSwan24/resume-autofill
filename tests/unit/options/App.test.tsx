@@ -395,6 +395,35 @@ describe('Options page – resume library', () => {
   });
 });
 
+describe('Options page – a work’s own file', () => {
+  it('a work uses the portfolio file until one of its own is uploaded; that one can be removed again', async () => {
+    await renderApp();
+    openSection(/^Work samples/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add work samples' }));
+    const field = await screen.findByRole('group', { name: 'Work file' }, WAIT);
+    expect(field.textContent).toContain('Uses the portfolio file from Attachments');
+    const file = new File(['%PDF-1.4 poster'], 'poster.pdf', { type: 'application/pdf' });
+    fireEvent.change(within(field).getByLabelText('Work file – Upload'), { target: { files: [file] } });
+    await within(field).findByText(/poster\.pdf/, undefined, WAIT);
+    const fileId = (await savedResume()).works[0]?.fileId;
+    expect((await getFile(fileId!))?.name).toBe('poster.pdf');
+
+    fireEvent.click(within(field).getByRole('button', { name: 'Use the portfolio file' }));
+    await waitFor(async () => expect((await savedResume()).works[0]?.fileId).toBeUndefined(), WAIT);
+    await waitFor(async () => expect(await getFile(fileId!)).toBeUndefined(), WAIT);
+  });
+
+  it('refuses a file that is neither a PDF nor an image', async () => {
+    await renderApp();
+    openSection(/^Work samples/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add work samples' }));
+    const field = await screen.findByRole('group', { name: 'Work file' }, WAIT);
+    fireEvent.change(within(field).getByLabelText('Work file – Upload'), { target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
+    expect(await within(field).findByText(/isn't accepted/, undefined, WAIT)).toBeTruthy();
+    expect((await savedResume()).works[0]?.fileId).toBeUndefined();
+  });
+});
+
 describe('Options page – attachments', () => {
   it('uploads to the file store, lists name · size, and removes it', async () => {
     await renderApp();

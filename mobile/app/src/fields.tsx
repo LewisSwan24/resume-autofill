@@ -1,6 +1,6 @@
 // Field editors of the mobile profile page, one per InputKind in src/editor/modules.ts. Every editor is controlled:
 // it shows the value at `path` in the resume and reports changes through `edit`.
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 import {
   addEntry,
   enumOptions,
@@ -140,9 +140,30 @@ interface FieldProps {
   edit: ResumeEdit;
 }
 
+/**
+ * How a `file` field (a work's own file) is edited. The resume tab provides it with the file store; the editor itself
+ * stays free of storage. Without a provider the field is not shown.
+ */
+export const FileFieldContext = createContext<((props: { label: string; fileId: string | undefined; set: (id: string | null) => void }) => ReactNode) | null>(null);
+
+function FileField({ field, base, resume, edit }: FieldProps) {
+  const t = useMT();
+  const render = useContext(FileFieldContext);
+  if (!render) return null;
+  const path = pathIn(base, field.key);
+  const value = getByPath(resume, path);
+  return render({
+    label: t(field.labelKey),
+    fileId: typeof value === 'string' && value ? value : undefined,
+    set: (id) => edit((r) => setByPath(r, path, id ?? undefined)),
+  });
+}
+
 export function FieldEditor(props: FieldProps) {
   const { field } = props;
   switch (field.input) {
+    case 'file':
+      return <FileField {...props} />;
     case 'select':
       return <EnumField {...props} />;
     case 'bool':

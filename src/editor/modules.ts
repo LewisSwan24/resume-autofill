@@ -20,7 +20,8 @@ import {
   type Resume,
 } from '../schema';
 
-export type InputKind = 'text' | 'textarea' | 'date' | 'month' | 'select' | 'bool' | 'region' | 'list' | 'number';
+/** `file`: the id of a stored file (a work's own file); empty means the portfolio file from the attachments. */
+export type InputKind = 'text' | 'textarea' | 'date' | 'month' | 'select' | 'bool' | 'region' | 'list' | 'number' | 'file';
 
 export interface FieldMeta {
   /** Path inside the module object (dotted for nested objects, e.g. `address.city`). */
@@ -158,8 +159,8 @@ export const MODULES: readonly ModuleMeta[] = [
     month('startDate'), endMonth(),
     area('description'), text('link'),
   ]),
-  // A work's file is the portfolio file from the attachments unless an imported entry names its own.
-  mod('works', 'array', [text('title', 'workTitle'), text('link'), area('description')]),
+  // A work's file is the portfolio file from the attachments unless the entry has one of its own.
+  mod('works', 'array', [text('title', 'workTitle'), text('link'), area('description'), f('fileId', 'workFile', 'file')]),
   mod('campus', 'array', [
     text('organization'), text('role'),
     month('startDate'), endMonth(),

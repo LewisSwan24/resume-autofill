@@ -118,6 +118,84 @@ function FilePicker({
   );
 }
 
+/**
+ * A work's own file (作品), in the 作品 editor: without one the work uses the portfolio file. Same kinds and limit as the
+ * portfolio slot; the file goes to the file store and only its id into the entry.
+ */
+export function WorkFileField({
+  label,
+  fileId,
+  files,
+  set,
+  onStored,
+}: {
+  label: string;
+  fileId: string | undefined;
+  files: FileStore;
+  set: (id: string | null) => void;
+  onStored: (id: string) => void;
+}) {
+  const t = useMT();
+  const shown = useStoredFile(files, fileId, false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const types = t('options.attach.type.pdfOrImage');
+
+  const upload = async (file: File) => {
+    setError(null);
+    if (!acceptsFile('portfolioFileId', file)) {
+      setError(t('options.attach.wrongType', { types, max: MAX_ATTACHMENT_MB }));
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setError(t('options.attach.tooLarge', { max: MAX_ATTACHMENT_MB }));
+      return;
+    }
+    setBusy(true);
+    try {
+      const stored = await files.put({ name: file.name, type: file.type || 'application/octet-stream', bytes: await readBlob(file) });
+      onStored(stored.id);
+      set(stored.id);
+    } catch (e) {
+      setError(t('options.attach.error', { message: messageOf(e) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <fieldset className="m-field m-slot">
+      <legend className="m-label">{label}</legend>
+      <p className="m-help">
+        {!fileId
+          ? t('options.works.usesPortfolio')
+          : shown?.state === 'ok'
+            ? `${shown.info.name} · ${formatSize(shown.info.size)}`
+            : shown?.state === 'missing'
+              ? t('options.attach.missing', { id: fileId })
+              : null}
+      </p>
+      <div className="m-row-actions">
+        <FilePicker
+          slot="portfolioFileId"
+          label={`${label} – ${t('m.attach.choose')}`}
+          text={t('m.attach.choose')}
+          icon="upload"
+          className="m-button m-button--small"
+          disabled={busy}
+          onFile={(file) => void upload(file)}
+        />
+        {fileId ? (
+          <button type="button" className="m-button m-button--small" onClick={() => set(null)}>
+            {t('options.works.usePortfolio')}
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="m-help m-help--error">{error}</p> : null}
+    </fieldset>
+  );
+}
+
 interface SlotProps {
   slot: AttachmentSlot;
   resume: Resume;

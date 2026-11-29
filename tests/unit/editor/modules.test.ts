@@ -36,6 +36,8 @@ describe('module metadata', () => {
       let expected: string[];
       if (meta.container === 'array') {
         expected = leafPaths(newEntry(meta.module as never)).filter((p) => p !== 'current');
+        // A new work has no file of its own (it uses the portfolio file), but one can be chosen.
+        if (meta.module === 'works') expected.push('fileId');
       } else if (meta.container === 'root') {
         expected = ['selfIntroduction', 'hobbies'];
       } else {

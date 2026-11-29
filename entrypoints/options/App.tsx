@@ -6,6 +6,7 @@ import {
   addResume,
   createResume,
   duplicateResume,
+  getByPath,
   issuesForResume,
   validateProfile,
   pruneMissingAttachments,
@@ -13,6 +14,7 @@ import {
   removeResume,
   setActive,
   setAttachment,
+  setByPath,
   setLinkedResume,
   updateResume,
   type ArrayModuleName,
@@ -313,6 +315,25 @@ function Options({ autosaveDelayMs }: AppProps) {
     }
   };
 
+  /** A work's own file: store and link it at `path`, or drop it (null); the file it replaces goes when nothing uses it. */
+  const setEntryFile = async (resumeId: string, path: string, file: File | null): Promise<string | null> => {
+    const types = t('options.attach.type.pdfOrImage');
+    if (file && !acceptsFile('portfolioFileId', file)) return t('options.attach.wrongType', { types, max: MAX_ATTACHMENT_MB });
+    if (file && file.size > MAX_ATTACHMENT_MB * 1024 * 1024) return t('options.attach.tooLarge', { max: MAX_ATTACHMENT_MB });
+    try {
+      const id = file ? await putFile({ name: file.name, type: file.type || 'application/octet-stream', blob: file }) : undefined;
+      const current = latest.current;
+      if (!current) return null;
+      const old = getByPath(current.resumes.find((r) => r.id === resumeId), path);
+      const next = updateResume(current, resumeId, (r) => setByPath(r, path, id));
+      await commit(next, { immediate: true });
+      if (typeof old === 'string' && old && !referencedFileIds(next).has(old)) await deleteFile(old).catch(() => undefined);
+      return null;
+    } catch (error) {
+      return t('options.attach.error', { message: messageOf(error) });
+    }
+  };
+
   const removeAttachment = async (slot: AttachmentSlot) => {
     if (!profile || !resume) return;
     const old = resume.attachments[slot];
@@ -451,7 +472,14 @@ function Options({ autosaveDelayMs }: AppProps) {
           const count = !isList || own > 0 || !resume.variantOf ? own : (inheritedSection(resume, profile.resumes, m.module as ArrayModuleName) as unknown[]).length;
           return (
             <AccordionItem key={m.module} title={t(m.labelKey)} count={count} open={open.has(m.module)} onToggle={(v) => toggle(m.module, v)}>
-              <ModuleForm resume={resume} meta={m} issues={resumeIssues} allResumes={profile.resumes} onEdit={(edit) => editResumeById(resume.id, edit)} />
+              <ModuleForm
+                resume={resume}
+                meta={m}
+                issues={resumeIssues}
+                allResumes={profile.resumes}
+                onEdit={(edit) => editResumeById(resume.id, edit)}
+                onFile={(path, file) => setEntryFile(resume.id, path, file)}
+              />
             </AccordionItem>
           );
         })}

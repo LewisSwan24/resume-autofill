@@ -249,3 +249,46 @@ describe('Attachment files on the phone', () => {
     await waitFor(async () => expect(await fileStore.list()).toEqual([shared.id]), WAIT);
   });
 });
+
+describe('A work’s own file', () => {
+  const withWork = () => {
+    const p = makeProfile();
+    p.resumes[0]!.works = [{ id: 'w1', title: '海报设计', link: '', description: '' }];
+    return p;
+  };
+  async function openWork() {
+    fireEvent.click(screen.getByRole('button', { name: /^作品/ }));
+    await screen.findByRole('heading', { level: 1, name: '作品' });
+    const card = screen.getByRole('region', { name: '作品 1' });
+    const toggle = within(card).getByRole('button', { name: /^作品 1/ });
+    if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+    return card;
+  }
+
+  it('uses the portfolio file until one of its own is chosen; that file is stored, kept by the sweep, and can go again', async () => {
+    await renderApp(withWork());
+    const card = await openWork();
+    const field = within(card).getByRole('group', { name: '作品文件' });
+    expect(field.textContent).toContain('用附件里的作品集');
+
+    choose(within(field).getByLabelText('作品文件 – 选择文件'), png('poster.png'));
+    await until((r) => expect(r.works[0]!.fileId).toBeTruthy());
+    const id = (await saved()).works[0]!.fileId!;
+    await waitFor(() => expect(field.textContent).toContain('poster.png'), WAIT);
+    await pause(SWEEP * 3);
+    expect(await files.info(id)).not.toBeNull();
+
+    fireEvent.click(within(field).getByRole('button', { name: '改用作品集' }));
+    await until((r) => expect(r.works[0]!.fileId).toBeUndefined());
+    expect(field.textContent).toContain('用附件里的作品集');
+  });
+
+  it('refuses a file that is neither a PDF nor an image, and says why', async () => {
+    await renderApp(withWork());
+    const card = await openWork();
+    const field = within(card).getByRole('group', { name: '作品文件' });
+    choose(within(field).getByLabelText('作品文件 – 选择文件'), new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    expect(await within(field).findByText(zh('options.attach.wrongType', { types: 'PDF 或图片', max: 10 }))).toBeTruthy();
+    expect((await saved()).works[0]!.fileId).toBeUndefined();
+  });
+});

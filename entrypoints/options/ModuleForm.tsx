@@ -25,6 +25,7 @@ import {
   type Resume,
 } from '../../src/schema';
 import { BoolSwitch, FieldInput, REGION_PARTS } from './fields';
+import { WorkFileInput } from './Attachments';
 import { Button, Checkbox, Divider, EmptyState, Field, IconButton, Input } from './ui/controls';
 import { useToast } from './ui/Toast';
 
@@ -37,6 +38,8 @@ interface Props {
   onEdit: (edit: (resume: Resume) => Resume) => void;
   /** Every resume in the profile: a variant shows what it inherits from its base. */
   allResumes?: readonly Resume[];
+  /** A `file` field (a work's own file): store and link a file at the path, or drop it (null); answers an error. */
+  onFile?: (path: string, file: File | null) => Promise<string | null>;
 }
 
 const join = (...parts: (string | number)[]) => parts.join('.');
@@ -66,9 +69,10 @@ interface FieldsProps {
   onEdit: (edit: (resume: Resume) => Resume) => void;
   /** Set for a variant's own (non-repeatable) fields: empty ones show the base value, marked as inherited. */
   allResumes?: readonly Resume[] | undefined;
+  onFile?: Props['onFile'];
 }
 
-function Fields({ resume, fields, base, issues, onEdit, allResumes }: FieldsProps) {
+function Fields({ resume, fields, base, issues, onEdit, allResumes, onFile }: FieldsProps) {
   const t = useT();
   const language = useLanguage();
   const pathOf = (key: string) => (base ? `${base}.${key}` : key);
@@ -106,6 +110,11 @@ function Fields({ resume, fields, base, issues, onEdit, allResumes }: FieldsProp
     const label = t(field.labelKey);
     const error = issues.get(path);
     const value = getByPath(resume, path);
+
+    if (field.input === 'file') {
+      if (!onFile) return null;
+      return <WorkFileInput key={field.key} label={label} fileId={typeof value === 'string' && value ? value : undefined} onFile={(file) => onFile(path, file)} />;
+    }
 
     if (field.input === 'bool') {
       return (
@@ -256,7 +265,7 @@ function entrySummary(meta: ModuleMeta, entry: Record<string, unknown>): string 
   return '';
 }
 
-export function ModuleForm({ resume, meta, issues, onEdit, allResumes }: Props) {
+export function ModuleForm({ resume, meta, issues, onEdit, allResumes, onFile }: Props) {
   const t = useT();
   const language = useLanguage();
   const toast = useToast();
@@ -348,7 +357,7 @@ export function ModuleForm({ resume, meta, issues, onEdit, allResumes }: Props) 
                 />
                 <IconButton icon="trash" label={t('options.removeEntry')} danger onClick={() => remove(index)} />
               </div>
-              <Fields resume={resume} fields={meta.fields} base={join(module, index)} issues={issues} onEdit={onEdit} />
+              <Fields resume={resume} fields={meta.fields} base={join(module, index)} issues={issues} onEdit={onEdit} onFile={onFile} />
               {meta.subLists?.map((sub) => (
                 <SubList key={sub.key} resume={resume} sub={sub} base={join(module, index, sub.key)} issues={issues} onEdit={onEdit} />
               ))}

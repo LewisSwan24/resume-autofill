@@ -12,8 +12,8 @@ import {
   type ModuleName,
 } from '../../../src/editor';
 import type { Profile, Resume } from '../../../src/schema';
-import { AttachmentsBody, attachedCount } from './AttachmentsScreen';
-import { blankValue, isFilled, type ResumeEdit } from './fields';
+import { AttachmentsBody, WorkFileField, attachedCount } from './AttachmentsScreen';
+import { FileFieldContext, blankValue, isFilled, type ResumeEdit } from './fields';
 import { Icon, MODULE_ICONS } from './Icon';
 import { useMT } from './i18n';
 import { ModuleBody, entrySummary } from './ModuleScreen';
@@ -147,16 +147,18 @@ export function ResumeTab({
             onFocusDone={onFocusDone}
           />
         ) : (
-          <ModuleBody
-            key={`${resume.id}:${meta.module}`}
-            meta={meta}
-            resume={resume}
-            issues={issues}
-            edit={editResume}
-            showToast={showToast}
-            focus={focus}
-            onFocusDone={onFocusDone}
-          />
+          <FileFieldContext.Provider value={(f) => <WorkFileField {...f} files={files} onStored={onStored} />}>
+            <ModuleBody
+              key={`${resume.id}:${meta.module}`}
+              meta={meta}
+              resume={resume}
+              issues={issues}
+              edit={editResume}
+              showToast={showToast}
+              focus={focus}
+              onFocusDone={onFocusDone}
+            />
+          </FileFieldContext.Provider>
         )}
       </>
     );

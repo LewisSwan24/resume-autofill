@@ -88,6 +88,7 @@ function controlFor(field: FieldMeta): HTMLElement {
   const label = zh(field.labelKey);
   switch (field.input) {
     case 'region':
+    case 'file':
       return screen.getByRole('group', { name: label });
     case 'bool':
       return screen.getByRole('radiogroup', { name: label });

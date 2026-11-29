@@ -283,6 +283,13 @@ textarea {
   gap: 16px;
 }
 
+/* Buttons side by side under a field (a work's file: choose, back to the portfolio). */
+.m-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .m-field {
   display: grid;
   gap: 6px;

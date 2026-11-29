@@ -6,7 +6,7 @@ import { useLanguage, useT } from '../../src/i18n';
 import { inheritedValue, type Resume } from '../../src/schema';
 import { getFile } from '../../src/storage';
 import { formatSize, formatWhen } from './format';
-import { IconButton, ListItem, Progress } from './ui/controls';
+import { Button, IconButton, ListItem, Progress } from './ui/controls';
 import { FileUpload } from './ui/FileUpload';
 
 export const MAX_ATTACHMENT_MB = 10;
@@ -158,5 +158,51 @@ export function Attachments({ resume, errors, busy, onUpload, onRemove, allResum
       </ul>
       <p className="raf-field__help">{t('options.attach.hint')}</p>
     </div>
+  );
+}
+
+/**
+ * A work's own file (作品), in the editor: without one the work uses the portfolio file from the attachments. Same kinds
+ * and limit as the portfolio slot. `onFile` stores and links a file, or (null) drops it; it answers an error or null.
+ */
+export function WorkFileInput({ label, fileId, onFile }: { label: string; fileId: string | undefined; onFile: (file: File | null) => Promise<string | null> }) {
+  const t = useT();
+  const info = useFileInfo(fileId);
+  const inputId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (file: File | null) => {
+    setBusy(true);
+    try {
+      setError(await onFile(file));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <fieldset className="raf-slot">
+      <legend className="raf-field__label">{label}</legend>
+      <p className="raf-field__help">
+        {!fileId
+          ? t('options.works.usesPortfolio')
+          : info?.state === 'ok'
+            ? `${info.name} · ${formatSize(info.size)}`
+            : info?.state === 'missing'
+              ? t('options.attach.missing', { id: fileId })
+              : null}
+      </p>
+      <FileUpload
+        id={inputId}
+        label={`${label} – ${t('options.attach.upload')}`}
+        accept={KIND_ACCEPT.pdfOrImage}
+        title={t('options.attach.dropTitle')}
+        help={t('options.attach.help', { types: t('options.attach.type.pdfOrImage'), max: MAX_ATTACHMENT_MB })}
+        error={error}
+        disabled={busy}
+        onFile={(file) => void run(file)}
+      />
+      {busy ? <Progress label={t('options.attach.uploading')} /> : null}
+      {fileId ? <Button onClick={() => void run(null)}>{t('options.works.usePortfolio')}</Button> : null}
+    </fieldset>
   );
 }

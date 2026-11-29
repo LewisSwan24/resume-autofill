@@ -2313,3 +2313,104 @@ test('fill browser: a slow, long page is read and filled within the bridge time 
   for (const e of needs) expect(e.ms).toBeLessThan(NEEDS_TIMEOUT_MS);
   for (const e of fill) expect(e.ms).toBeLessThan(FRAME_TIMEOUT_MS);
 });
+
+// ---- Google Play screenshots ----
+
+const STORE_SHOTS = path.join(HERE, '..', '..', 'store', 'screenshots');
+/** The emulator's status bar and gesture strip, in device pixels (1080 × 2400): left out of a store picture. */
+const STATUS_BAR = 120;
+const GESTURE_BAR = 72;
+
+/**
+ * A store picture from a device screenshot: without the status bar and gesture strip, padded at the sides with the
+ * screen's own background to Play's 2 : 1 limit (1104 × 2208).
+ */
+async function storeShot(name: string): Promise<void> {
+  const png = await device.screenshot();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1104, height: 2208 } });
+    await page.setContent('<body style="margin:0"><canvas id="c" width="1104" height="2208"></canvas></body>');
+    await page.evaluate(
+      async ({ src, top, bottom }) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const canvas = document.getElementById('c') as HTMLCanvasElement;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, top + 40, 1, 1, 0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const height = img.height - top - bottom;
+        ctx.drawImage(img, 0, top, img.width, height, (canvas.width - img.width) / 2, 0, img.width, height);
+      },
+      { src: `data:image/png;base64,${png.toString('base64')}`, top: STATUS_BAR, bottom: GESTURE_BAR },
+    );
+    mkdirSync(STORE_SHOTS, { recursive: true });
+    await page.locator('#c').screenshot({ path: path.join(STORE_SHOTS, name) });
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Close the page the fill browser shows, answering its questions as someone who has not submitted yet. */
+async function closeUnsubmitted(page: Page) {
+  await page.getByRole('button', { name: '关闭网申页面' }).click();
+  const confirm = page.getByRole('dialog', { name: '关闭这个网申页面？' });
+  const submitted = page.getByRole('dialog', { name: '提交了吗？' });
+  // Each question shows only in some cases: wait a moment for each, then answer it if it came.
+  if (await confirm.waitFor({ timeout: 3_000 }).then(() => true, () => false)) await confirm.getByRole('button', { name: '关闭', exact: true }).click();
+  if (await submitted.waitFor({ timeout: 3_000 }).then(() => true, () => false)) await submitted.getByRole('button', { name: '还没有', exact: true }).click();
+  await expect(page.getByRole('button', { name: '关闭网申页面' })).toHaveCount(0);
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`store screenshots for Google Play (${scheme})`, async () => {
+    test.skip(!process.env.RAF_STORE_SHOTS, 'only with RAF_STORE_SHOTS=1 (writes store/screenshots/)');
+    test.setTimeout(300_000);
+    await device.shell(`cmd uimode night ${scheme === 'dark' ? 'yes' : 'no'}`);
+    try {
+      await startServer();
+      // The made-up sample resume (张三, 示例大学), with a phone number.
+      const page = await sampleWithPhoneAndSchool();
+      // Playwright emulates a light colour scheme by default; let the pages follow the phone instead.
+      await page.emulateMedia({ colorScheme: null });
+      await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(scheme === 'dark');
+
+      // An application in the tracker: a job page opened and closed without submitting.
+      const job = `http://127.0.0.1:${PORTS.outer}/job.html`;
+      await openLink(page, job);
+      await contentPage(page, job);
+      await closeUnsubmitted(page);
+
+      await toTab(page, '首页');
+      await page.waitForTimeout(800);
+      await storeShot(`app-zh-1-home-${scheme}.png`);
+
+      await page.getByRole('button', { name: /^没有链接？试试示例表单/ }).click();
+      const content = await contentPage(page, DEMO);
+      await content.emulateMedia({ colorScheme: null });
+      await content.locator('#name').waitFor();
+      await tapFab();
+      const report = page.getByRole('dialog', { name: '填写报告' });
+      await expect(report).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+      await storeShot(`app-zh-2-report-${scheme}.png`);
+      await report.getByRole('button', { name: '完成', exact: true }).click();
+      await page.waitForTimeout(800);
+      await storeShot(`app-zh-3-filled-${scheme}.png`);
+      await closeUnsubmitted(page);
+
+      await toTab(page, '简历');
+      await page.waitForTimeout(800);
+      await storeShot(`app-zh-4-resume-${scheme}.png`);
+
+      await toTab(page, '网申');
+      await page.waitForTimeout(800);
+      await storeShot(`app-zh-5-tracker-${scheme}.png`);
+    } finally {
+      await device.shell('cmd uimode night no');
+    }
+  });
+}

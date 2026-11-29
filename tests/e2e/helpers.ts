@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import type { FieldReport, FillReport } from '../../src/engine/types';
+import { createSampleProfile, createSeedProfile } from '../../src/schema';
 import type { Inspection } from '../shared/capturedExpectations';
 
 export const FIXTURE_ORIGIN = 'http://localhost:4173';
@@ -20,8 +21,13 @@ declare global {
   }
 }
 
-/** The service worker seeds the sample profile asynchronously after install: wait until it is stored. */
-export async function waitForSeed(worker: Worker): Promise<void> {
+/**
+ * The service worker seeds the sample profile asynchronously after install: wait until it is stored. The seed has
+ * made-up schools and companies; the fixtures' expected.json and the drivers tests use the sample with real names, so
+ * while the stored profile is still the untouched seed it is swapped for that one (a test's own edits are kept).
+ * `keepSeed` leaves the seed as people see it (the store pictures).
+ */
+export async function waitForSeed(worker: Worker, opts: { keepSeed?: boolean } = {}): Promise<void> {
   await pollWorker(
     worker,
     async () => {
@@ -29,6 +35,16 @@ export async function waitForSeed(worker: Worker): Promise<void> {
       return Array.isArray(profile?.resumes) && profile.resumes.length >= 2 && !!profile.activeResumeId;
     },
     'sample profile seeded',
+  );
+  if (opts.keepSeed) return;
+  const seedSchool = createSeedProfile().resumes[0]!.education[0]!.school;
+  await worker.evaluate(
+    async ({ sample, seedSchool }) => {
+      const { profile } = (await chrome.storage.local.get('profile')) as { profile: any };
+      if (profile?.resumes?.[0]?.education?.[0]?.school !== seedSchool) return;
+      await chrome.storage.local.set({ profile: { ...sample, settings: profile.settings } });
+    },
+    { sample: createSampleProfile(), seedSchool },
   );
 }
 
@@ -141,9 +157,11 @@ export async function fillFixture(
     beforeFill?: (page: Page) => Promise<Inspection>;
     /** Fill with whichever resume is active now (`locale` is then ignored). */
     keepActive?: boolean;
+    /** Fill with the seeded made-up sample instead of the tests' sample (see waitForSeed). */
+    keepSeed?: boolean;
   } = {},
 ): Promise<FillRun> {
-  await waitForSeed(worker);
+  await waitForSeed(worker, { keepSeed: opts.keepSeed });
   if (!opts.keepActive) await setActiveResumeByLocale(worker, locale);
 
   const url = opts.url ?? fixtureUrl(name);

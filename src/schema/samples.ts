@@ -230,3 +230,29 @@ export function createSampleProfile(): Profile {
     settings: { uiLanguage: 'auto', previewBeforeFill: false, sensitiveFields: 'remind' },
   };
 }
+
+/**
+ * The sample the extension seeds on first run, which people see and the store pictures show: the same as
+ * `createSampleProfile` except that every school, company and employer is made up, so the sample implies no
+ * endorsement. `createSampleProfile` keeps real names because the tests and the real-page replays need them (a
+ * recorded school search only answers the name it was recorded with).
+ */
+export function createSeedProfile(): Profile {
+  const profile = createSampleProfile();
+  const [zh, en] = profile.resumes as [Resume, Resume];
+  zh.education[0]!.school = '示例理工大学';
+  zh.education[1]!.school = '示例国际大学';
+  zh.education[1]!.schoolEn = 'Example International University';
+  zh.work[0]!.company = '示例科技';
+  zh.work[1]!.company = '示例数据';
+  en.education[0]!.school = 'Example International University';
+  en.education[1]!.school = 'Example University of Technology';
+  en.work[0]!.company = 'Example Data';
+  en.work[1]!.company = 'Example Tech';
+  en.referees[0]!.company = 'Example International University';
+  en.referees[1]!.company = 'Example Data';
+  // A Canberra number for referees who live in Canberra (02); 5550 is the range kept for fiction.
+  en.referees[0]!.phone = '+61 2 5550 0101';
+  en.referees[1]!.phone = '+61 2 5550 0102';
+  return profile;
+}

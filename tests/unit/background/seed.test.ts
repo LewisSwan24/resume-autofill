@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { dataUrlToBlob, seedSamplesIfEmpty } from '../../../src/background/seed';
-import { createSampleFiles, createSampleProfile } from '../../../src/schema';
+import { createSampleFiles, createSampleProfile, createSeedProfile } from '../../../src/schema';
 import { getFile, listFiles, loadProfile, resetFileStoreForTests, saveProfile } from '../../../src/storage';
 
 beforeEach(async () => {
@@ -39,6 +39,27 @@ describe('seedSamplesIfEmpty', () => {
         if (id) expect(await getFile(id)).toBeDefined();
       }
     }
+  });
+
+  it('seeds the made-up sample: no real school, company or employer, the rest as the test sample', async () => {
+    await seedSamplesIfEmpty();
+    const seeded = await loadProfile();
+    const text = JSON.stringify(seeded);
+    for (const real of ['浙江大学', '澳大利亚国立大学', '腾讯', '字节跳动', 'Zhejiang', 'Australian National University', 'ByteDance', 'Tencent', '+61 7']) {
+      expect(text, real).not.toContain(real);
+    }
+    expect(seeded.resumes.map((r) => r.education.map((e) => e.school))).toEqual([
+      ['示例理工大学', '示例国际大学'],
+      ['Example International University', 'Example University of Technology'],
+    ]);
+    expect(seeded.resumes.map((r) => r.work.map((w) => w.company))).toEqual([
+      ['示例科技', '示例数据'],
+      ['Example Data', 'Example Tech'],
+    ]);
+    // Everything else is the sample the tests use: same entries, same people, same places.
+    const shape = (p: typeof seeded) => p.resumes.map((r) => [r.education.length, r.work.length, r.projects.length, r.referees.length, r.basics.familyName, r.basics.givenName]);
+    expect(shape(seeded)).toEqual(shape(createSampleProfile()));
+    expect(createSeedProfile().resumes.map((r) => r.work.map((w) => w.company))).toEqual(seeded.resumes.map((r) => r.work.map((w) => w.company)));
   });
 
   it('is idempotent: a second run changes nothing', async () => {

@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 // Chrome Web Store screenshots (`pnpm store:screenshots`): 1280 × 800 PNGs, Chinese and English, light and dark, of the
-// extension on the synthetic fixtures with the sample resumes the extension seeds itself (a made-up person). Written to
+// extension on the synthetic fixtures with the sample the extension seeds itself (a made-up person, made-up schools and companies). Written to
 // store/screenshots/, which is gitignored: upload them by hand. Not an assertion suite.
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -68,11 +68,11 @@ for (const scheme of SCHEMES) {
   test(`store screenshots (${lang}, ${scheme})`, async ({ context, serviceWorker, extensionId }) => {
     for (const page of context.pages()) await page.emulateMedia({ colorScheme: scheme });
     context.on('page', (page) => void page.emulateMedia({ colorScheme: scheme }));
-    await waitForSeed(serviceWorker);
+    await waitForSeed(serviceWorker, { keepSeed: true });
     await setInterfaceLanguage(serviceWorker, lang);
 
     // 1. A filled form with the summary card open.
-    const filled = await fillFixture(context, serviceWorker, fixture, locale);
+    const filled = await fillFixture(context, serviceWorker, fixture, locale, { keepSeed: true });
     await filled.page.setViewportSize(SIZE);
     await expect
       .poll(async () => (await accessibleNames(filled.page)).some((n) => /^(Autofill result|填写结果)$/.test(n)), { timeout: 15_000 })

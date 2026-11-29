@@ -1,6 +1,6 @@
 // First-run seeding: sample resumes + attachments, only when the user has nothing yet.
 import type { FileData } from '../drivers/types';
-import { createSampleFiles, createSampleProfile } from '../schema';
+import { createSampleFiles, createSeedProfile } from '../schema';
 import { loadProfile, putFile, saveProfile } from '../storage';
 
 /** `data:<type>;base64,<payload>` → Blob. */
@@ -34,6 +34,6 @@ export async function seedSamplesIfEmpty(): Promise<boolean> {
 
   for (const [id, file] of Object.entries(createSampleFiles())) await putFileData(id, file);
   // Keep settings the user may have changed before the first resume existed.
-  await saveProfile({ ...createSampleProfile(), settings: current.settings });
+  await saveProfile({ ...createSeedProfile(), settings: current.settings });
   return true;
 }

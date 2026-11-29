@@ -183,6 +183,9 @@ async function fillField(page: Page, meta: ModuleMeta, field: FieldMeta, n: numb
         await page.getByLabel(`${label} – ${zh(`options.region.${part}`)}`, { exact: true }).fill((value as string[])[i]!);
       }
       return;
+    case 'file':
+      // A work's own file goes through the phone's file picker, like the attachments; that has a test of its own.
+      return;
     default:
       await page.getByLabel(label, { exact: true }).fill(value as string);
   }
@@ -206,6 +209,8 @@ async function readBack(page: Page, meta: ModuleMeta, field: FieldMeta, n: numbe
       for (const [i, part] of REGION_PARTS.entries()) {
         await expect(page.getByLabel(`${label} – ${zh(`options.region.${part}`)}`, { exact: true }), where).toHaveValue((value as string[])[i]!);
       }
+      return;
+    case 'file':
       return;
     default:
       await expect(page.getByLabel(label, { exact: true }), where).toHaveValue(value as string);
@@ -1187,6 +1192,49 @@ async function sampleWithPhoneAndSchool(): Promise<Page> {
   await backToList(page);
   return page;
 }
+
+test('fill browser: a cover letter is drafted, edited in the report, filled in and taken back; an own template is used next time', async () => {
+  await startServer();
+  await clearLogcat();
+  const page = await sampleWithPhoneAndSchool();
+  const url = `http://127.0.0.1:${PORTS.outer}/cover.html`;
+  await openLink(page, url);
+  let content = await contentPage(page, url);
+  await content.locator('#cover').waitFor();
+
+  await tapFab();
+  const report = page.getByRole('dialog', { name: '填写报告' });
+  await expect(report).toBeVisible({ timeout: 60_000 });
+  await report.getByRole('tab', { name: /^待你看 \d+$/ }).click();
+  const draft = report.getByRole('textbox', { name: '求职信 · 草稿' });
+  await expect(draft).not.toHaveValue('');
+  // Nothing goes into the page until the person has read it.
+  await expect(content.locator('#cover')).toHaveValue('');
+  await draft.fill('您好，这是我在手机上改过的求职信。');
+  await report.getByRole('button', { name: '填入', exact: true }).click();
+  await expect(content.locator('#cover')).toHaveValue('您好，这是我在手机上改过的求职信。', { timeout: 15_000 });
+  await report.getByRole('tab', { name: /^已填 \d+$/ }).click();
+  await report.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(content.locator('#cover')).toHaveValue('', { timeout: 15_000 });
+
+  // An own template in 设置 is what the next fill drafts from.
+  await page.getByRole('button', { name: '关闭网申页面' }).click();
+  await toTab(page, '设置');
+  await page.getByRole('button', { name: /^长回答模板默认/ }).click();
+  const sheet = page.getByRole('dialog', { name: '长回答模板' });
+  await sheet.getByRole('textbox', { name: '求职信', exact: true }).fill('这是我自己的模板，申请人{姓名}。');
+  await sheet.getByRole('button', { name: '关闭' }).click();
+  await expect(page.getByRole('button', { name: /^长回答模板改过 1 个/ })).toBeVisible();
+
+  await openLink(page, url);
+  content = await contentPage(page, url);
+  await content.locator('#cover').waitFor();
+  await tapFab();
+  await expect(report).toBeVisible({ timeout: 60_000 });
+  await report.getByRole('tab', { name: /^待你看 \d+$/ }).click();
+  await expect(report.getByRole('textbox', { name: '求职信 · 草稿' })).toHaveValue('这是我自己的模板，申请人张三。');
+  await expectCleanLogcat();
+});
 
 /** outer.html (127.0.0.1:4180) with its localhost:4181 frame, filled up to the 「资料也要交给其他网站吗？」 sheet. */
 async function fillUpToSitesSheet(): Promise<{ page: Page; outer: Page }> {

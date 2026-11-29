@@ -24,6 +24,7 @@ import { translate } from '../../src/i18n';
 // The export pieces, not transfer.ts's buildExport: that one pulls in the page's icons (svg?raw), which Node cannot load.
 import { encryptExport } from '../app/src/data/exportCrypto';
 import { mt } from '../app/src/i18n';
+import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
 import { ProfileSchema, ResumeSchema } from '../../src/schema';
 import { PORTS, startServers, type TestServers } from './fixtures/server';
 
@@ -1045,7 +1046,8 @@ async function contentPage(page: Page, urlPrefix: string): Promise<Page> {
       cdpBrowser = null;
     }
   }
-  throw new Error(`no CDP page for ${urlPrefix}`);
+  const seen = [...page.context().pages(), ...(cdpBrowser?.contexts().flatMap((c) => c.pages()) ?? [])].map((p) => p.url());
+  throw new Error(`no CDP page for ${urlPrefix}; pages: ${JSON.stringify(seen)}`);
 }
 
 test.afterEach(async () => {
@@ -2281,4 +2283,33 @@ test('resume keyboard: fits at 200% font, in landscape and in dark; screenshots 
     await device.shell(`settings put system accelerometer_rotation ${rotation === '0' ? '0' : '1'}`);
     await restoreIme(previous);
   }
+});
+
+test('fill browser: a slow, long page is read and filled within the bridge time limits', async () => {
+  await startServer();
+  const page = await sampleWithPhoneAndSchool();
+  await page.evaluate(() => {
+    (globalThis as { __rafBridgeTrace?: unknown[] }).__rafBridgeTrace = [];
+  });
+  const url = `http://127.0.0.1:${PORTS.outer}/heavy.html`;
+  await openLink(page, url);
+  const content = await contentPage(page, url);
+  await content.locator('#name').waitFor({ state: 'attached' });
+  await waitForFab(/可以填 \d+ 项/, 60_000);
+  await tapFab();
+  const report = page.getByRole('dialog', { name: '填写报告' });
+  await expect(report).toBeVisible({ timeout: 90_000 });
+  await expect(content.locator('#name')).not.toHaveValue('');
+  expect(await content.locator('.card').count()).toBeGreaterThan(0);
+  // Both web views share one thread: while the page reads itself, the app's timers wait too, so an answer can come
+  // after the limit and still be taken. The time each one took is what has to stay inside the limit.
+  const trace = await page.evaluate(() => (globalThis as { __rafBridgeTrace?: { kind: string; frame: number; ms: number; outcome: string }[] }).__rafBridgeTrace ?? []);
+  console.log(`bridge trace: ${JSON.stringify(trace)}`);
+  const needs = trace.filter((e) => e.kind === 'needs');
+  const fill = trace.filter((e) => e.kind === 'fill');
+  expect(needs.length).toBeGreaterThan(0);
+  expect(fill.length).toBeGreaterThan(0);
+  expect(trace.filter((e) => e.outcome !== 'answered')).toEqual([]);
+  for (const e of needs) expect(e.ms).toBeLessThan(NEEDS_TIMEOUT_MS);
+  for (const e of fill) expect(e.ms).toBeLessThan(FRAME_TIMEOUT_MS);
 });

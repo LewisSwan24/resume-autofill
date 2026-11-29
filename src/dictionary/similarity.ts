@@ -1,28 +1,44 @@
 // String similarity used by the classifier and the option matcher.
 import { containsPhrase, hasCjk, normalizeLabel } from './normalize';
 
-function bigrams(s: string): Map<string, number> {
+interface Bigrams {
+  grams: Map<string, number>;
+  /** Number of bigrams, repeats counted: characters minus one. */
+  total: number;
+}
+
+/**
+ * A label is compared with every synonym of the dictionary, so each string's bigrams are worked out once and kept:
+ * rebuilding them for every pair took most of a scan's time on a long form.
+ */
+const bigramCache = new Map<string, Bigrams>();
+const MAX_BIGRAM_CACHE = 20_000;
+
+function bigrams(s: string): Bigrams {
+  const known = bigramCache.get(s);
+  if (known) return known;
   const chars = [...s];
-  const m = new Map<string, number>();
+  const grams = new Map<string, number>();
   for (let i = 0; i + 1 < chars.length; i++) {
     const g = chars[i]! + chars[i + 1]!;
-    m.set(g, (m.get(g) ?? 0) + 1);
+    grams.set(g, (grams.get(g) ?? 0) + 1);
   }
-  return m;
+  const made = { grams, total: Math.max(0, chars.length - 1) };
+  if (bigramCache.size >= MAX_BIGRAM_CACHE) bigramCache.clear();
+  bigramCache.set(s, made);
+  return made;
 }
 
 /** Sørensen–Dice coefficient on character bigrams (multiset). Strings shorter than 2 chars only match when equal. */
 export function dice(a: string, b: string): number {
   if (a === b) return a.length === 0 ? 0 : 1;
-  if ([...a].length < 2 || [...b].length < 2) return 0;
   const ga = bigrams(a);
   const gb = bigrams(b);
+  if (ga.total === 0 || gb.total === 0) return 0;
+  const [few, many] = ga.grams.size <= gb.grams.size ? [ga.grams, gb.grams] : [gb.grams, ga.grams];
   let common = 0;
-  let total = 0;
-  for (const n of ga.values()) total += n;
-  for (const n of gb.values()) total += n;
-  for (const [g, n] of ga) common += Math.min(n, gb.get(g) ?? 0);
-  return (2 * common) / total;
+  for (const [g, n] of few) common += Math.min(n, many.get(g) ?? 0);
+  return (2 * common) / (ga.total + gb.total);
 }
 
 function jaro(a: string[], b: string[]): number {
@@ -194,7 +210,8 @@ export function normalizedSimilarity(na: string, nb: string): number {
   if (!aboutTheSameThing(na, nb) || !sharesItsWords(na, nb)) return contain;
   // A different start or end is a different field: 工作年限 and 工作地点, 专业类别 and 行业类别. Only a little of the middle
   // can vary: 毕业学校名称 and 毕业院校名称, though not 学校类型 and 学历类型.
-  if (ALL_HAN.test(na) && ALL_HAN.test(nb) && (na[0] !== nb[0] || na[na.length - 1] !== nb[nb.length - 1] || dice(na, nb) < MIN_HAN_OVERLAP)) return contain;
-  const fuzzy = 0.6 * dice(na, nb) + 0.4 * jaroWinkler(na, nb);
+  const overlap = dice(na, nb);
+  if (ALL_HAN.test(na) && ALL_HAN.test(nb) && (na[0] !== nb[0] || na[na.length - 1] !== nb[nb.length - 1] || overlap < MIN_HAN_OVERLAP)) return contain;
+  const fuzzy = 0.6 * overlap + 0.4 * jaroWinkler(na, nb);
   return Math.max(contain, fuzzy);
 }

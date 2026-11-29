@@ -8,6 +8,7 @@ import {
   LIBRARY_OVERLAY_SELECTOR,
   LIBRARY_ROOT_SELECTOR, isMokaDialCode } from '../drivers/libraries';
 import { groupInputs } from './discover';
+import { remember } from './passMemo';
 import { collectShadowHostAttributes, findExternalHostLabels, parentElementOrHost, resolveByIdAcrossRoots } from './shadow';
 import { EVIDENCE_WEIGHTS, type Control, type Evidence, type EvidenceSource } from './types';
 
@@ -170,7 +171,7 @@ function makeCtx(control: Control): Ctx {
 
 /** Whether `scope` holds a field that is not part of this control. */
 function hasOtherFields(scope: Element, c: Ctx): boolean {
-  for (const f of Array.from(scope.querySelectorAll(FIELD_SELECTOR))) {
+  for (const f of remember('fields', scope, (el) => Array.from(el.querySelectorAll(FIELD_SELECTOR)))) {
     if (f === c.el || c.el.contains(f) || c.inputs.includes(f)) continue;
     if (f.closest(LIBRARY_OVERLAY_SELECTOR) || isMokaDialCode(f)) continue;
     return true;

@@ -9,6 +9,7 @@ import {
   containsField,
   textWithoutControls, FORM_ITEM_SELECTOR } from './evidence';
 import { ADD_BUTTON_SELECTOR, plainAddButtons } from './addButtons';
+import { remember } from './passMemo';
 import type { Control, FieldContext, FieldGroup } from './types';
 
 export interface SectionInfo {
@@ -62,12 +63,20 @@ function composedParent(node: Element): Element | null {
 
 /** Native boxes, plus the library widgets that have none inside (on a phone, Feishu's pickers are only a tap target). */
 function fieldCount(root: Element): number {
+  return remember('fieldCount', root, countFields);
+}
+
+function countFields(root: Element): number {
   const boxless = Array.from(root.querySelectorAll(LIBRARY_ROOT_SELECTOR)).filter((w) => !w.querySelector(FIELD_SELECTOR));
   return root.querySelectorAll(FIELD_SELECTOR).length + boxless.length;
 }
 
 /** Number of controls inside `root`, counting a library widget (or radio / checkbox group) once. */
 function countControls(root: Element): number {
+  return remember('controls', root, readControlCount);
+}
+
+function readControlCount(root: Element): number {
   const keys = new Set<unknown>();
   const widgets = Array.from(root.querySelectorAll(LIBRARY_ROOT_SELECTOR));
   for (const w of widgets) {
@@ -107,8 +116,14 @@ function titleBeforeNote(h: Element): { title: string; note?: string } | null {
   return note ? { title: lead, note } : { title: lead };
 }
 
-/** The heading a previous sibling `s` provides for `parent`, or null. */
-function headingOf(s: Element, parent: Element): { title: string; heading: Element; note?: string } | null {
+type HeadingHit = { title: string; heading: Element; note?: string };
+
+/** The heading a previous sibling `s` provides for `parent` (always the box that holds `s`), or null. */
+function headingOf(s: Element, parent: Element): HeadingHit | null {
+  return remember('heading', s, (sibling) => readHeading(sibling, parent));
+}
+
+function readHeading(s: Element, parent: Element): HeadingHit | null {
   if (containsField(s)) return null;
   const strict = s.matches(STRICT_HEADING_SELECTOR) ? s : s.querySelector(STRICT_HEADING_SELECTOR);
   if (strict) {
@@ -259,7 +274,11 @@ function similar(a: Set<string>, b: Set<string>): boolean {
  * Siblings of `a` that repeat it (same signature, same labels) — including `a` — when `a` is a card:
  * it holds ≥ 2 controls and has at least one repeat. Null otherwise.
  */
-function cardMembers(a: Element): Element[] | null {
+function cardMembers(a: Element): readonly Element[] | null {
+  return remember('cardMembers', a, readCardMembers);
+}
+
+function readCardMembers(a: Element): Element[] | null {
   const parent = a.parentElement;
   if (!parent || countControls(a) < 2) return null;
   const sig = signature(a);
@@ -284,7 +303,11 @@ function ownTitle(block: Element): string | null {
  */
 const sameTitle = (a: string | null, b: string | null): boolean => a === null || b === null || a === b;
 
-function findAddButtons(root: Element): Element[] {
+function findAddButtons(root: Element): readonly Element[] {
+  return remember('addButtons', root, readAddButtons);
+}
+
+function readAddButtons(root: Element): Element[] {
   const buttons = Array.from(root.querySelectorAll(ADD_BUTTON_SELECTOR)).filter((b) => {
     const text = b instanceof HTMLInputElement ? b.value : (b.textContent ?? '');
     return isAddButtonText(cleanEvidenceText(text));
@@ -298,7 +321,7 @@ function findAddButtons(root: Element): Element[] {
  * "Highest without the button" is the card in antd (card + button live in the same body) and the list
  * wrapper in native pages (unwrapped down to the card).
  */
-function singleCard(el: Element, sectionRoot: Element, buttons: Element[]): Element | null {
+function singleCard(el: Element, sectionRoot: Element, buttons: readonly Element[]): Element | null {
   const total = countControls(sectionRoot);
   let nearest: Element | null = null;
   let highest: Element | null = null;

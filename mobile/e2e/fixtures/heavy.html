@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>示例科技2027届校园招聘 - 长表单</title>
+    <style>
+      .card { border: 1px solid #ccc; padding: 8px; margin: 8px 0; }
+      label { display: block; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <!--
+      A slow, long application page for the bridge timing test: every 添加 button adds its card only after 1.5 s (as a
+      page that asks its server first), every input event costs 10 ms (as a page that re-renders the whole form), and
+      400 questions no resume answers make each read of the page long.
+    -->
+    <h1>示例科技2027届校园招聘</h1>
+    <form id="form">
+      <h2>基本信息</h2>
+      <label for="name">姓名</label>
+      <input id="name" name="name" type="text" autocomplete="off" />
+      <label for="phone">手机号码</label>
+      <input id="phone" name="phone" type="tel" autocomplete="off" />
+      <label for="email">邮箱</label>
+      <input id="email" name="email" type="email" autocomplete="off" />
+
+      <section data-section="edu">
+        <h2>教育经历</h2>
+        <div class="cards"></div>
+        <button type="button" class="add">添加教育经历</button>
+      </section>
+      <section data-section="work">
+        <h2>工作经历</h2>
+        <div class="cards"></div>
+        <button type="button" class="add">添加工作经历</button>
+      </section>
+      <section data-section="project">
+        <h2>项目经历</h2>
+        <div class="cards"></div>
+        <button type="button" class="add">添加项目经历</button>
+      </section>
+
+      <h2>补充问题</h2>
+      <div id="questions"></div>
+    </form>
+    <script>
+      const CARD = {
+        edu: ['学校名称', '专业', '学历', '入学时间', '毕业时间'],
+        work: ['公司名称', '职位', '开始时间', '结束时间', '工作描述'],
+        project: ['项目名称', '项目角色', '开始时间', '结束时间', '项目描述'],
+      };
+      let uid = 0;
+      function field(parent, labelText, multiline) {
+        const id = `f${++uid}`;
+        const label = document.createElement('label');
+        label.htmlFor = id;
+        label.textContent = labelText;
+        const input = document.createElement(multiline ? 'textarea' : 'input');
+        input.id = id;
+        input.name = id;
+        if (!multiline) input.type = 'text';
+        input.autocomplete = 'off';
+        parent.append(label, input);
+      }
+      for (const section of document.querySelectorAll('section[data-section]')) {
+        const kind = section.dataset.section;
+        section.querySelector('.add').addEventListener('click', () => {
+          setTimeout(() => {
+            const cards = section.querySelector('.cards');
+            const card = document.createElement('div');
+            card.className = 'card';
+            const n = cards.children.length + 1;
+            const title = document.createElement('h3');
+            title.textContent = `${section.querySelector('h2').textContent} ${n}`;
+            card.append(title);
+            for (const text of CARD[kind]) field(card, text, /描述/.test(text));
+            cards.append(card);
+          }, 1500);
+        });
+      }
+      const questions = document.getElementById('questions');
+      for (let i = 1; i <= 400; i++) field(questions, `补充问题 ${i}：请说明你对第 ${i} 个业务场景的看法`, false);
+      const busy = () => {
+        const end = performance.now() + 10;
+        while (performance.now() < end) {}
+      };
+      for (const type of ['input', 'change', 'focus', 'blur', 'keydown', 'keyup']) document.addEventListener(type, busy, true);
+    </script>
+  </body>
+</html>

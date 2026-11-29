@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AUTOSAVE_DELAY_MS, createAutosaver, validateProfile, type FieldIssue } from '../../src/editor';
 import { CURRENT_SCHEMA_VERSION, ProfileSchema, type Profile } from '../../src/schema';
-import { VaultLockedError, loadProfile, saveProfile, watchProfile } from '../../src/storage';
+import { VaultLockedError, getVaultStatus, loadProfile, lockVault, saveProfile, watchProfile } from '../../src/storage';
 
 export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error' | 'locked';
 
@@ -138,6 +138,54 @@ export function useProfileEditor(autosaveDelayMs: number = AUTOSAVE_DELAY_MS): P
   );
 
   const markLocked = useCallback(() => setVaultLocked(true), []);
+
+  // The vault locks after its idle time. It used to lock only when it was next used, which could be a save: then the
+  // edit was held in memory, and lost if the tab closed. Now the page keeps the deadline itself: a pending edit is
+  // saved first (a save counts as use, so the deadline moves), and the page locks only with nothing waiting.
+  const hasProfile = profile !== null;
+  useEffect(() => {
+    if (vaultLocked || !hasProfile) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = (ms: number) => {
+      timer = setTimeout(() => void check(), Math.max(0, ms));
+    };
+    const check = async (): Promise<void> => {
+      const status = await getVaultStatus().catch(() => null);
+      if (stopped || !status?.enabled || !status.unlocked || status.lastActiveAt === null) return;
+      const margin = Math.min(1000, status.idleTimeoutMs / 4);
+      const wait = status.lastActiveAt + status.idleTimeoutMs - margin - Date.now();
+      if (wait > 0) return later(wait);
+      const pending = latest.current;
+      if (dirty.current && pending && validateProfile(pending).length === 0) {
+        saver.schedule({ profile: pending, version: version.current });
+        await saver.flush();
+        if (stopped) return;
+        if (!dirty.current) return later(0);
+        // The save failed for another reason: lock anyway; the edit stays held here, and leaving asks first.
+      }
+      await lockVault();
+      if (!stopped) setVaultLocked(true);
+    };
+    void check();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [vaultLocked, hasProfile, saver]);
+
+  // An edit held because the vault locked lives only in this page: closing it asks first.
+  const heldByLock = useRef(false);
+  heldByLock.current = vaultLocked;
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (!heldByLock.current || !dirty.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, []);
 
   const unlocked = useCallback(() => {
     setVaultLocked(false);

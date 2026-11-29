@@ -173,3 +173,51 @@ describe('Vault: edits made after the vault locked are kept', () => {
     expect((await screen.findByLabelText('Family name', undefined, WAIT) as HTMLInputElement).value).toBe('Lee');
   });
 });
+
+describe('Vault: an idle lock never takes an edit with it', () => {
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const lockedPrompt = () => screen.queryByRole('region', { name: 'Profile Vault is Locked' });
+
+  it('an edit whose save would land after the idle deadline is saved before the lock, not held by it', async () => {
+    await saveProfile(makeProfile());
+    await enableProfileVault(PASS, { ...FAST, idleTimeoutMs: 2000 });
+    // The autosave would run at about 2.5 s, after the deadline; the page saves it at the deadline instead.
+    render(<App autosaveDelayMs={1500} />);
+    await screen.findByRole('tab', { name: 'Editor' }, WAIT);
+    await pause(1000);
+    type('Family name', 'Lin');
+    await waitFor(async () => expect((await loadProfile()).resumes[0]?.basics.familyName).toBe('Lin'), WAIT);
+    expect(lockedPrompt()).toBeNull();
+  });
+
+  it('when nothing is touched for the idle time, the page saves what is pending and then shows itself locked', async () => {
+    await saveProfile(makeProfile());
+    await enableProfileVault(PASS, { ...FAST, idleTimeoutMs: 900 });
+    render(<App autosaveDelayMs={5} />);
+    await screen.findByRole('tab', { name: 'Editor' }, WAIT);
+    type('Family name', 'Lin');
+    const prompt = await screen.findByRole('region', { name: 'Profile Vault is Locked' }, WAIT);
+    expect(prompt.textContent).not.toMatch(/latest changes are not saved yet/);
+    expect((await getVaultStatus()).unlocked).toBe(false);
+    type('Master passphrase (min 8 chars)', PASS, prompt);
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Unlock vault' }));
+    await waitFor(async () => expect((await loadProfile()).resumes[0]?.basics.familyName).toBe('Lin'), WAIT);
+  });
+
+  it('closing the tab while an edit waits behind the lock asks first; with nothing waiting it does not', async () => {
+    await withVault();
+    render(<App autosaveDelayMs={5} />);
+    await screen.findByRole('tab', { name: 'Editor' }, WAIT);
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    await lockProfileVault();
+    type('Family name', 'Lin');
+    await screen.findByRole('region', { name: 'Profile Vault is Locked' }, WAIT);
+    expect(leave()).toBe(true);
+  });
+});
+

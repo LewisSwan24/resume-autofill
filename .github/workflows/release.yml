@@ -1,0 +1,116 @@
+name: Release
+
+# A pushed version tag builds the extension zip and the app signed with its permanent key, and opens a draft
+# GitHub Release with both attached. Nothing is published and nothing goes to a store: the draft waits for a person.
+# A tag with a suffix (v0.5.0-rehearsal.1) tries the workflow out and opens a draft pre-release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: The tag names both packages' version and sits on main
+        id: release
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+          node scripts/release/version.ts "$TAG" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build the extension zip
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm zip
+          zip=".output/resume-autofill-${{ steps.release.outputs.version }}-chrome.zip"
+          # A store build never carries the recorder's debugger permission.
+          unzip -p "$zip" manifest.json | node -e "const m=JSON.parse(require('fs').readFileSync(0));if((m.permissions||[]).includes('debugger'))throw new Error('the zip carries the recorder')"
+          mkdir -p dist && cp "$zip" dist/
+
+      - name: Build the app's web assets
+        run: cd mobile && npm ci && npm run build && npx cap sync android
+
+      - name: Put the signing key in place, outside the workspace
+        env:
+          RAF_KEYSTORE_BASE64: ${{ secrets.RAF_KEYSTORE_BASE64 }}
+          RAF_KEYSTORE_PASSWORD: ${{ secrets.RAF_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$RAF_KEYSTORE_BASE64" ] && [ -n "$RAF_KEYSTORE_PASSWORD" ] || { echo "::error::the signing secrets are not set"; exit 1; }
+          umask 077
+          mkdir -p "$RUNNER_TEMP/raf-signing"
+          printf '%s' "$RAF_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/raf-signing/raf-release.jks"
+          printf 'storeFile=raf-release.jks\nstorePassword=%s\nkeyAlias=raf\nkeyPassword=%s\n' "$RAF_KEYSTORE_PASSWORD" "$RAF_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/raf-signing/keystore.properties"
+
+      - name: Build the signed APK and AAB
+        working-directory: mobile/android
+        env:
+          RAF_SIGNING_PROPERTIES: ${{ runner.temp }}/raf-signing/keystore.properties
+          RAF_VERSION_NAME: ${{ steps.release.outputs.version }}
+          RAF_VERSION_CODE: ${{ steps.release.outputs.version_code }}
+        run: ./gradlew assembleProdRelease bundleProdRelease --no-daemon
+
+      - name: Check the signature, version and certificate
+        run: |
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          apk=mobile/android/app/build/outputs/apk/prod/release/app-prod-release.apk
+          "$bt/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q 'CN=Resume Autofill' certs.txt || { echo "::error::the APK is not signed with the app's key"; exit 1; }
+          badging="$("$bt/aapt2" dump badging "$apk" | head -1)"
+          echo "$badging"
+          echo "$badging" | grep -q "versionCode='${{ steps.release.outputs.version_code }}' versionName='${{ steps.release.outputs.version }}'" \
+            || { echo "::error::the APK's version is not the tag's"; exit 1; }
+          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)"
+          pinned="$(tr -d '[:space:]' < mobile/signing-cert.sha256 2>/dev/null || true)"
+          if [ -z "$pinned" ]; then
+            if [ "${{ steps.release.outputs.rehearsal }}" = "true" ]; then
+              echo "::warning::no certificate pinned yet; this one is $cert"
+            else
+              echo "::error::mobile/signing-cert.sha256 is missing: pin the certificate before a release"; exit 1
+            fi
+          elif [ "$cert" != "$pinned" ]; then
+            echo "::error::the APK's certificate $cert is not the pinned $pinned"; exit 1
+          fi
+          cp "$apk" "dist/resume-autofill-${{ steps.release.outputs.version }}-android.apk"
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/raf-signing"
+
+      - name: Keep the AAB for the Google Play upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle-${{ github.ref_name }}
+          path: mobile/android/app/build/outputs/bundle/prodRelease/*.aab
+
+      - name: Open a draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release/notes.ts "$TAG" dist > notes.md
+          flags="--draft"
+          [ "${{ steps.release.outputs.rehearsal }}" = "true" ] && flags="$flags --prerelease"
+          gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag $flags

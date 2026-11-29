@@ -5,6 +5,7 @@
 // or why it stopped and what each step got). Below: notes, what was handed to the page, and the footer: the app never
 // submits, undo this fill (once), done. After undo it shows what came back and what the person must change back.
 import { useId, useState } from 'react';
+import { MAX_DRAFT } from '../../../bridge/protocol';
 import { retrieveBm25Matches } from '../../../../src/ai/bm25';
 import type { Resume } from '../../../../src/schema';
 import type { SectionKey } from '../../../../src/schema/fieldKeys';
@@ -74,6 +75,10 @@ export interface ReportSheetProps {
   onFillOne?: (row: ReportRow) => void;
   /** 「改设置」 on that row: the sensitive-field setting. */
   onChangeSensitive?: () => void;
+  /** 「填入」 on a draft row: write the text as the person left it into the box. */
+  onWriteDraft?: (row: ReportRow, text: string) => void | Promise<void>;
+  /** 「撤销」 on a draft row written from here: the box gets back what it held. */
+  onTakeBackDraft?: (row: ReportRow) => void;
   /** 「去简历里补上」 under the skipped rows. */
   onGoToResume?: () => void;
 }
@@ -208,6 +213,8 @@ function ReportBody(p: BodyProps) {
                       onLocate={(r) => p.onLocate(r, group)}
                       onFillOne={p.onFillOne}
                       onChangeSensitive={p.onChangeSensitive}
+                      onWriteDraft={p.onWriteDraft}
+                      onTakeBackDraft={p.onTakeBackDraft}
                     />
                   </section>
                 );
@@ -216,7 +223,7 @@ function ReportBody(p: BodyProps) {
             {group === 'skipped' && model.rows.skipped.some((r) => r.outcome === 'no_data') && p.onGoToResume ? (
               <div className="m-br-cta">
                 <button type="button" className="m-button m-button--wide" onClick={p.onGoToResume}>
-                  <Icon name="pencil" />
+                  <Icon name="input-cursor-text" />
                   <span>{t('m.br.report.goFill')}</span>
                 </button>
                 <p className="m-help">{t('m.br.report.goFillHint')}</p>
@@ -455,6 +462,8 @@ function UndoneView({ model, onLocate }: { model: ReportModel; onLocate: (row: R
 interface RowActions {
   onFillOne?: ((row: ReportRow) => void) | undefined;
   onChangeSensitive?: (() => void) | undefined;
+  onWriteDraft?: ((row: ReportRow, text: string) => void | Promise<void>) | undefined;
+  onTakeBackDraft?: ((row: ReportRow) => void) | undefined;
 }
 
 function Rows({ rows, resume = null, onLocate, ...actions }: { rows: readonly ReportRow[]; resume?: Resume | null; onLocate: (row: ReportRow) => void } & RowActions) {
@@ -480,6 +489,8 @@ function rowMeta(t: ReturnType<typeof useMT>, row: ReportRow): { place: string; 
         ? t('panel.note.sensitiveFilled')
         : row.note === 'day_missing'
           ? t('fab.item.dayMissing')
+        : row.note === 'draft' && row.outcome === 'needs_review'
+          ? t('panel.note.draft')
         : row.picked
           ? t('m.br.report.picked', { name: row.picked })
           : row.value !== null
@@ -488,14 +499,15 @@ function rowMeta(t: ReturnType<typeof useMT>, row: ReportRow): { place: string; 
   return { place, note };
 }
 
-function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive }: { row: ReportRow; resume?: Resume | null; onLocate: (row: ReportRow) => void } & RowActions) {
+function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive, onWriteDraft, onTakeBackDraft }: { row: ReportRow; resume?: Resume | null; onLocate: (row: ReportRow) => void } & RowActions) {
   const t = useMT();
   const status = OUTCOME_STATUS[row.outcome];
   const label = row.label ?? t('fab.item.unnamed');
   const { place, note } = rowMeta(t, row);
   const held = row.note === 'sensitive_held';
+  const draft = row.note === 'draft';
   const bm25Hint =
-    resume && row.label && !held && (row.outcome === 'unmatched' || row.outcome === 'needs_review' || row.outcome === 'no_data')
+    resume && row.label && !held && !draft && (row.outcome === 'unmatched' || row.outcome === 'needs_review' || row.outcome === 'no_data')
       ? (retrieveBm25Matches(row.label, resume, 1)[0]?.text ?? null)
       : null;
   const content = (
@@ -520,6 +532,27 @@ function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive }: { r
   ) : (
     <div className={className}>{content}</div>
   );
+  if (draft && row.outcome === 'needs_review' && onWriteDraft) {
+    return (
+      <div className="m-br-row-wrap">
+        {main}
+        <DraftEditor row={row} label={label} onWrite={(text) => onWriteDraft(row, text)} />
+      </div>
+    );
+  }
+  if (draft && row.outcome === 'filled' && onTakeBackDraft) {
+    return (
+      <div className="m-br-row-wrap">
+        {main}
+        <div className="m-br-row__actions">
+          <button type="button" className="m-button m-button--small" onClick={() => onTakeBackDraft(row)}>
+            <Icon name="arrow-counterclockwise" />
+            <span>{t('panel.draft.undo')}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!held || (!onFillOne && !onChangeSensitive)) return main;
   return (
     <div className="m-br-row-wrap">
@@ -537,6 +570,40 @@ function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive }: { r
             <span>{t('m.br.report.changeSetting')}</span>
           </button>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** A draft the person reads and edits before it goes into the box; 「填入」 writes it as it stands. */
+function DraftEditor({ row, label, onWrite }: { row: ReportRow; label: string; onWrite: (text: string) => void | Promise<void> }) {
+  const t = useMT();
+  const [text, setText] = useState(row.value ?? '');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="m-br-draft">
+      <textarea
+        className="m-input m-textarea"
+        aria-label={`${label} · ${t('panel.draft.label')}`}
+        value={text}
+        maxLength={MAX_DRAFT}
+        rows={6}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="m-br-row__actions">
+        <span className="m-row__caption">{t('panel.draft.length', { n: text.length })}</span>
+        <button
+          type="button"
+          className="m-button m-button--small m-button--primary"
+          disabled={busy || text.trim() === ''}
+          onClick={() => {
+            setBusy(true);
+            Promise.resolve(onWrite(text)).finally(() => setBusy(false));
+          }}
+        >
+          <Icon name="input-cursor-text" />
+          <span>{t('panel.draft.fill')}</span>
+        </button>
       </div>
     </div>
   );

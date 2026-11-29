@@ -408,6 +408,15 @@ export function BrowserScreen({
     [session, say, t],
   );
 
+  const writeDraft = useCallback(
+    async (row: ReportRow, text: string | null) => {
+      const result = text === null ? await session.takeBackDraft(row.key) : await session.writeDraft(row.key, text);
+      if (result === 'failed') say({ text: t('m.br.report.draftFailed') });
+      else if (result === 'gone') say({ text: t('m.br.report.gone') });
+    },
+    [session, say, t],
+  );
+
   const reportModel = useMemo(() => {
     if (run.phase !== 'done') return null;
     return buildReportModel({
@@ -572,6 +581,8 @@ export function BrowserScreen({
             onUndo={() => void session.undo()}
             onClose={() => setSheet(null)}
             onFillOne={fillResume.sample ? undefined : (row) => void fillOne(row)}
+            onWriteDraft={(row, text) => writeDraft(row, text)}
+            onTakeBackDraft={(row) => void writeDraft(row, null)}
             onChangeSensitive={onSensitiveFields ? () => setSheet('sensitive') : undefined}
             onGoToResume={fillResume.sample ? undefined : onGoToResume}
           />

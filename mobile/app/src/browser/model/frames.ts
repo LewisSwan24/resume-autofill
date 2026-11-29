@@ -114,8 +114,8 @@ export function unreachableCount(state: FramesState): number {
 
 // ---------------------------------------------------------------- outstanding requests
 
-export type RequestKind = 'needs' | 'fill' | 'focus' | 'undo' | 'step' | 'press';
-type Reply = PageMessageOf<'needs' | 'report' | 'focused' | 'undone' | 'error' | 'step' | 'pressed'>;
+export type RequestKind = 'needs' | 'fill' | 'focus' | 'undo' | 'step' | 'press' | 'apply';
+type Reply = PageMessageOf<'needs' | 'report' | 'focused' | 'undone' | 'error' | 'step' | 'pressed' | 'applied'>;
 
 const ANSWERS: Readonly<Record<RequestKind, readonly Reply['kind'][]>> = {
   needs: ['needs', 'error'],
@@ -124,6 +124,7 @@ const ANSWERS: Readonly<Record<RequestKind, readonly Reply['kind'][]>> = {
   undo: ['undone', 'error'],
   step: ['step'],
   press: ['pressed'],
+  apply: ['applied', 'error'],
 };
 
 export interface ReplyBook {

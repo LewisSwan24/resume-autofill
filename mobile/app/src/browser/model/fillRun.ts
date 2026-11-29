@@ -7,7 +7,7 @@ import type { FileData } from '../../../../../src/drivers/types';
 import type { FrameNeeds } from '../../../../../src/engine/fieldDeps';
 import type { FieldReport, FillReport } from '../../../../../src/engine/types';
 import { countOutcomes } from '../../../../../src/fill/report';
-import type { Resume } from '../../../../../src/schema/resume';
+import type { AnswerTemplates, Resume } from '../../../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../../../src/schema/sensitive';
 import { encode, PROTOCOL_VERSION, type AppCommandInput } from '../../../../bridge/protocol';
 import type { FileInfo } from '../../store/fileStore';
@@ -114,9 +114,12 @@ const v = PROTOCOL_VERSION as 1;
 /** Runs to the end (done, failed or idle after a refused large hand-over). Never throws. */
 export async function executeRun(
   ctx: RunContext,
-  pick: { resume: Resume; sample: boolean; fallback: boolean; sensitiveFields?: SensitiveFieldMode },
+  pick: { resume: Resume; sample: boolean; fallback: boolean; sensitiveFields?: SensitiveFieldMode; answerTemplates?: AnswerTemplates },
 ): Promise<void> {
-  const sensitive = pick.sensitiveFields === 'fill' ? { sensitiveFields: 'fill' as const } : {};
+  const sensitive = {
+    ...(pick.sensitiveFields === 'fill' ? { sensitiveFields: 'fill' as const } : {}),
+    ...(pick.answerTemplates ? { answerTemplates: pick.answerTemplates } : {}),
+  };
   const runId = ctx.newId();
   const generation = ctx.generation();
   const alive = () => {
@@ -273,6 +276,30 @@ export async function executeFillOne(ctx: RunContext, rowKeyOf: string, resume: 
   const updated = answer?.kind === 'report' ? answer.report.fields.find((f) => f.fieldId === fieldId) : undefined;
   if (!updated) return answer?.kind === 'error' && answer.code === 'wrong_origin' ? 'gone' : 'failed';
   const fields = now.report.fields.map((f): FieldReport => (f === row || ((f.frameId ?? 0) === frame && f.fieldId === fieldId) ? { ...(updated as FieldReport), frameId: frame } : f));
+  ctx.setRun({ ...now, report: { ...now.report, fields, counts: countOutcomes(fields) } });
+  return 'ok';
+}
+
+/**
+ * A draft row of the last run: write the text the person read (and maybe edited) in the report sheet into its box, or
+ * take the last such write back. The row becomes what the page says it is now, in the same report.
+ */
+export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { text: string } | { undo: true }): Promise<'ok' | 'gone' | 'failed'> {
+  const run = ctx.getRun();
+  if (run.phase !== 'done') return 'gone';
+  const colon = rowKeyOf.indexOf(':');
+  const frame = Number(rowKeyOf.slice(0, colon));
+  const fieldId = rowKeyOf.slice(colon + 1);
+  const row = run.report.fields.find((f) => (f.frameId ?? 0) === frame && f.fieldId === fieldId);
+  const live = ctx.frames().find((f) => f.frame === frame);
+  if (colon < 0 || !row || row.note !== 'draft' || !live) return 'gone';
+  const generation = ctx.generation();
+  const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, ...change }), ctx.timeouts.undo);
+  const now = ctx.getRun();
+  if (ctx.generation() !== generation || now.phase !== 'done' || now.runId !== run.runId) return 'gone';
+  if (answer?.kind !== 'applied' || answer.row.fieldId !== fieldId) return 'failed';
+  const updated: FieldReport = { ...(answer.row as FieldReport), frameId: frame };
+  const fields = now.report.fields.map((f) => ((f.frameId ?? 0) === frame && f.fieldId === fieldId ? updated : f));
   ctx.setRun({ ...now, report: { ...now.report, fields, counts: countOutcomes(fields) } });
   return 'ok';
 }

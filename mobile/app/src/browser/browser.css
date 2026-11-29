@@ -543,6 +543,17 @@ button.m-br-row:active {
   padding: 0 4px 10px 32px;
 }
 
+/* A draft read and edited in the report before 「填入」: the text box sits under its row, the length beside the button. */
+.m-br-draft {
+  padding: 0 4px 0 32px;
+}
+
+.m-br-draft .m-br-row__actions {
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 10px;
+}
+
 .m-br-cta {
   display: flex;
   flex-direction: column;

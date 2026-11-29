@@ -596,3 +596,86 @@ describe('sensitive fields', () => {
     expect(kinds(r, 'fill')).toHaveLength(1);
   });
 });
+
+describe('drafts', () => {
+  const draftRow: FieldReport = {
+    fieldId: 'cl', label: '求职信', fieldKey: 'answers.coverLetter', section: 'selfIntro', outcome: 'needs_review', confidence: 1, note: 'draft', value: '您好！',
+  };
+  /** A page with one filled row and one draft; apply writes or takes back the draft. */
+  const draftPage = (applies: string[]): Page => (cmd) => {
+    if (cmd.kind === 'needs') return { v: 1, kind: 'needs', reqId: cmd.reqId, needs: needs({ fieldKeys: ['basics.familyName'] }) };
+    if (cmd.kind === 'fill') {
+      const fields = [filledRow('c1'), draftRow];
+      return { v: 1, kind: 'report', reqId: cmd.reqId, runId: cmd.runId, report: { url: URL_, startedAt: 1, finishedAt: 2, fields, counts: countOutcomes(fields) } };
+    }
+    if (cmd.kind === 'apply') {
+      applies.push(cmd.undo ? 'undo' : cmd.text!);
+      const row = cmd.undo ? draftRow : { ...draftRow, outcome: 'filled', value: cmd.text };
+      return { v: 1, kind: 'applied', reqId: cmd.reqId, row };
+    }
+    return null;
+  };
+
+  it('a fill carries the person’s answer templates; without any it carries none', async () => {
+    const answerTemplates = { zh: { coverLetter: '致{公司}：' } };
+    for (const settings of [{ answerTemplates }, {}]) {
+      const r = await rig();
+      r.profile.current = ProfileSchema.parse({ schemaVersion: 1, resumes: [resume], activeResumeId: 'r1', settings });
+      r.checkIn(0);
+      r.pages.set(0, page(needs({ fieldKeys: ['basics.familyName'] })));
+      await r.session.fill();
+      await flush();
+      const fill = kinds(r, 'fill')[0]!.cmd as Extract<AppCommand, { kind: 'fill' }>;
+      expect(fill.answerTemplates).toEqual('answerTemplates' in settings ? answerTemplates : undefined);
+    }
+  });
+
+  it('writes the draft the person edited into its box, then takes it back; the row follows each time', async () => {
+    const r = await rig();
+    const applies: string[] = [];
+    r.checkIn(0);
+    r.pages.set(0, draftPage(applies));
+    await r.session.fill();
+    await flush();
+
+    const written = r.session.writeDraft('0:cl', '您好！我改过了。');
+    await flush();
+    expect(await written).toBe('ok');
+    let run = r.session.getState().run;
+    expect(run.phase === 'done' && run.report.fields[1]).toMatchObject({ fieldId: 'cl', outcome: 'filled', note: 'draft', value: '您好！我改过了。', frameId: 0 });
+    expect(run.phase === 'done' && run.report.counts.filled).toBe(2);
+
+    const back = r.session.takeBackDraft('0:cl');
+    await flush();
+    expect(await back).toBe('ok');
+    run = r.session.getState().run;
+    expect(run.phase === 'done' && run.report.fields[1]).toMatchObject({ outcome: 'needs_review', note: 'draft', value: '您好！' });
+    expect(applies).toEqual(['您好！我改过了。', 'undo']);
+  });
+
+  it('only a draft row can be written, and only in a frame that is still there', async () => {
+    const r = await rig();
+    const applies: string[] = [];
+    r.checkIn(0);
+    r.pages.set(0, draftPage(applies));
+    await r.session.fill();
+    await flush();
+    expect(await r.session.writeDraft('0:c1', 'x')).toBe('gone');
+    expect(await r.session.writeDraft('7:cl', 'x')).toBe('gone');
+    expect(applies).toEqual([]);
+  });
+
+  it('a frame that does not answer leaves the row as it was and says failed', async () => {
+    const r = await rig();
+    r.checkIn(0);
+    const base = draftPage([]);
+    r.pages.set(0, (cmd) => (cmd.kind === 'apply' ? 'silent' : base(cmd)));
+    await r.session.fill();
+    await flush();
+    const written = r.session.writeDraft('0:cl', 'x');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await written).toBe('failed');
+    const run = r.session.getState().run;
+    expect(run.phase === 'done' && run.report.fields[1]).toMatchObject({ outcome: 'needs_review', value: '您好！' });
+  });
+});

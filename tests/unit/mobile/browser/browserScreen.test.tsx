@@ -122,6 +122,11 @@ async function renderBrowser(
             ? { v: 1, kind: 'focused', reqId: cmd.reqId, ok: true }
             : cmd.kind === 'undo'
               ? { v: 1, kind: 'undone', reqId: cmd.reqId, runId: cmd.runId, restored: ['f1', 'f4'], manual: ['f2'], addedCards: 1 }
+            : cmd.kind === 'apply'
+              ? (() => {
+                  const was = rows.find((f) => f.fieldId === cmd.fieldId)!;
+                  return { v: 1, kind: 'applied', reqId: cmd.reqId, row: cmd.undo ? was : { ...was, outcome: 'filled', value: cmd.text } };
+                })()
               : null;
     if (reply) void Promise.resolve().then(() => act(() => native.emit('message', { frame: o.frame, generation: 1, origin: new URL(url).origin, main: true, data: JSON.stringify(reply) })));
     return true;
@@ -773,6 +778,25 @@ describe('BrowserScreen: report by reason, locate bar, sensitive fields, auto-ad
 
     fireEvent.click(within(sheet).getByRole('tab', { name: '待你看 2' }));
     expect(within(sheet).queryByRole('button', { name: '这次填上' })).toBeNull();
+  });
+
+  it('a draft is read and edited in the report, written with 填入 and taken back with 撤销', async () => {
+    const draft: FieldReport = { ...row('cl', '求职信', 'needs_review', '您好！我希望应聘示例公司的工程师一职。'), section: 'selfIntro', fieldKey: 'answers.coverLetter', note: 'draft' };
+    const r = await renderBrowser({ rows: [{ ...row('n1', '姓名', 'filled', '张三'), section: 'basics' }, draft] });
+    const sheet = await runFill(r);
+    const box = within(sheet).getByRole('textbox', { name: '求职信 · 草稿' }) as HTMLTextAreaElement;
+    expect(box.value).toBe('您好！我希望应聘示例公司的工程师一职。');
+    expect(within(sheet).getByText('19 字')).toBeTruthy();
+    fireEvent.change(box, { target: { value: '您好！我改了一句。' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '填入' }));
+    await waitFor(() => expect(within(sheet).getByRole('tab', { name: '已填 2' })).toBeTruthy(), WAIT);
+    const apply = r.commands.filter((c) => c.cmd.kind === 'apply')[0]!.cmd as { fieldId: string; text?: string };
+    expect([apply.fieldId, apply.text]).toEqual(['cl', '您好！我改了一句。']);
+
+    fireEvent.click(within(sheet).getByRole('tab', { name: '已填 2' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(within(sheet).getByRole('tab', { name: '待你看 1' })).toBeTruthy(), WAIT);
+    expect((r.commands.filter((c) => c.cmd.kind === 'apply')[1]!.cmd as { undo?: boolean }).undo).toBe(true);
   });
 
   it('「改设置」 opens the choice over the page; choosing calls back with the mode', async () => {

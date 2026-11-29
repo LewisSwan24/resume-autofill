@@ -30,7 +30,7 @@ import { displayHost } from './displayHost';
 import { fabModel, joinA11y, type EngineState, type FabView, type Msg } from './fabModel';
 import { MARGIN, anchorFromDrop, placeFab, toAreaBoxes, type Anchor, type Box, type Size } from './fabPlacement';
 import { pickResume, type ResumeChoice } from './fillPlan';
-import { askFrame, executeFillOne, executeRun, executeUndo, isRunActive, type RunContext, type RunState } from './fillRun';
+import { askFrame, executeDraft, executeFillOne, executeRun, executeUndo, isRunActive, type RunContext, type RunState } from './fillRun';
 import { checkInbound, createReplyBook, removeFrame, unreachableCount, type FrameEntry } from './frames';
 import { buildReportModel, type ReportModel } from './reportModel';
 import { decideExternal, type ExternalDecision } from './urlPolicy';
@@ -146,6 +146,10 @@ export interface BrowserSession {
   focus(rowKey: string): Promise<'ok' | 'gone'>;
   /** 「这次填上」: write the sensitive field of this row once, whatever the setting says. */
   fillOne(rowKey: string): Promise<'ok' | 'gone' | 'failed'>;
+  /** A draft row: write this text (the draft as the person left it) into its box. */
+  writeDraft(rowKey: string, text: string): Promise<'ok' | 'gone' | 'failed'>;
+  /** A draft row written from the report: put back what its box held before. */
+  takeBackDraft(rowKey: string): Promise<'ok' | 'gone' | 'failed'>;
   undo(): Promise<void>;
   /** Auto-advance from this step to the last page; the UI has asked the person first (once per site). */
   startAdvance(): void;
@@ -575,7 +579,8 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
     const pick = pickResume(originOf(state.url) ?? '', state.choice, ctx.profile, ctx.fillLanguage);
     if ('empty' in pick) return 'no_resume';
     const sensitiveFields = ctx.profile?.settings.sensitiveFields === 'fill' ? ('fill' as const) : undefined;
-    void executeRun(runCtx, { ...pick, ...(sensitiveFields ? { sensitiveFields } : {}) }).catch(() => {
+    const answerTemplates = ctx.profile?.settings.answerTemplates;
+    void executeRun(runCtx, { ...pick, ...(sensitiveFields ? { sensitiveFields } : {}), ...(answerTemplates ? { answerTemplates } : {}) }).catch(() => {
       if (isRunActive(state.run)) patch({ run: { phase: 'failed', code: 'failed' } });
     });
     return 'started';
@@ -781,6 +786,14 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
       const pick = pickResume(originOf(state.url) ?? '', state.choice, ctx.profile, ctx.fillLanguage);
       if ('empty' in pick || pick.sample) return 'gone';
       return executeFillOne(runCtx, rowKey, pick.resume).catch(() => 'failed' as const);
+    },
+
+    writeDraft(rowKey, text) {
+      return executeDraft(runCtx, rowKey, { text }).catch(() => 'failed' as const);
+    },
+
+    takeBackDraft(rowKey) {
+      return executeDraft(runCtx, rowKey, { undo: true }).catch(() => 'failed' as const);
     },
 
     async undo() {

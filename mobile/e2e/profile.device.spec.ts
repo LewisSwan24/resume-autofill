@@ -1202,6 +1202,7 @@ test('fill browser: a cover letter is drafted, edited in the report, filled in a
   let content = await contentPage(page, url);
   await content.locator('#cover').waitFor();
 
+  await waitForFab(/可以填 \d+ 项/, 60_000);
   await tapFab();
   const report = page.getByRole('dialog', { name: '填写报告' });
   await expect(report).toBeVisible({ timeout: 60_000 });
@@ -1218,17 +1219,21 @@ test('fill browser: a cover letter is drafted, edited in the report, filled in a
   await expect(content.locator('#cover')).toHaveValue('', { timeout: 15_000 });
 
   // An own template in 设置 is what the next fill drafts from.
+  await report.getByRole('button', { name: '完成', exact: true }).click();
   await page.getByRole('button', { name: '关闭网申页面' }).click();
+  await page.getByRole('dialog', { name: '关闭这个网申页面？' }).getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('dialog', { name: '提交了吗？' }).getByRole('button', { name: '还没有', exact: true }).click();
   await toTab(page, '设置');
-  await page.getByRole('button', { name: /^长回答模板默认/ }).click();
+  await page.getByRole('button', { name: /^长回答模板\s*默认/ }).click();
   const sheet = page.getByRole('dialog', { name: '长回答模板' });
   await sheet.getByRole('textbox', { name: '求职信', exact: true }).fill('这是我自己的模板，申请人{姓名}。');
   await sheet.getByRole('button', { name: '关闭' }).click();
-  await expect(page.getByRole('button', { name: /^长回答模板改过 1 个/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^长回答模板\s*改过 1 个/ })).toBeVisible();
 
   await openLink(page, url);
   content = await contentPage(page, url);
   await content.locator('#cover').waitFor();
+  await waitForFab(/可以填 \d+ 项/, 60_000);
   await tapFab();
   await expect(report).toBeVisible({ timeout: 60_000 });
   await report.getByRole('tab', { name: /^待你看 \d+$/ }).click();

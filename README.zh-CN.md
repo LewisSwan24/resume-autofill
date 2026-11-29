@@ -136,7 +136,7 @@ sequenceDiagram
 - 内容脚本运行在 Chrome 的隔离环境里，只通过 `chrome.runtime` 通信，简历数据从不经过 `window.postMessage`。
 - 设备间同步直接走局域网，不经过中转服务器，数据离开设备前已经加密。
 
-详见 [隐私与安全](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%9A%90%E7%A7%81%E4%B8%8E%E5%AE%89%E5%85%A8)。
+完整的隐私说明（含每个权限的用途）见 [PRIVACY.zh-CN.md](PRIVACY.zh-CN.md)，详见 [隐私与安全](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%9A%90%E7%A7%81%E4%B8%8E%E5%AE%89%E5%85%A8)。
 
 ## 开发
 

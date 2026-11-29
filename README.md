@@ -136,7 +136,7 @@ Each frame is scanned first and gets only the values its own fields need; files 
 - Content scripts run in Chrome's isolated world and talk only over `chrome.runtime`; resume data never crosses `window.postMessage`.
 - Sync between devices goes directly over your local network with no relay server, and the stream is encrypted before it leaves.
 
-Details: [Privacy and security](https://github.com/LewisSwan24/resume-autofill/wiki/Privacy-and-Security).
+The full policy, with what each permission is for: [PRIVACY.md](PRIVACY.md). Details: [Privacy and security](https://github.com/LewisSwan24/resume-autofill/wiki/Privacy-and-Security).
 
 ## Development
 

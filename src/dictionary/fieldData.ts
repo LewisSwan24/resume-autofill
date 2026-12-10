@@ -273,6 +273,8 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'jobIntention.positions': s(
     '应聘职位|申请职位|应聘岗位|意向岗位|期望职位|期望岗位|求职意向|意向职位|报考职位|志愿岗位|第一志愿',
     'Position applied for|Role applying for|Position of interest|Desired position|Desired role|Job applied for|Preferred role|Role preference|Job preference|Applying for',
+    // A second or third choice asks for another job than the first: the first one again is never its answer.
+    '第二|第三|second choice|third choice|2nd choice|3rd choice',
   ),
   'jobIntention.cities': s(
     '期望工作地点|意向城市|期望城市|意向工作地|期望工作城市|工作地点意向|意向工作城市|志愿城市',

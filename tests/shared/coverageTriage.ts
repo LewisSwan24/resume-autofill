@@ -13,8 +13,10 @@ export const TRIAGE_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.u
  * Hand-given on an entry with no field key, which the report cannot sort. `keep`: right to leave empty for good
  * (consent, a legal statement, the applicant's own earlier answer, a robot trap). `no_field`: a common question no
  * resume field answers yet. `site_own`: about this company or job alone, which no general resume can answer.
+ * `replay_limit`: a gap only the live page can fill, as a list the site sends once a country is chosen; a gap marked
+ * `live` gets it without the tag.
  */
-export type TriageTag = 'keep' | 'no_field' | 'site_own';
+export type TriageTag = 'keep' | 'no_field' | 'site_own' | 'replay_limit';
 
 /**
  * `filled` / `missing`: a field the sample expects, right or not. `no_value`: a field the resume has but the sample
@@ -23,7 +25,7 @@ export type TriageTag = 'keep' | 'no_field' | 'site_own';
  */
 export type Triage = 'filled' | 'missing' | 'needs_review' | TriageTag | 'no_value' | 'no_dictionary' | 'no_driver' | 'untagged' | 'orphan';
 
-export const TRIAGES: Triage[] = ['filled', 'missing', 'needs_review', 'keep', 'site_own', 'no_field', 'no_value', 'no_dictionary', 'no_driver', 'untagged', 'orphan'];
+export const TRIAGES: Triage[] = ['filled', 'missing', 'needs_review', 'keep', 'site_own', 'no_field', 'no_value', 'no_dictionary', 'no_driver', 'replay_limit', 'untagged', 'orphan'];
 
 export type TriageCounts = Partial<Record<Triage, number>>;
 
@@ -84,13 +86,14 @@ export function triageSample(
     const re = new RegExp(e.labelRe, 'i');
     out.push(row(label, 'review', 'needs_review', take(report.fields.filter((f) => re.test(f.label)))));
   }
-  const sorted = (kind: 'gap' | 'leaveEmpty', entries: [string, { fieldKey?: string; triage?: TriageTag; labelRe?: string }][]): void => {
+  const sorted = (kind: 'gap' | 'leaveEmpty', entries: [string, { fieldKey?: string; triage?: TriageTag; labelRe?: string; live?: true }][]): void => {
     for (const [label, e] of entries) {
       const named = e.labelRe ? new RegExp(e.labelRe, 'i') : null;
       // Its own rows by label first: a row of the same field may be another control's, like the main resume box's.
       const own = [...rowsOf(report, label), ...(named ? report.fields.filter((f) => named.test(f.label)) : [])];
       const rows = take(own.length || !e.fieldKey ? own : report.fields.filter((f) => f.fieldKey === e.fieldKey && !used.has(f)));
-      out.push(row(label, kind, e.triage ?? (e.fieldKey ? byReport(rows, e.fieldKey) : 'untagged'), rows, e.fieldKey));
+      const tag = e.triage ?? (kind === 'gap' && e.live ? 'replay_limit' : undefined);
+      out.push(row(label, kind, tag ?? (e.fieldKey ? byReport(rows, e.fieldKey) : 'untagged'), rows, e.fieldKey));
     }
   };
   sorted('gap', Object.entries(expected.__knownGaps ?? {}));
@@ -142,6 +145,7 @@ export const TRIAGE_NAMES: Record<Triage, string> = {
   no_value: '缺值',
   no_dictionary: '缺词典',
   no_driver: '缺驱动',
+  replay_limit: '录制所限',
   untagged: '未标',
   orphan: '未归类',
 };

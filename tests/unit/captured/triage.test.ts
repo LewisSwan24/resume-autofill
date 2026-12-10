@@ -209,3 +209,25 @@ describe('recordTriage', () => {
     expect(saved.map((r) => r.label).sort()).toEqual(['y', 'z']);
   });
 });
+
+describe('a gap only the live page can fill', () => {
+  const withGaps = (gaps: CapturedExpected['__knownGaps']): CapturedExpected => ({ ...expected, __knownGaps: gaps });
+  const triaged = (exp: CapturedExpected, label: string): string | undefined => {
+    const score = scoreSample({ ats: 'ats', name: 's', expected: exp }, 'harness', before, after, fillReport);
+    return triageSample({ ats: 'ats', name: 's', expected: exp }, score, fillReport).find((r) => r.label === label)?.triage;
+  };
+
+  it('is a limit of the recording, not a driver to build, whatever the report says', () => {
+    expect(triaged(withGaps({ School: { selector: '#school', reason: 'search service', fieldKey: 'education.school', live: true } }), 'School')).toBe('replay_limit');
+    expect(triaged(withGaps({ School: { selector: '#school', reason: 'no script', fieldKey: 'education.school', triage: 'replay_limit' } }), 'School')).toBe('replay_limit');
+    expect(triaged(withGaps({ School: { selector: '#school', reason: 'search service', fieldKey: 'education.school' } }), 'School')).toBe('no_driver');
+  });
+
+  it('can still be answered, so it counts against coverage, but offline work cannot win it', () => {
+    expect(coverageOf({ filled: 3, replay_limit: 1, no_driver: 1 })).toEqual({ controls: 5, answerable: 5, rate: 60, actionable: 1 });
+  });
+
+  it('has a row of its own in the totals', () => {
+    expect(renderTriage([{ sample: 'ats/a', label: 'State', kind: 'gap', triage: 'replay_limit', outcome: 'no_option' }])).toContain('| 录制所限 | 1 |');
+  });
+});

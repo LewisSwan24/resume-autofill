@@ -208,11 +208,10 @@ describe('questions that lost their fuzzy match to the small-words check', () =>
     return classifications[0]!;
   };
 
-  it('a salary expectation stays a question for the applicant: it could be either end of a range', () => {
+  it('a salary expectation is the whole range, written out, not a coin toss between its two ends', () => {
     const c = scoreOf('What are your salary expectations?');
-    expect(c.fieldKey).toMatch(/^jobIntention\.salaryM(in|ax)$/);
-    expect(c.confidence).toBeLessThan(0.75);
-    expect(c.confidence).toBeGreaterThanOrEqual(0.5);
+    expect(c.fieldKey).toBe('jobIntention.salaryRange');
+    expect(c.confidence).toBeGreaterThanOrEqual(0.75);
   });
 
   it.each(['Do you have full legal working rights within this country?', 'What are your current work rights in this country?'])('"%s" is about work rights', (label) => {

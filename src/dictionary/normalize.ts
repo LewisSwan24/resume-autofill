@@ -45,6 +45,8 @@ export function toSimplified(s: string): string {
 // Boilerplate that carries no field meaning. Order matters: phrases first, punctuation afterwards.
 const NOISE_PHRASES: RegExp[] = [
   /\b(?:required|optional)\b/g,
+  // A file picker's own words: they say how to give the file, never which file it is.
+  /\b(?:choose|select|browse)\s+(?:a\s+|your\s+)?files?\b|\bbrowse\b|\b(?:or\s+)?drag\s+(?:and|&)\s+drop(?:\s+(?:here|files?|it\s+here))?\b/g,
   /\bplease\s+(?:enter|select|input|choose|fill\s+in|type|provide|upload)\b/g,
   /(?:非必填|必填|选填|必选)/g,
   /请(?:输入|选择|填写|选填|上传|选)/g,
@@ -91,8 +93,12 @@ function normalizedAnew(s: string): string {
   t = t.replace(PUNCTUATION, ' ');
   t = t.replace(/\s+/g, ' ').trim();
   t = t.replace(/(?<=[\u3400-\u9fff\uf900-\ufaff]) (?=[\u3400-\u9fff\uf900-\ufaff])/g, '');
+  // "Attach" alone, on a file picker's button, says nothing about what goes in: the heading over it does.
+  if (ATTACH_ALONE.test(t)) return '';
   return t;
 }
+
+const ATTACH_ALONE = /^attach(?: (?:a )?files?)?$/;
 
 /** Aggressive key for exact comparisons: normalized, then spaces / hyphens / slashes / dots / apostrophes dropped. */
 export function compactKey(s: string): string {

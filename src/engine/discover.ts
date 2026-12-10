@@ -3,6 +3,7 @@
 // everything else is reported as a native control.
 import { resolveAdapter } from '../adapters/resolve';
 import type { AtsAdapter } from '../adapters/types';
+import { normalizeLabel } from '../dictionary/normalize';
 import { resolveCode } from '../dictionary/options';
 import {
   ANSWER_BUTTON_SELECTOR,
@@ -465,7 +466,8 @@ function questionTextOf(el: HTMLElement, adapter: AtsAdapter): string | null {
     // A group of radio buttons has a box around them as its element.
     if (!el.matches(q.control) && !el.querySelector(q.control)) continue;
     const text = el.closest(q.within)?.querySelector(q.text)?.textContent?.trim();
-    if (text) return text;
+    // Text that is only an instruction ("Please select one from the list below") asks nothing: try the next rule.
+    if (text && normalizeLabel(text)) return text;
   }
   return null;
 }

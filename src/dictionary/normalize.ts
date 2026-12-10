@@ -47,6 +47,8 @@ const NOISE_PHRASES: RegExp[] = [
   /\b(?:required|optional)\b/g,
   // A file picker's own words: they say how to give the file, never which file it is.
   /\b(?:choose|select|browse)\s+(?:a\s+|your\s+)?files?\b|\bbrowse\b|\b(?:or\s+)?drag\s+(?:and|&)\s+drop(?:\s+(?:here|files?|it\s+here))?\b/g,
+  // An instruction standing where the question should be: "Please select one from the list below".
+  /\b(?:please\s+)?(?:select|choose|pick)\s+(?:one|an\s+option|all\s+that\s+apply)(?:\s+(?:from|of)\s+(?:the\s+)?(?:list|options)(?:\s+below)?)?\b/g,
   /\bplease\s+(?:enter|select|input|choose|fill\s+in|type|provide|upload)\b/g,
   /(?:非必填|必填|选填|必选)/g,
   /请(?:输入|选择|填写|选填|上传|选)/g,

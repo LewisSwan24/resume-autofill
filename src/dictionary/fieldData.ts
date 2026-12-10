@@ -329,7 +329,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'jobIntention.howDidYouHear': s(
     '信息来源|招聘渠道|渠道来源|您从哪里了解到我们|您是如何得知本次招聘的|如何得知招聘信息|获知渠道|了解渠道|招聘信息来源|应聘渠道',
-    'How did you hear about us|How did you hear about this role|How did you hear about this position|How did you hear about this job|Where did you hear about us|How did you find out about this job|Referral source|How did you learn about us|Application source|Where did you find this job|How did you find us',
+    'How did you hear about us|How did you hear about this role|How did you hear about this position|How did you hear about this job|Where did you hear about us|How did you find out about this job|Referral source|How did you learn about us|How did you learn about this job|How did you learn about this role|How did you learn about this position|Application source|Where did you find this job|How did you find us',
   ),
 
   // ------------------------------------------------------------ application questions

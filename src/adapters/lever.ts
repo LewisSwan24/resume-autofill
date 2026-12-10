@@ -13,6 +13,12 @@ export const lever: AtsAdapter = {
       within: '.application-question',
       text: '.application-label',
     },
+    // When that text is only an instruction, the card's heading is the question.
+    {
+      control: '.custom-question input, .custom-question select, .custom-question textarea',
+      within: '[data-qa="additional-cards"]',
+      text: 'h4[data-qa="card-name"]',
+    },
   ],
   // The search runs on key presses, and leaving the box with the list up empties it.
   searchBoxes: [

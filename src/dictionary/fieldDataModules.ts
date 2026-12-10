@@ -113,7 +113,8 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'work.company': s(
     '公司|公司名称|单位|单位名称|工作单位|就职单位|任职公司|所在公司|实习单位|实习公司|雇主|用人单位|企业名称|公司全称|机构|机构名称',
     'Company|Company name|Current company|Employer|Employer name|Organisation|Organization|Organisation name|Name of organisation|Business name|Workplace|Previous employer|Current employer|Most recent employer',
-    '成员|家属|亲属|配偶|地址|电话|邮箱|行业|规模|城市|网站|性质|address|phone|email|industry|size|city|website|location|type',
+    // 培训机构 runs a course, it employs no one.
+    '成员|家属|亲属|配偶|地址|电话|邮箱|行业|规模|城市|网站|性质|培训|address|phone|email|industry|size|city|website|location|type|training',
   ),
   'work.position': s(
     '职位|职位名称|岗位|岗位名称|职务|担任职务|任职岗位|工作职位|工作岗位|实习岗位|实习职位',

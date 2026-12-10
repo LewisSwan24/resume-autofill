@@ -289,12 +289,18 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'jobIntention.salaryMin': s(
     '最低薪资|最低期望薪资|期望薪资下限|薪资下限|最低月薪|期望薪资|期望月薪|薪资期望|期望年薪|要求待遇|待遇要求|期望待遇',
-    'Minimum salary|Min salary|Salary from|Salary range from|Expected salary|Minimum expected salary|Lowest salary|Salary expectation|Salary expectations|Desired salary',
+    'Minimum salary|Min salary|Salary from|Salary range from|Expected salary|Minimum expected salary|Lowest salary|Desired salary',
     '最高|上限|maximum|max|highest|upper',
   ),
   'jobIntention.salaryMax': s(
     '最高薪资|薪资上限|期望薪资上限|最高月薪|最高期望薪资|薪资最高',
-    'Salary expectations|Maximum salary|Max salary|Salary to|Salary range to|Maximum expected salary|Highest salary|Upper salary',
+    'Maximum salary|Max salary|Salary to|Salary range to|Maximum expected salary|Highest salary|Upper salary',
+  ),
+  // One box for the whole range; a box for one figure is the minimum or the maximum above.
+  'jobIntention.salaryRange': s(
+    '期望薪资范围|薪资范围|期望薪资区间|薪资区间|薪资要求|期望薪酬范围|薪酬要求',
+    'Salary expectations|Salary expectation|What are your salary expectations|Expected salary range|Salary range expectation|Desired salary range|Compensation expectations|What are your compensation expectations|Remuneration expectations|Salary requirements',
+    '最低|最高|下限|上限|minimum|maximum|min|max|currency|币种',
   ),
   'jobIntention.salaryCurrency': s(
     '币种|货币|薪资币种|货币类型|薪资货币',

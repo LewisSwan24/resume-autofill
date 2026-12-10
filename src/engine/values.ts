@@ -307,12 +307,36 @@ function salaryIn(fieldKey: 'jobIntention.salaryMin' | 'jobIntention.salaryMax',
   return { raw, source: `jobIntention.${field}` };
 }
 
+const ZH_CURRENCY: Record<string, string> = { CNY: '元', AUD: '澳元', USD: '美元' };
+
+/** The resume's salary as one answer: AUD 90,000-110,000 per year, 15000-20000 元/月. Null with no figure. */
+function salaryRangeText(resume: Resume): string | null {
+  const { salaryMin: min, salaryMax: max, salaryCurrency: currency, salaryPeriod: period } = resume.jobIntention;
+  const zh = resume.locale === 'zh-CN';
+  const figure = (n: number) => (zh ? String(n) : n.toLocaleString('en-US'));
+  const low = typeof min === 'number' ? min : null;
+  const high = typeof max === 'number' ? max : null;
+  if (low === null && high === null) return null;
+  const span = low !== null && high !== null && high !== low ? `${figure(low)}-${figure(high)}` : figure((low ?? high)!);
+  const upTo = low === null;
+  if (zh) {
+    const unit = `${currency ? ` ${ZH_CURRENCY[currency]}` : ''}${period ? `/${period === 'year' ? '年' : '月'}` : ''}`;
+    return `${upTo ? '最高 ' : ''}${span}${unit}`;
+  }
+  const amount = `${currency ? `${currency} ` : ''}${span}${period ? ` per ${period}` : ''}`;
+  return upTo ? `Up to ${amount}` : amount;
+}
+
 function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): ResolvedValue | null {
   const { basics, contact } = resume;
   switch (fieldKey) {
     case 'jobIntention.salaryMin':
     case 'jobIntention.salaryMax':
       return salaryIn(fieldKey, resume, opts.askedAs ?? '');
+    case 'jobIntention.salaryRange': {
+      const text = salaryRangeText(resume);
+      return text === null ? null : { raw: text, source: 'jobIntention.salaryMin' };
+    }
     case 'basics.fullName': {
       const family = basics.familyName.trim();
       const given = basics.givenName.trim();
@@ -748,6 +772,9 @@ export function toIntent(
   if (kind === 'date') {
     return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control) : null;
   }
+
+  // A written-out range fits only a box for words: a number box or a list of bands is left to the applicant.
+  if (def.key === 'jobIntention.salaryRange' && (!isTextLike(control) || control.el.getAttribute('type') === 'number')) return null;
 
   switch (def.type) {
     case 'bool': {

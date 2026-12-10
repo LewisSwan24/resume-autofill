@@ -114,6 +114,8 @@ export const FIELD_KEYS: FieldKeyDef[] = [
     salaryPeriod: ['enum', 'salaryPeriod'], availableFrom: 'date', noticePeriod: 'text',
     acceptAdjustment: yesNo(), acceptRelocation: yesNo(), howDidYouHear: 'text',
   }),
+  // "What are your salary expectations?" in one box: the range written out with its currency and period.
+  def('jobIntention.salaryRange', 'text', ['jobIntention', 'other'], { derived: true }),
 
   // Asked anywhere on a form: next to the job, among the basics, or in a block of its own.
   ...module('questions', ['jobIntention', 'basics', 'other'], Object.fromEntries(

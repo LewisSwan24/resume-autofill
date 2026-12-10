@@ -4,7 +4,7 @@ import { scanDocument } from '../../../src/engine/scan';
 // Lever's additional cards: a heading, then one question whose own label may be only an instruction.
 const card = (heading: string, label: string, name: string) => `
 <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">${heading}</h4><ul>
-<li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">${label}</div></div>
+<li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">${label}<span class="required">✱</span></div></div>
 <div class="application-field full-width"><div class="application-dropdown"><select name="${name}">
 <option value="">Select...</option><option>Careers Site</option><option>LinkedIn</option><option>Other</option></select></div></div></div></li></ul></div>`;
 

@@ -62,8 +62,8 @@ const NOISE_PHRASES: RegExp[] = [
   /\b\d+\s*(?:-\s*\d+\s*)?(?:words?|characters?|chars?)(?:\s*(?:max(?:imum)?|limit|or less|or fewer))?\b/g,
 ];
 
-// ( ) [ ] * : plus sentence punctuation. Full-width forms are already folded by NFKC.
-const PUNCTUATION = /[*:()[\]?!;,。、]/g;
+// ( ) [ ] * (and the heavier stars some forms mark required with) : plus sentence punctuation. Full-width forms are already folded by NFKC.
+const PUNCTUATION = /[*✱✲✳＊:()[\]?!;,。、]/g;
 
 /**
  * Canonical comparable form of a label: NFKC (full-width → half-width), lower-case, noise phrases

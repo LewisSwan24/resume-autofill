@@ -106,6 +106,17 @@ test('a custom select value only counts for its own combobox', async ({ page }) 
   expect(readings.combo2).toBe('');
 });
 
+test('a react-select multi-select reads each chosen chip once, though the chip and its label both look like a value', async ({ page }) => {
+  // Emotion names the chip "...-multiValue" and its label "select__multi-value__label": both match.
+  const chip = (text: string) =>
+    `<div class="select__multi-value css-1-multiValue"><div class="select__multi-value__label css-2-MultiValueGeneric">${text}</div><div class="select__multi-value__remove"></div></div>`;
+  await page.setContent(`<!doctype html><body>
+<div class="select__control"><div class="select__value-container select__value-container--is-multi">${chip('Decline to disclose')}${chip('Other')}
+  <input id="many" role="combobox"></div></div></body>`);
+  const { readings } = await inspect(page, { many: '#many' });
+  expect(readings.many).toBe('Decline to disclose, Other');
+});
+
 test('the snapshot sees every change, ignores hidden inputs and tells repeated names apart', async ({ page }) => {
   const before = await open(page);
   expect(Object.keys(before.snapshot).join()).not.toContain('hidden');

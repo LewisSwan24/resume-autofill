@@ -57,7 +57,9 @@ export function inspectInPage(locators: Locators): Inspection {
       for (let i = 0; i < 3 && scope?.parentElement; i++) scope = scope.parentElement;
     }
     const shown = scope?.querySelectorAll('[class*="single-value"],[class*="singleValue"],[class*="multi-value__label"],[class*="multiValue"]');
-    return shown ? [...shown].map((s) => squash(s.textContent)).join(', ') : '';
+    // A chip and its own label can both match: read the chip, once.
+    const outer = shown ? [...shown].filter((s) => ![...shown].some((o) => o !== s && o.contains(s))) : [];
+    return outer.map((s) => squash(s.textContent)).join(', ');
   };
 
   const optionLabel = (el: HTMLInputElement): string => {

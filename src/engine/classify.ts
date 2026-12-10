@@ -209,12 +209,10 @@ function belongsElsewhere(def: FieldKeyDef, section: SectionKey | null): boolean
  */
 const SECTION_BOUND_MODULES: ReadonlySet<string> = new Set(['works']);
 
-/** Parts of a form that hold one entry per job, school, project or award. */
-const ENTRY_SECTIONS: ReadonlySet<SectionKey> = new Set<SectionKey>([
-  'education', 'work', 'internship', 'projects', 'campus', 'awards', 'certificates', 'languages',
-]);
-/** Whose details an entry never holds (a referee's it may). */
-const NOT_IN_ENTRIES: ReadonlySet<string> = new Set(['contact', 'family', 'emergencyContact']);
+/** Parts of a form with one entry per job, where a referee (证明人) and how to reach them may be asked. */
+const REFEREE_ENTRY_SECTIONS: ReadonlySet<SectionKey> = new Set<SectionKey>(['work', 'internship']);
+/** Phones that are never a referee's. */
+const NOT_A_REFEREES_PHONE: ReadonlySet<string> = new Set(['contact.phone', 'family.phone', 'emergencyContact.phone']);
 
 function sectionAdjust(def: FieldKeyDef, raw: number, section: SectionKey | null): number {
   if (!section) return SECTION_BOUND_MODULES.has(def.key.split('.')[0]!) ? raw * OUT_OF_SECTION_FACTOR : raw;
@@ -226,10 +224,10 @@ function sectionAdjust(def: FieldKeyDef, raw: number, section: SectionKey | null
   // "联系方式" under a referee is how to reach the referee, whatever else it could mean.
   // No word in the label can make it about the applicant there: at most, the applicant gets to look at it.
   if (ABOUT_SOMEONE_ELSE.has(section)) return Math.min(raw * OUT_OF_SECTION_FACTOR, AMBIGUOUS_CAP);
-  // The applicant's own phone or email, a family member's or an emergency contact's never sits in an entry about
-  // a job or a school: 联系方式 on a Moka internship card is the referee's, next to 证明人. At most, the applicant
-  // gets to look at it.
-  if (NOT_IN_ENTRIES.has(module!) && ENTRY_SECTIONS.has(section)) return Math.min(raw * GLOBAL_MODULE_FACTOR, AMBIGUOUS_CAP);
+  // The applicant's own phone, a family member's or an emergency contact's never sits in an entry about a job:
+  // 联系方式 on a Moka internship card is the referee's, next to 证明人. At most, the applicant gets to look at it.
+  // An email or a phone after a school entry with no heading of its own is still the applicant's.
+  if (NOT_A_REFEREES_PHONE.has(def.key) && REFEREE_ENTRY_SECTIONS.has(section)) return Math.min(raw * GLOBAL_MODULE_FACTOR, AMBIGUOUS_CAP);
   // 最高学历 and 毕业院校 sit with the name on many Chinese forms, about the latest schooling.
   if (section === 'basics' && ASKED_WITH_THE_NAME.has(def.key)) return raw;
   return raw * (module === 'basics' || module === 'contact' ? GLOBAL_MODULE_FACTOR : OUT_OF_SECTION_FACTOR);

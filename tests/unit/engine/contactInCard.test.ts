@@ -28,4 +28,12 @@ describe('a contact box inside an entry about a job or a school', () => {
     expect(of('p').confidence).toBeGreaterThanOrEqual(FILL_THRESHOLD);
     expect(of('e').fieldKey).toBe('contact.email');
   });
+
+  it('an email or phone that follows a school entry with no heading of its own is still the applicant\'s', () => {
+    const of = scan(`<h2>Education</h2>${text('School', 's')}${text('Email', 'e')}${text('Mobile', 'm')}`);
+    expect(of('e').fieldKey).toBe('contact.email');
+    expect(of('e').confidence).toBeGreaterThanOrEqual(FILL_THRESHOLD);
+    expect(of('m').fieldKey).toBe('contact.phone');
+    expect(of('m').confidence).toBeGreaterThanOrEqual(FILL_THRESHOLD);
+  });
 });

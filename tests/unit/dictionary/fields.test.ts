@@ -218,6 +218,15 @@ describe('questions that lost their fuzzy match to the small-words check', () =>
     expect(scoreOf(label).fieldKey).toBe('workRights.hasFullWorkRights');
   });
 
+  it.each([
+    'Do you now, or will you in the future, require visa sponsorship to work at Quillon Pumps in Australia?',
+    'Will you now or in the future require visa sponsorship to work in this country?',
+  ])('"%s" is the sponsorship question, sure enough to answer', (label) => {
+    const c = scoreOf(label);
+    expect(c.fieldKey).toBe('workRights.requiresSponsorship');
+    expect(c.confidence).toBeGreaterThanOrEqual(0.75);
+  });
+
   it('a question about work rights and sponsorship at once goes to the applicant', () => {
     const c = scoreOf('Do you have full legal working rights within this country and do not require further visa sponsorship now or in the future?');
     expect(c.fieldKey).toMatch(/^workRights\./);

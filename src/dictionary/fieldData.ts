@@ -248,7 +248,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'workRights.requiresSponsorship': s(
     '是否需要签证担保|是否需要担保|是否需要雇主担保|需要担保|签证担保|工作签证担保|是否需要工作签证担保',
-    'Require sponsorship|Do you require sponsorship|Sponsorship required|Visa sponsorship|Require visa sponsorship|Need sponsorship|Employer sponsorship|Will you now or in the future require sponsorship',
+    'Require sponsorship|Do you require sponsorship|Sponsorship required|Visa sponsorship|Require visa sponsorship|Need sponsorship|Employer sponsorship|Will you now or in the future require sponsorship|Do you now or will you in the future require visa sponsorship to work|Will you now or in the future require visa sponsorship to work',
     // 是否需要提前实习 asks when someone can start, not about a visa.
     '实习|入职|到岗',
   ),

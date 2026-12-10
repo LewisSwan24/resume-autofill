@@ -18,7 +18,8 @@ describe('a contact box inside an entry about a job or a school', () => {
       <h3>实习经历</h3>${text('公司名称', 'c')}${text('职位名称', 't')}${text('证明人', 'r')}${number('联系方式', 'x')}`);
     expect(of('p').fieldKey).toBe('contact.phone');
     const x = of('x');
-    expect(x.fieldKey === 'contact.phone' && x.confidence >= FILL_THRESHOLD).toBe(false);
+    // Nor a family member's or an emergency contact's: only the referee's, if anything.
+    expect(x.confidence >= FILL_THRESHOLD && !x.fieldKey?.startsWith('referees.')).toBe(false);
   });
 
   it('the applicant\'s phone and email under their own heading still fill', () => {

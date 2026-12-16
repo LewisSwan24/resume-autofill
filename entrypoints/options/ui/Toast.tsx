@@ -14,6 +14,8 @@ export interface ToastInput {
   /** Failure: `role="alert"`, danger colours, no auto-dismiss. */
   danger?: boolean;
   action?: { label: string; onClick: () => void };
+  /** Once it has gone, after its action when that was used. */
+  onClose?: () => void;
 }
 
 interface ToastItem extends ToastInput {
@@ -42,9 +44,12 @@ function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: num
   }, [toast.danger, paused, leaving, dismiss]);
   useEffect(() => {
     if (!leaving) return;
-    const timer = setTimeout(() => onDismiss(toast.id), 160);
+    const timer = setTimeout(() => {
+      onDismiss(toast.id);
+      toast.onClose?.();
+    }, 160);
     return () => clearTimeout(timer);
-  }, [leaving, onDismiss, toast.id]);
+  }, [leaving, onDismiss, toast]);
 
   return (
     <div

@@ -10,6 +10,8 @@ export interface DraftField {
   certainty: Certainty;
   /** Index of the line it came from, so the review page can show the source. */
   line: number;
+  /** Left out by the applicant on the check page, where it can be put back. */
+  skip?: boolean;
 }
 
 export interface Draft {

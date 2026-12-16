@@ -16,6 +16,7 @@ interface PdfTextItem {
   transform?: number[];
   width?: number;
   height?: number;
+  fontName?: string;
 }
 interface PdfPage {
   getViewport(params: { scale: number }): { width: number };
@@ -67,7 +68,7 @@ function piecesOf(items: PdfTextItem[]): Piece[] {
     const t = item.transform;
     if (!t || !item.str) return [];
     const fontSize = Math.abs(t[3] ?? 0) || item.height || 0;
-    return [{ text: item.str, x: t[4] ?? 0, y: t[5] ?? 0, width: item.width ?? 0, fontSize }];
+    return [{ text: item.str, x: t[4] ?? 0, y: t[5] ?? 0, width: item.width ?? 0, fontSize, ...(item.fontName ? { font: item.fontName } : {}) }];
   });
 }
 

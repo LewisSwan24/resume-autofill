@@ -27,6 +27,9 @@ function put(root: Bag, path: string, value: string): void {
   });
 }
 
+/** What the applicant did not leave out. */
+export const keptFields = (draft: Draft): DraftField[] => draft.fields.filter((f) => !f.skip);
+
 /** Drop any path whose value the schema refuses, one at a time, so one bad date does not lose the whole file. */
 function acceptable(fields: DraftField[], base: Bag): DraftField[] {
   return fields.filter((f) => {
@@ -53,7 +56,7 @@ function withoutHoles(bag: Bag): Bag {
 export function refusedPaths(draft: Draft, identity: { id: string; title: string }): string[] {
   const contact = { phoneCountryCode: draft.locale === 'en-AU' ? '+61' : '+86' };
   const base: Bag = { contact, id: identity.id, title: identity.title, locale: draft.locale, createdAt: 0, updatedAt: 0 };
-  const filled = draft.fields.filter((x) => x.value.trim());
+  const filled = keptFields(draft).filter((x) => x.value.trim());
   const accepted = new Set(acceptable(filled, base));
   return filled.filter((x) => !accepted.has(x)).map((x) => x.path);
 }
@@ -64,6 +67,6 @@ export function draftToResume(draft: Draft, identity: { id: string; title: strin
   const contact = { phoneCountryCode: draft.locale === 'en-AU' ? '+61' : '+86' };
   const base: Bag = { contact, id: identity.id, title: identity.title, locale: draft.locale, createdAt: now, updatedAt: now };
   const bag: Bag = structuredClone(base);
-  for (const f of acceptable(draft.fields.filter((x) => x.value.trim()), base)) put(bag, f.path, f.value.trim());
+  for (const f of acceptable(keptFields(draft).filter((x) => x.value.trim()), base)) put(bag, f.path, f.value.trim());
   return ResumeSchema.parse(withoutHoles(bag));
 }

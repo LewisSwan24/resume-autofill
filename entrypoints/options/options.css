@@ -478,6 +478,25 @@ body {
   border-radius: 8px;
 }
 
+.raf-review__keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--raf-space-2);
+}
+
+.raf-review__keep .raf-caption {
+  flex: 1;
+  min-width: 0;
+}
+
+.raf-review__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raf-space-1) var(--raf-space-3);
+}
+
 .raf-review__field.is-check {
   padding: var(--raf-space-1);
   border-radius: 6px;

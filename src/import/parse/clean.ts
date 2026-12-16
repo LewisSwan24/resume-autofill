@@ -150,6 +150,8 @@ function scrub(raw: string): { text: string; labelOnly: boolean } {
     }
     if (text) out.push(out.length > 0 ? `${parts[i - 1] ?? ' '}${text}` : text);
   }
+  // A comma at the end of a wrapped line parts it from the next line.
+  if (out.length > 0 && parts[parts.length - 1] === '') out.push(parts[parts.length - 2]!.trimEnd());
   return { text: withoutChineseId(out.join('')), labelOnly: false };
 }
 
@@ -178,7 +180,18 @@ function cleanCells(raw: string[]): string[] {
   return out;
 }
 
+/** The words a line leads with, as long as nothing was taken out of them. */
+function withLead(line: TextLine): TextLine {
+  const { lead, ...rest } = line;
+  const tidied = lead === undefined ? '' : tidy(lead).trim();
+  return tidied && rest.text.includes(tidied) ? { ...rest, lead: tidied } : rest;
+}
+
 export function cleanLines(all: TextLine[]): TextLine[] {
+  return cleaned(all).map(withLead);
+}
+
+function cleaned(all: TextLine[]): TextLine[] {
   const lines = all.slice(0, MAX_LINES);
   const out: TextLine[] = [];
   let afterLabel = false;

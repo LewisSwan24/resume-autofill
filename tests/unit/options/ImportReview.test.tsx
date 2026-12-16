@@ -102,6 +102,52 @@ describe('the check page', () => {
   });
 });
 
+describe('choosing what to keep', () => {
+  const draft: Draft = {
+    locale: 'en-AU',
+    fields: [
+      { path: 'projects.0.name', value: 'Paper Boats', certainty: 'check', line: 0 },
+      { path: 'projects.1.name', value: 'Old Windmill', certainty: 'check', line: 1 },
+      { path: 'skills.0.name', value: 'Figma', certainty: 'check', line: 2 },
+      { path: 'skills.1.name', value: 'Miro', certainty: 'check', line: 2, skip: true },
+    ],
+  };
+
+  it('leaves out an entry, puts it back, and saves only what was kept', () => {
+    const onSave = vi.fn();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={draft} onCancel={() => undefined} onSave={onSave} />);
+    const kept = () => (onSave.mock.lastCall![0] as Draft).fields.filter((f) => !f.skip).map((f) => f.value);
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /save as a new resume/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave out Projects 2' }));
+    expect(document.querySelector('[data-path="projects.1.name"]')).toBeNull();
+    expect(screen.getByText(/Old Windmill This will not be saved/)).toBeTruthy();
+    save();
+    expect(kept()).toEqual(['Paper Boats', 'Figma']);
+    fireEvent.click(screen.getByRole('button', { name: 'Put back Projects 2' }));
+    save();
+    expect(kept()).toEqual(['Paper Boats', 'Old Windmill', 'Figma']);
+  });
+
+  it('shows how well a language is spoken in words, not as the code it is kept by', () => {
+    const native: Draft = { locale: 'en-AU', fields: [{ path: 'languages.0.proficiency', value: 'native', certainty: 'check', line: 0 }] };
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={native} onCancel={() => undefined} onSave={() => undefined} />);
+    const choice = within(document.querySelector<HTMLElement>('[data-path="languages.0.proficiency"]')!).getByRole('combobox') as HTMLSelectElement;
+    expect(choice.value).toBe('native');
+    expect(choice.selectedOptions[0]!.textContent).not.toBe('native');
+  });
+
+  it('shows every skill read, with the ones to save ticked', () => {
+    const onSave = vi.fn();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={draft} onCancel={() => undefined} onSave={onSave} />);
+    expect(screen.getByText(/1 chosen of the 2 read/)).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'Figma' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Figma' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Miro' }));
+    fireEvent.click(screen.getByRole('button', { name: /save as a new resume/i }));
+    expect((onSave.mock.lastCall![0] as Draft).fields.filter((f) => !f.skip).map((f) => f.value)).toEqual(['Paper Boats', 'Old Windmill', 'Miro']);
+  });
+});
+
 describe('what a real file reads into', () => {
   const CMAPS = `${path.resolve('node_modules/pdfjs-dist/cmaps').split(path.sep).join('/')}/`;
   const linesOf = async (name: string): Promise<TextLine[]> => {
@@ -185,6 +231,61 @@ describe('uploading from the options page', () => {
     expect(profile.activeResumeId).toBe(added.id);
     expect(added.attachments.resumeFileId).toBeTruthy();
     expect((await getFile(added.attachments.resumeFileId!))?.name).toBe('mine.pdf');
+  });
+
+  const updateButton = () => screen.getByRole('button', { name: 'Update “Old”' });
+
+  it('updates the resume that is open: what the file says goes in, the rest stays, and no second resume appears', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload('newer.pdf');
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(updateButton());
+    await waitFor(async () => expect((await loadProfile()).resumes[0]!.contact.email).toBe('mia.harper@example.com'), { timeout: 4000 });
+    const { resumes, activeResumeId } = await loadProfile();
+    expect(resumes).toHaveLength(1);
+    expect(activeResumeId).toBe('r1');
+    expect(resumes[0]!.title).toBe('Old');
+    expect((await getFile(resumes[0]!.attachments.resumeFileId!))?.name).toBe('newer.pdf');
+    expect(screen.queryByRole('region', { name: /what the file says/i })).toBeNull();
+  });
+
+  it('undoes an update, and keeps only the file in use', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(updateButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 4000 }));
+    await waitFor(async () => expect((await loadProfile()).resumes[0]!.contact.email).toBe('old@example.com'), { timeout: 4000 });
+    expect((await loadProfile()).resumes[0]!.attachments.resumeFileId).toBeUndefined();
+    await waitFor(async () => expect(await listFiles()).toEqual([]), { timeout: 4000 });
+  });
+
+  it('stores nothing when the file cannot be stored during an update', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    const before = await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    disk.fail = true;
+    fireEvent.click(updateButton());
+    expect(await screen.findByText(/could not be saved/i)).toBeTruthy();
+    expect(JSON.stringify(await loadProfile())).toBe(before);
+  });
+
+  it('does not offer to put a file into a resume in the other language', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(within(document.querySelector<HTMLElement>('.raf-review__fields')!).getByRole('radio', { name: 'zh-CN' }));
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull();
+  });
+
+  it('leads with the update when the file is from the same person, whichever way the name was read', async () => {
+    const target = ResumeSchema.parse({ id: 'r1', title: 'Old', locale: 'en-AU', basics: { givenName: 'M.' }, contact: { email: 'Mia.Harper@example.com' } });
+    const view = render(<ImportReview fileName="a.pdf" lines={LINES} draft={DRAFT} target={target} onUpdate={() => undefined} onCancel={() => undefined} onSave={() => undefined} />);
+    expect(updateButton().className).toContain('primary');
+    expect(screen.getByRole('button', { name: /save as a new resume/i }).className).not.toContain('primary');
+    view.unmount();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={DRAFT} target={existing.resumes[0]!} onUpdate={() => undefined} onCancel={() => undefined} onSave={() => undefined} />);
+    expect(updateButton().className).not.toContain('primary');
   });
 
   const deferred = <T,>() => {

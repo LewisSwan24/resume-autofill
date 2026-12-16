@@ -5,8 +5,9 @@ import type { SectionKey } from '../../schema/fieldKeys';
 import type { TextLine } from '../extract/types';
 import { cleanLines } from './clean';
 import { isEmail, phoneUnderLabel, readFormats, readLabels } from './contact';
-import { readEducation, readJobs, readProjects, readSkills } from './entries';
+import { joined, readEducation, readJobs, readLanguages, readProjects, readSkills } from './entries';
 import { readLanguageTests } from './languageTests';
+import { usesWideMarks, withWideMarks } from './marks';
 import type { Draft, DraftField } from './types';
 
 export type { Certainty, Draft, DraftField } from './types';
@@ -15,20 +16,27 @@ const MAX_HEADING_CHARS = 30;
 const MIN_HEADING_CONFIDENCE = 0.9;
 const NOT_A_NAME = /(?:简历|履历|resume|curriculum vitae|\bcv\b)/i;
 
-function matchHeadingText(raw: string): SectionKey | 'other_people' | 'summary' | null {
+type Heading = SectionKey | 'other_people' | 'summary' | 'courses';
+
+function matchHeadingText(raw: string): Heading | null {
   const t = toSimplified(raw.trim().replace(/[：:]$/, ''));
   if (!t || t.length > MAX_HEADING_CHARS || /@/.test(t)) return null;
   if (/^(?:推荐人|证明人|紧急联系人|家庭成员|家庭情况|(?:professional |character |work )?(?:referees?|references?)(?: details| contacts?| information)?|emergency contacts?(?: details| information)?|next of kin)(?:\s*\d+)?$/i.test(t)) return 'other_people';
   if (/\d/.test(t)) return null;
   if (/^(?:个人简介|自我评价|自我介绍|个人总结|summary|profile|about me|professional summary|career summary)$/i.test(t)) return 'summary';
+  if (/^(?:相关|主修|主要|已修|核心)?课程(?:作业|项目|学习)?$|^(?:relevant |selected |key )?course ?work$/i.test(t)) return 'courses';
   // Resumes are shorter about this than application forms.
   if (/^(?:experience|relevant experience|工作|经历)$/i.test(t)) return 'work';
   const m = matchSection(t);
-  return m && m.confidence >= MIN_HEADING_CONFIDENCE ? m.section : null;
+  if (m && m.confidence >= MIN_HEADING_CONFIDENCE) return m.section;
+  // "项目经验（续）", "Other projects": more of the same.
+  const same = t.replace(/\s*[(（]?(?:续|continued|cont\.?)[)）]?$/i, '').replace(/^(?:其他|其它|更多|较早的|早期|以往|过往|other|more|additional|selected|earlier|past|previous)\s*/i, '');
+  if (same !== t && /^(?:项目|projects?)$/i.test(same)) return 'projects';
+  return same && same !== t ? matchHeadingText(same) : null;
 }
 
 /** A heading stands alone (or pairs with a decorative/bilingual subtitle in cell 2), says what follows, and holds no value. */
-function headingOf(line: TextLine): SectionKey | 'other_people' | 'summary' | null {
+function headingOf(line: TextLine): Heading | null {
   if (line.cells.length === 1 || line.cells.length === 0) return matchHeadingText(line.text);
   if (line.cells.length === 2) {
     const left = matchHeadingText(line.cells[0]!);
@@ -68,9 +76,11 @@ function splitName(name: string, line: number): DraftField[] {
 /** An unlabelled name: the largest text up top, or the first short line, if it reads like one. */
 function findName(lines: TextLine[], firstHeading: number): { text: string; line: number } | null {
   const head = lines.slice(0, firstHeading < 0 ? lines.length : firstHeading).map((l, i) => ({ l, i }));
+  // "林知远    zhiyuan@example.com": the name keeps its own end of the line.
+  const nameOf = (l: TextLine): string => (l.cells[0] ?? l.text).trim();
   const looks = ({ l }: { l: TextLine }): boolean => {
-    const t = l.text.trim();
-    if (l.cells.length > 1 || /[\d@:：/|]/.test(t) || NOT_A_NAME.test(t)) return false;
+    const t = nameOf(l);
+    if (/[\d@:：/|]/.test(t) || NOT_A_NAME.test(t)) return false;
     if (/^\p{Script=Han}{2,5}$/u.test(t)) return true;
     const words = t.replace(/[(（][^)）]*[)）]/g, ' ').trim().split(/\s+/);
     return words.length >= 2 && words.length <= 4 && words.every((w) => /^\p{Lu}[\p{L}'’.-]*$/u.test(w));
@@ -78,10 +88,55 @@ function findName(lines: TextLine[], firstHeading: number): { text: string; line
   const candidates = head.filter(looks);
   if (candidates.length === 0) return null;
   const best = candidates.reduce((a, b) => (b.l.fontSize > a.l.fontSize ? b : a), candidates[0]!);
-  return { text: best.l.text.trim(), line: best.i };
+  return { text: nameOf(best.l), line: best.i };
 }
 
 const AU_STATE = /\b(NSW|VIC|QLD|SA|WA|TAS|ACT|NT)\b/;
+
+/** The paragraph a resume opens with under its contact lines, when no heading names it. */
+function findIntroduction(lines: TextLine[], head: number[], nameLine: number): DraftField[] {
+  const wide = (t: string): boolean => [...t].reduce((n, c) => n + (/\p{Script=Han}/u.test(c) ? 2 : 1), 0) >= 60;
+  const plain = (i: number): boolean => lines[i]!.cells.length === 1 && !/@|https?:/.test(lines[i]!.text);
+  for (let a = 0; a < head.length; a++) {
+    const first = lines[head[a]!]!;
+    if (head[a]! <= nameLine || !plain(head[a]!) || !wide(first.text)) continue;
+    let b = a + 1;
+    while (b < head.length && plain(head[b]!) && Math.abs(lines[head[b]!]!.fontSize - first.fontSize) < 0.5 && wide(lines[head[b - 1]!]!.text)) b++;
+    const own = head.slice(a, b).map((i) => lines[i]!.text.trim());
+    if (own.length >= 2 && /[。.！!]$/.test(own[own.length - 1]!)) {
+      return [{ path: 'selfIntroduction', value: joined(own), certainty: 'check', line: head[a]! }];
+    }
+  }
+  return [];
+}
+
+const SITE = /^(?:[a-z0-9-]+\.)+(?:com|cn|net|org|io|dev|me|app|ai|co|au|site|xyz|tech|design)(?:\/\S*)?$/i;
+const CHINA_PHONE = /\+\s?86[\s-]*(1[3-9]\d)[\s-]*(\d{4})[\s-]*(\d{4})(?!\d)/;
+const LIVES_IN = /现居(?:住于|住地|地)?\s*[:：]?\s*(\p{Script=Han}{2,8})(?![\p{Script=Han}])/u;
+
+/** What the contact lines say without a label or "https://": a site, the town someone lives in, a second phone. */
+function findUnlabelled(lines: TextLine[], own: number[], locale: Draft['locale']): DraftField[] {
+  const out: DraftField[] = [];
+  const add = (path: string, value: string, line: number): void => void out.push({ path, value, certainty: 'check', line });
+  for (const line of own) {
+    const { text, cells } = lines[line]!;
+    const site = cells.flatMap((c) => c.split(/\s*[|｜•·,]\s*|\s+/)).find((x) => SITE.test(x));
+    if (site && !/linkedin|github/i.test(site)) add('contact.website', `https://${site}`, line);
+    const town = LIVES_IN.exec(toSimplified(text));
+    if (town) add('contact.address.city', town[1]!, line);
+    // A Chinese resume with two numbers goes to employers who call the Chinese one.
+    const phone = locale === 'zh-CN' ? CHINA_PHONE.exec(text) : null;
+    if (phone) {
+      add('contact.phone', phone.slice(1).join(''), line);
+      add('contact.phoneCountryCode', '+86', line);
+    }
+  }
+  return out;
+}
+
+/** "第 2 页 / 共 2 页", "Page 2 of 2": the foot of a page, wherever it lands among the lines. */
+const PAGE_NUMBER = /第\s*\d{1,2}\s*页|\bpage\s+\d{1,2}\s*(?:of|\/)\s*\d{1,2}\b/i;
+const MAX_PAGE_FOOT = 120;
 
 /** A place by itself on a contact line: "Brisbane QLD". */
 function findPlace(lines: TextLine[], head: number[]): DraftField[] {
@@ -183,8 +238,11 @@ export function parseResume(raw: TextLine[]): Draft {
   const headings = lines.map(headingOf);
   const firstHeading = headings.findIndex(Boolean);
   let current: string = 'head';
-  lines.forEach((_, i) => {
+  lines.forEach((line, i) => {
     const h = headings[i];
+    if (line.text.length <= MAX_PAGE_FOOT && PAGE_NUMBER.test(line.text)) return;
+    // The courses of a degree are listed under it, and the next degree follows.
+    if (h === 'courses' && current === 'education') return;
     // "Contact" inside the referees is how to reach them. A part of the applicant's own takes over from there.
     if (h && !(current === 'other_people' && (h === 'contact' || h === 'basics'))) {
       current = h;
@@ -216,9 +274,17 @@ export function parseResume(raw: TextLine[]): Draft {
     ...labelled.filter((f) => f.path !== 'contact.email' || !formats.some((x) => x.path === f.path && x.certainty === 'high')),
   ];
 
-  if (!has('name')) {
-    const name = findName(lines, firstHeading);
-    if (name) fields.push({ path: 'name', value: name.text, certainty: 'check', line: name.line });
+  const name = has('name') ? null : findName(lines, firstHeading);
+  if (name) {
+    fields.push({ path: 'name', value: name.text, certainty: 'check', line: name.line });
+  }
+  const unlabelled = findUnlabelled(lines, [...ownLines].filter((i) => !otherPeople.has(i)), locale);
+  for (const path of new Set(unlabelled.map((f) => f.path))) {
+    const isPhone = path.startsWith('contact.phone');
+    if (isPhone ? labelledPhone : fields.some((f) => f.path === path || (f.path === 'location' && path.endsWith('.city')))) continue;
+    // A number certain for its place in the file still gives way to the one this resume is for.
+    if (isPhone) fields.splice(0, fields.length, ...fields.filter((f) => f.path !== path));
+    fields.push(unlabelled.find((f) => f.path === path)!);
   }
   if (!has('location')) fields.push(...findPlace(lines, [...section('head'), ...section('contact')]));
 
@@ -226,6 +292,7 @@ export function parseResume(raw: TextLine[]): Draft {
   if (summary.length > 0) {
     fields.push({ path: 'selfIntroduction', value: summary.map((i) => lines[i]!.text.trim()).join('\n'), certainty: 'check', line: summary[0]! });
   }
+  if (summary.length === 0 && firstHeading >= 0) fields.push(...findIntroduction(lines, section('head'), name?.line ?? -1));
   fields.push(...readEducation(section('education'), lines));
   const jobs = readJobs(section('work'), lines, 0, 'full_time');
   const jobCount = new Set(jobs.map((f) => f.path.split('.')[1])).size;
@@ -234,7 +301,10 @@ export function parseResume(raw: TextLine[]): Draft {
   fields.push(...readSkills(section('skills'), lines));
   // Tests sit where a resume lists what someone holds, never in the work it describes.
   const holdings = ['head', 'basics', 'skills', 'languages', 'certificates', 'awards', 'other'].flatMap(section).sort((x, y) => x - y);
-  fields.push(...readLanguageTests(holdings, lines, locale));
+  const tests = readLanguageTests(holdings, lines, locale);
+  fields.push(...tests, ...readLanguages(section('skills'), lines, tests.length > 0));
 
-  return { locale, fields: oncePerPath(settle(fields).flatMap(checkedAgainstFormat)).slice(0, MAX_DRAFT_FIELDS) };
+  const read = oncePerPath(settle(fields).flatMap(checkedAgainstFormat)).slice(0, MAX_DRAFT_FIELDS);
+  if (!usesWideMarks(raw.map((l) => l.text))) return { locale, fields: read };
+  return { locale, fields: read.map((f) => (FORMATS.some(([path]) => path.test(f.path)) ? f : { ...f, value: withWideMarks(f.value) })) };
 }

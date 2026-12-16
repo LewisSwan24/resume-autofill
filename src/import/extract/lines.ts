@@ -9,7 +9,16 @@ export interface Piece {
   y: number;
   width: number;
   fontSize: number;
+  /** Which font, by whatever name the file gives it. */
+  font?: string;
 }
+
+/** Words under this share of the line's largest are set smaller on purpose. Two scripts side by side differ by less. */
+const SMALLER = 0.93;
+/** A column of labels is no wider than this share of the page. */
+const MAX_LABEL_COLUMN = 0.25;
+/** More labels than fit down a page is no table. */
+const MAX_LABELS = 200;
 
 /** A gap this many times the font size separates two cells on a line. */
 const CELL_GAP = 2;
@@ -49,12 +58,25 @@ function lineOf(row: Piece[], page: number): TextLine {
   let current = '';
   let end = pieces[0]!.x;
   let size = 0;
+  const largest = highest(pieces.map((p) => p.fontSize));
+  let big = '';
+  let mixed = false;
+  let ended = false;
+  let secondCell: Piece | undefined;
   for (const p of pieces) {
     const gap = p.x - end;
+    // The first run of the largest words, up to the first smaller one. Dates before it can be small too.
+    if (p.fontSize >= largest * SMALLER) {
+      if (!ended) big += `${big && gap > p.fontSize * WORD_GAP && !big.endsWith(' ') ? ' ' : ''}${p.text}`;
+    } else {
+      mixed = true;
+      ended ||= !!big.trim();
+    }
     size = Math.max(size, p.fontSize);
     if (current && gap > p.fontSize * CELL_GAP) {
       cells.push(current.trim());
       current = '';
+      secondCell ??= p;
     } else if (current && gap > p.fontSize * WORD_GAP && !current.endsWith(' ') && !p.text.startsWith(' ')) {
       current += ' ';
     }
@@ -62,7 +84,76 @@ function lineOf(row: Piece[], page: number): TextLine {
     end = Math.max(end, p.x + p.width);
   }
   if (current.trim()) cells.push(current.trim());
-  return { text: cells.join(' '), cells, page, fontSize: Math.round(size * 10) / 10 };
+  const labelled = cells.length === 2 && !!pieces[0]!.font && !!secondCell?.font && pieces[0]!.font !== secondCell.font;
+  return {
+    text: cells.join(' '), cells, page, fontSize: Math.round(size * 10) / 10,
+    ...(mixed && ended ? { lead: big.trim() } : {}),
+    ...(labelled ? { labelled } : {}),
+  };
+}
+
+/** Baselines land on a grid: the same spacing can differ by this much, in points. */
+const PITCH_TOLERANCE = 0.3;
+
+const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+
+/** A heading is at least this much larger than the text under it. A project's name or its dates can be a little larger. */
+const HEADING = 1.17;
+
+const rowAt = (rows: Piece[][], y: number): Piece[] | undefined => rows.find((r) => Math.abs(r[0]!.y - y) <= 1);
+
+/**
+ * Labels or dates down the left with what they say on the right, which is read a row at a time. Two columns of a page
+ * look much the same, but a column has lines of its own that the other side does not share, and its headings stand
+ * beside the other column's text. Here every label has its first line of text beside it, and a heading has nothing.
+ */
+export function isLabelTable(left: Piece[], right: Piece[], pageWidth: number): boolean {
+  if (highest(left.map((p) => p.x + p.width)) - lowest(left.map((p) => p.x)) > pageWidth * MAX_LABEL_COLUMN) return false;
+  const labels = rowsOf(left);
+  if (labels.length > MAX_LABELS) return false;
+  const values = rowsOf(right);
+  const body = middle(values.map((v) => highest(v.map((p) => p.fontSize))));
+  const isHeading = (row: Piece[]): boolean => highest(row.map((p) => p.fontSize)) >= body * HEADING;
+  return values.length > labels.length && labels.every((l) => isHeading(l) !== !!rowAt(values, l[0]!.y));
+}
+
+/** The rows of a label table, with a label that wrapped put back on its first line. */
+function linesOfTable(left: Piece[], right: Piece[], page: number): TextLine[] {
+  const values = rowsOf(right);
+  // From a line of text to the next line of the same text: lines with no label beside them go on from the one above.
+  const leftRows = rowsOf(left);
+  const pitch = highest(values.flatMap((v, i) => (i > 0 && !rowAt(leftRows, v[0]!.y) ? [values[i - 1]![0]!.y - v[0]!.y] : [])));
+  const column = lowest(right.map((p) => p.x)) - lowest(left.map((p) => p.x));
+  const widthOf = (r: Piece[]): number => highest(r.map((p) => p.x + p.width)) - lowest(r.map((p) => p.x));
+  const room = highest(values.map(widthOf));
+  /** Whether the first word of a row had no room at the end of the one above it. */
+  const ranOver = (above: Piece[], row: Piece[], width: number): boolean => {
+    const first = row[0]!;
+    const word = first.text.trim().split(/\s/)[0]!;
+    return widthOf(above) + (first.width * word.length) / Math.max(first.text.trim().length, 1) + first.fontSize * WORD_GAP > width;
+  };
+  const labels: { y: number; row: Piece[] }[] = [];
+  let last: Piece[] | undefined;
+  for (const row of leftRows) {
+    const open = labels[labels.length - 1];
+    // It wrapped if it is one line down with no room on the line above, and what it says goes on from there too.
+    const said = last && rowAt(values, last[0]!.y);
+    const goesOn = rowAt(values, row[0]!.y);
+    if (open && last && said && goesOn && last[0]!.y - row[0]!.y <= pitch + PITCH_TOLERANCE && ranOver(last, row, column) && ranOver(said, goesOn, room)) open.row.push(...row);
+    else labels.push({ y: row[0]!.y, row: [...row] });
+    last = row;
+  }
+  const beside = new Set<Piece[]>();
+  const out = values.map((value) => {
+    const said = lineOf(value, page);
+    const label = labels.find((l) => Math.abs(l.y - value[0]!.y) <= 1);
+    if (!label) return { y: value[0]!.y, line: said };
+    beside.add(label.row);
+    const name = rowsOf(label.row).map((r) => lineOf(r, page).text).join(' ');
+    return { y: label.y, line: { ...said, text: `${name} ${said.text}`, cells: [name, said.text], labelled: true } };
+  });
+  for (const l of labels) if (!beside.has(l.row)) out.push({ y: l.y, line: lineOf(l.row, page) });
+  return out.sort((a, b) => b.y - a.y).map((x) => x.line);
 }
 
 /** The middle of the widest strip no piece crosses, if each side of it reads as a column. */
@@ -134,6 +225,7 @@ function bandsOf(pieces: Piece[]): Piece[][] {
 function readBand(band: Piece[], page: number, pageWidth: number): TextLine[] {
   const gutter = findGutter(band, pageWidth);
   const parts = gutter === null ? [band] : [band.filter((p) => p.x < gutter), band.filter((p) => p.x >= gutter)];
+  if (parts.length === 2 && isLabelTable(parts[0]!, parts[1]!, pageWidth)) return linesOfTable(parts[0]!, parts[1]!, page);
   return parts.flatMap((part) => rowsOf(part).map((row) => lineOf(row, page)));
 }
 
@@ -147,7 +239,7 @@ export function linesOfPage(pieces: Piece[], page: number, pageWidth: number): T
   // doesn't prematurely slice multi-column bodies before spanning headers are isolated.
   const blocks = segmentLayoutBlocks(real, pageWidth);
   if (blocks.length > 1) {
-    return blocks.flatMap((block) => rowsOf(block).map((row) => lineOf(row, page)));
+    return blocks.flatMap((block) => readBand(block, page, pageWidth));
   }
 
   const bands = bandsOf(real);

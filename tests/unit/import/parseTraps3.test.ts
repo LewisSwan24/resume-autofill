@@ -145,7 +145,7 @@ describe('ordinary things with numbers in them', () => {
 
   it.each([
     ['微信：lewis123456', 'lewis123456'],
-    ['负责 100-200 人团队，年薪 200000', '负责 100-200 人团队,年薪 200000'],
+    ['负责 100-200 人团队，年薪 200000', '负责 100-200 人团队，年薪 200000'],
   ])('stay whole in what is kept: %s', (text, part) => {
     expect(kept(parseResume([line('Mia Harper'), line('Summary'), line(text)]))).toContain(part);
   });

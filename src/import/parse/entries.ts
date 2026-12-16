@@ -102,6 +102,12 @@ function datesOf(prefix: string, b: Block): DraftField[] {
 
 const check = (path: string, value: string, line: number): DraftField => ({ path, value, certainty: 'check', line });
 
+/** "Example University · United Kingdom · Second Class Honours": long enough for a sentence, and it is not one. */
+const namesSchool = (text: string): boolean => {
+  const first = text.split(/\s+[·•]\s+/)[0]!;
+  return first !== text && first.length <= 80 && SCHOOL_WORDS.test(toSimplified(first)) && !isProse(first);
+};
+
 export function readEducation(section: number[], all: TextLine[], start = 0): DraftField[] {
   return blocksOf(section, all).flatMap((b, n) => {
     const prefix = `education.${start + n}`;
@@ -111,8 +117,10 @@ export function readEducation(section: number[], all: TextLine[], start = 0): Dr
     let major: string | null = null;
     for (const i of b.lines) {
       const line = all[i]!;
-      if (i !== b.anchor && isProse(line.text)) continue;
-      for (const piece of piecesOf(line, i === b.anchor ? b.range : null)) {
+      // Its commas are inside what it says: "Brisbane, Australia".
+      const whole = i !== b.anchor && line.cells.length === 1 && namesSchool(line.text);
+      if (i !== b.anchor && !whole && isProse(line.text)) continue;
+      for (const piece of whole ? [line.text.trim()] : piecesOf(line, i === b.anchor ? b.range : null)) {
         const letters: [RegExp, string] | undefined = degree ? undefined : DEGREE_LETTERS.find(([re]) => re.test(piece));
         if (letters) {
           degree = letters[1];
@@ -131,7 +139,8 @@ export function readEducation(section: number[], all: TextLine[], start = 0): Dr
           const [name, ...about] = piece.split(/\s+[·•]\s+/);
           school = name!;
           out.push(check(`${prefix}.school`, school, i));
-          const country = about.find((x) => COUNTRY.test(toSimplified(x)));
+          // "Brisbane, Australia": the country comes last.
+          const country = about.map((x) => x.split(/\s*[,，]\s*/).pop()!).find((x) => COUNTRY.test(toSimplified(x)));
           const honors = about.find((x) => HONORS.test(toSimplified(x)));
           if (country) out.push(check(`${prefix}.country`, country, i));
           if (honors) out.push(check(`${prefix}.honors`, honors, i));
@@ -196,6 +205,8 @@ export function readJobs(section: number[], all: TextLine[], start: number, kind
 /** What is said about a project, and no project: "技术栈", "Role". */
 const ABOUT_A_PROJECT =
   /^(?:项目)?(?:技术栈?|技术选型|工具|角色|职责|职位|分工|描述|简介|背景|问题|目标|过程|方案|设计|测试|成果|成绩|结果|进展|链接|地址|时间|地点|团队|规模|个人负责|我的(?:职责|角色|工作))$|^(?:tech(?:nolog(?:y|ies))?(?: stack)?|stack|tools?|roles?|my (?:role|part)|responsibilit(?:y|ies)|duties|summary|overview|background|problem|goal|process|solution|design|testing|results?|outcomes?|impact|progress|links?|urls?|dates?|location|team|skills?)$/i;
+/** One row for several early pieces of work. It is no project, and it is not about the one above. */
+const SEVERAL_PROJECTS = /^(?:原型阶段|早期原型|早期作品|(?:early|earlier) (?:prototypes|work)|prototypes)$/i;
 const MAX_PROJECT_NAME = 40;
 
 /** "Tide Clock    Solo, 2025 · a clock for the tide": the name in a font of its own, what it is beside it, and no dates. */
@@ -297,8 +308,10 @@ export function readProjects(section: number[], all: TextLine[]): DraftField[] {
   const place = new Map(section.map((line, at) => [line, at]));
   const anchors = [...starts.keys()].sort((a, b) => place.get(a)! - place.get(b)!).slice(0, MAX_ENTRIES);
 
+  let entry = 0;
   return anchors.flatMap((anchor, n) => {
-    const prefix = `projects.${n}`;
+    if (namesProject(all[anchor]!) && SEVERAL_PROJECTS.test(toSimplified(all[anchor]!.cells[0]!.trim()))) return [];
+    const prefix = `projects.${entry++}`;
     const block = starts.get(anchor) ?? null;
     const line = all[anchor]!;
     const to = n + 1 < anchors.length ? place.get(anchors[n + 1]!)! : section.length;

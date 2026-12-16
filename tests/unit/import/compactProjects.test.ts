@@ -235,3 +235,30 @@ describe('each thing in its own box', () => {
     expect(r['projects.0.description']).toBe('测试: 三轮, 每轮 5 人');
   });
 });
+
+describe('lines that look like something else', () => {
+  it('reads a school whose line goes on to say where it is and how it went', () => {
+    const r = read([
+      line('Education'),
+      line('2023.02 – 2025.11 Master of Design'),
+      line('The University of Examplia · Riverton, Australia'),
+      line('2018.09 – 2022.07 BSc Computer Science (Hons)'),
+      line('Sample Bay University · United Kingdom · Second Class Honours, Upper Division (2:1)'),
+    ]);
+    expect(r['education.0.country']).toBe('Australia');
+    expect(r['education.1.school']).toBe('Sample Bay University');
+    expect(r['education.1.country']).toBe('United Kingdom');
+    expect(r['education.1.honors']).toBe('Second Class Honours, Upper Division (2:1)');
+  });
+
+  it('does not make a project of a row of early prototypes, nor give them to the project above', () => {
+    const r = read([
+      line('其他项目'),
+      line(['纸船', '个人项目，2025 · 用一张图记录河流'], { labelled: true }),
+      line(['原型阶段', '风车：10 张线框。灯塔：低保真原型 22 屏'], { labelled: true }),
+      line(['潮汐钟', '个人项目，2025 · 看潮水的钟'], { labelled: true }),
+    ]);
+    expect([r['projects.0.name'], r['projects.1.name'], r['projects.2.name']]).toEqual(['纸船', '潮汐钟', undefined]);
+    expect(r['projects.0.description']).not.toContain('风车');
+  });
+});

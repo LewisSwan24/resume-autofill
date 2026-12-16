@@ -43,6 +43,10 @@ export const en: Record<MessageKey, string> = {
   'options.import.toCheck': '{count} fields to check: they were inferred and are marked in yellow.',
   'options.import.nothingToCheck': 'Everything read has a clear basis. You can still change it before saving.',
   'options.import.save': 'Save as a new resume',
+  'options.import.update': 'Update “{title}”',
+  'options.import.updateNote': 'Updating replaces the education, work, projects and skills in “{title}” with what this file says, and keeps everything the file does not mention. You can undo it right after.',
+  'options.import.updateOther': 'To update a resume you already have, first choose a {locale} one in the list of resumes.',
+  'options.import.updated': '“{title}” is updated.',
   'options.import.source': 'What the file says',
   'options.import.sourceNote': 'Hidden to start with, because the file may hold a passport or ID number. Numbers beside those words are taken out where they are recognised, but not every way of writing one can be.',
   'options.import.sourceShow': 'Show the file text',
@@ -779,9 +783,6 @@ export const en: Record<MessageKey, string> = {
   'options.recipes.import': 'Import recipes JSON',
   'options.recipes.importDone': 'Validated and imported {n} site recipe(s)',
   'options.recipes.importError': 'Invalid recipe file: {error}',
-  'options.import.createNew': 'Save as new resume',
-  'options.import.mergeExisting': '3-way Diff merge into "{title}"',
-  'options.import.mergeDone': 'Applied 3-way field merge cleanly while preserving existing edits.',
 
   // M5 Tracker Analytics, Outcome & Variant Attribution
   'options.tracker.outcome': 'Outcome',

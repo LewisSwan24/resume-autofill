@@ -25,7 +25,7 @@ import {
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
 import { inheritedSection, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
 import { draftToResume, refusedPaths } from '../../src/import/draft';
-import { applyDiffMergeDecisions } from '../../src/import/diffMerge';
+import { updateFromFile } from '../../src/import/updateFromFile';
 import type { ExtractFailure, TextLine } from '../../src/import/extract/types';
 import { parseResume, type Draft } from '../../src/import/parse';
 import { cleanLines } from '../../src/import/parse/clean';
@@ -214,46 +214,69 @@ function Options({ autosaveDelayMs }: AppProps) {
     setImported((prev) => (prev?.state === 'review' ? { ...prev, draft, title } : prev));
   }, []);
 
-  const saveImport = async (turn: number, file: File, draft: Draft, title: string) => {
-    const stopped = (problem: ReviewProblem) =>
+  /** Store the file, then write the profile `change` makes of the newest one. Nothing is kept when either fails. */
+  const storeImport = async (
+    turn: number,
+    file: File,
+    draft: Draft,
+    identity: { id: string; title: string },
+    change: (current: Profile, fileId: string) => Profile | null,
+  ): Promise<{ before: Profile; fileId: string } | null> => {
+    const stopped = (problem: ReviewProblem) => {
       setImported((prev) => (prev?.state === 'review' && prev.turn === turn ? { ...prev, saving: false, problem } : prev));
-    const id = createResume({ title, locale: draft.locale }).id;
+      return null;
+    };
     // A value the schema refuses would otherwise be left out without a word.
-    const refused = refusedPaths(draft, { id, title });
-    if (refused.length > 0) {
-      stopped({ kind: 'fields', paths: refused });
-      return;
-    }
+    const refused = refusedPaths(draft, identity);
+    if (refused.length > 0) return stopped({ kind: 'fields', paths: refused });
     setImported((prev) => (prev?.state === 'review' ? { ...prev, saving: true, problem: undefined } : prev));
     let fileId: string;
     try {
       fileId = await putFile({ name: file.name, type: file.type || 'application/octet-stream', blob: file });
     } catch {
-      stopped({ kind: 'store' });
-      return;
+      return stopped({ kind: 'store' });
     }
     // Read only now: the profile may have changed while the file was being stored.
-    const current = latest.current;
-    const next = current && addResume(current, setAttachment(draftToResume(draft, { id, title }), 'resumeFileId', fileId), { activate: true, first: true });
+    const before = latest.current;
+    const next = before && change(before, fileId);
     if (!next || validateProfile(next).length > 0) {
       await deleteFile(fileId).catch(() => undefined);
-      stopped({ kind: next ? 'other_resume' : 'store' });
-      return;
+      return stopped({ kind: next ? 'other_resume' : 'store' });
     }
+    latest.current = next;
     await commit(next, { immediate: true });
+    return { before, fileId };
+  };
+
+  const saveImport = async (turn: number, file: File, draft: Draft, title: string) => {
+    const id = createResume({ title, locale: draft.locale }).id;
+    const stored = await storeImport(turn, file, draft, { id, title }, (current, fileId) =>
+      addResume(current, setAttachment(draftToResume(draft, { id, title }), 'resumeFileId', fileId), { activate: true, first: true }),
+    );
+    if (!stored) return;
     setSelectedId(id);
     if (turn === importTurn.current) setImported(null);
   };
 
-  const mergeImportIntoExisting = async (turn: number, target: Resume, draft: Draft) => {
-    const incoming = draftToResume(draft, { id: target.id, title: target.title });
-    const merged = applyDiffMergeDecisions(target, incoming);
-    const current = latest.current;
-    if (!current) return;
-    const next = updateResume(current, target.id, () => merged);
-    await commit(next, { immediate: true });
-    toast.push({ text: t('options.import.mergeDone') });
+  const updateFromImport = async (turn: number, file: File, id: string, draft: Draft) => {
+    const title = latest.current?.resumes.find((r) => r.id === id)?.title ?? '';
+    const stored = await storeImport(turn, file, draft, { id, title }, (current, fileId) =>
+      current.resumes.some((r) => r.id === id) ? updateResume(current, id, (r) => setAttachment(updateFromFile(r, draft), 'resumeFileId', fileId)) : null,
+    );
+    if (!stored) return;
     if (turn === importTurn.current) setImported(null);
+    const old = stored.before.resumes.find((r) => r.id === id)!;
+    toast.push({
+      text: t('options.import.updated', { title }),
+      action: { label: t('options.undo'), onClick: () => editResumeById(id, () => old) },
+      // Undo needs the file it had, so the one nothing uses goes only now.
+      onClose: () => {
+        const current = latest.current;
+        if (!current) return;
+        const keep = referencedFileIds(current);
+        for (const fileId of [old.attachments.resumeFileId, stored.fileId]) if (fileId && !keep.has(fileId)) void deleteFile(fileId).catch(() => undefined);
+      },
+    });
   };
 
   const duplicate = (source: Resume) => {
@@ -545,8 +568,9 @@ function Options({ autosaveDelayMs }: AppProps) {
                   {...(imported.title === undefined ? {} : { title: imported.title })}
                   busy={!!imported.saving}
                   problem={imported.problem}
-                  mergeTargetTitle={resume?.title}
-                  onMerge={resume ? (d) => void mergeImportIntoExisting(imported.turn, resume, d) : undefined}
+                  target={resume ?? undefined}
+                  onUpdate={(d) => resume && void updateFromImport(imported.turn, imported.file, resume.id, d)}
+                  haveLocales={profile.resumes.map((r) => r.locale)}
                   onCancel={() => {
                     importTurn.current++;
                     setImported(null);

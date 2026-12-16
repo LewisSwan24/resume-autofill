@@ -187,6 +187,61 @@ describe('uploading from the options page', () => {
     expect((await getFile(added.attachments.resumeFileId!))?.name).toBe('mine.pdf');
   });
 
+  const updateButton = () => screen.getByRole('button', { name: 'Update “Old”' });
+
+  it('updates the resume that is open: what the file says goes in, the rest stays, and no second resume appears', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload('newer.pdf');
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(updateButton());
+    await waitFor(async () => expect((await loadProfile()).resumes[0]!.contact.email).toBe('mia.harper@example.com'), { timeout: 4000 });
+    const { resumes, activeResumeId } = await loadProfile();
+    expect(resumes).toHaveLength(1);
+    expect(activeResumeId).toBe('r1');
+    expect(resumes[0]!.title).toBe('Old');
+    expect((await getFile(resumes[0]!.attachments.resumeFileId!))?.name).toBe('newer.pdf');
+    expect(screen.queryByRole('region', { name: /what the file says/i })).toBeNull();
+  });
+
+  it('undoes an update, and keeps only the file in use', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(updateButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 4000 }));
+    await waitFor(async () => expect((await loadProfile()).resumes[0]!.contact.email).toBe('old@example.com'), { timeout: 4000 });
+    expect((await loadProfile()).resumes[0]!.attachments.resumeFileId).toBeUndefined();
+    await waitFor(async () => expect(await listFiles()).toEqual([]), { timeout: 4000 });
+  });
+
+  it('stores nothing when the file cannot be stored during an update', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    const before = await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    disk.fail = true;
+    fireEvent.click(updateButton());
+    expect(await screen.findByText(/could not be saved/i)).toBeTruthy();
+    expect(JSON.stringify(await loadProfile())).toBe(before);
+  });
+
+  it('does not offer to put a file into a resume in the other language', async () => {
+    read.result = { ok: true, lines: LINES, pages: 1 };
+    await upload();
+    await screen.findByRole('region', { name: /what the file says/i });
+    fireEvent.click(within(document.querySelector<HTMLElement>('.raf-review__fields')!).getByRole('radio', { name: 'zh-CN' }));
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull();
+  });
+
+  it('leads with the update when the file is from the same person, whichever way the name was read', async () => {
+    const target = ResumeSchema.parse({ id: 'r1', title: 'Old', locale: 'en-AU', basics: { givenName: 'M.' }, contact: { email: 'Mia.Harper@example.com' } });
+    const view = render(<ImportReview fileName="a.pdf" lines={LINES} draft={DRAFT} target={target} onUpdate={() => undefined} onCancel={() => undefined} onSave={() => undefined} />);
+    expect(updateButton().className).toContain('primary');
+    expect(screen.getByRole('button', { name: /save as a new resume/i }).className).not.toContain('primary');
+    view.unmount();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={DRAFT} target={existing.resumes[0]!} onUpdate={() => undefined} onCancel={() => undefined} onSave={() => undefined} />);
+    expect(updateButton().className).not.toContain('primary');
+  });
+
   const deferred = <T,>() => {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>((r) => (resolve = r));

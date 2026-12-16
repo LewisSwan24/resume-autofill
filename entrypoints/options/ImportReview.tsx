@@ -1,12 +1,12 @@
 // The check before anything is stored: what the file says on the left, what was read from it on the right.
-// Everything here is local state. Only the save button writes, and it writes a new resume.
+// Everything here is local state. Only two buttons write: one adds a new resume, the other updates the one that is open.
 import { useEffect, useMemo, useState } from 'react';
 import { enumOptions } from '../../src/editor';
 import { useLanguage, useT, type MessageKey } from '../../src/i18n';
 import type { TextLine } from '../../src/import/extract/types';
 import type { Draft, DraftField } from '../../src/import/parse';
 import { titleFromFileName } from '../../src/import/parse/clean';
-import { LOCALES, type Locale } from '../../src/schema';
+import { LOCALES, type Locale, type Resume } from '../../src/schema';
 import { Button, Field, Input, Notice, Segmented, SelectInput, Textarea } from './ui/controls';
 
 /** Why the last save stored nothing. */
@@ -22,9 +22,11 @@ interface Props {
   problem?: ReviewProblem | undefined;
   onCancel: () => void;
   onSave: (draft: Draft, title: string) => void;
-  /** Optional 3-way diff merge directly into the selected existing resume. */
-  mergeTargetTitle?: string | undefined;
-  onMerge?: ((draft: Draft) => void) | undefined;
+  /** The resume that is open, which this file can update. */
+  target?: Resume | undefined;
+  onUpdate?: (draft: Draft) => void;
+  /** The languages there is a resume in. */
+  haveLocales?: readonly Locale[];
   /** Told of every change. This page can go away while the applicant looks at another tab. */
   onEdit?: (draft: Draft, title: string) => void;
 }
@@ -72,7 +74,7 @@ function groupsOf(fields: DraftField[]): Group[] {
 
 const lastOf = (path: string): string => path.split('.').pop()!;
 
-export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, problem, onCancel, onSave, mergeTargetTitle, onMerge, onEdit }: Props) {
+export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, problem, onCancel, onSave, target, onUpdate, haveLocales = [], onEdit }: Props) {
   const t = useT();
   const language = useLanguage();
   const [fields, setFields] = useState(draft.fields);
@@ -86,6 +88,13 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
   useEffect(() => onEdit?.({ locale, fields }, title), [locale, fields, title, onEdit]);
   const refused = problem?.kind === 'fields' ? problem.paths : [];
   const toCheck = fields.filter((f) => f.certainty === 'check' && !HIDDEN.has(lastOf(f.path))).length;
+
+  const canUpdate = !!target && !!onUpdate && target.locale === locale;
+  // The same person's resume in the same language: a newer version of it, more likely than a second one.
+  const said = (path: string) => fields.find((f) => f.path === path)?.value.trim() ?? '';
+  const sameEmail = !!said('contact.email') && said('contact.email').toLowerCase() === target?.contact.email.trim().toLowerCase();
+  const sameName = !!said('basics.givenName') && said('basics.givenName') === target?.basics.givenName && said('basics.familyName') === target.basics.familyName;
+  const samePerson = canUpdate && (sameEmail || sameName);
 
   const edit = (index: number, value: string) => setFields((prev) => prev.map((f, i) => (i === index ? { ...f, value } : f)));
   const showSource = (line: number) => {
@@ -108,6 +117,12 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
     return t(`options.field.${name}` as MessageKey);
   };
 
+  const update = canUpdate ? (
+    <Button {...(samePerson ? { variant: 'primary' as const, icon: 'check-lg' as const } : {})} disabled={busy} onClick={() => onUpdate({ locale, fields })}>
+      {t('options.import.update', { title: target.title })}
+    </Button>
+  ) : null;
+
   return (
     <section className="raf-review" aria-label={t('options.import.title')}>
       <div className="raf-review__head">
@@ -119,17 +134,16 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
           <Button onClick={onCancel} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          {mergeTargetTitle && onMerge ? (
-            <Button disabled={busy} onClick={() => onMerge({ locale, fields })}>
-              {t('options.import.mergeExisting', { title: mergeTargetTitle })}
-            </Button>
-          ) : null}
-          <Button variant="primary" icon="check-lg" disabled={busy} onClick={() => onSave({ locale, fields }, title.trim() || fileName)}>
+          {canUpdate && !samePerson ? update : null}
+          <Button {...(samePerson ? {} : { variant: 'primary' as const, icon: 'check-lg' as const })} disabled={busy} onClick={() => onSave({ locale, fields }, title.trim() || fileName)}>
             {t('options.import.save')}
           </Button>
+          {samePerson ? update : null}
         </div>
       </div>
 
+      {canUpdate ? <p className="raf-caption">{t('options.import.updateNote', { title: target.title })}</p> : null}
+      {!canUpdate && haveLocales.includes(locale) ? <p className="raf-caption">{t('options.import.updateOther', { locale })}</p> : null}
       {problem ? <Notice tone="danger">{t(PROBLEM_TEXT[problem.kind])}</Notice> : null}
       <Notice>{toCheck > 0 ? t('options.import.toCheck', { count: toCheck }) : t('options.import.nothingToCheck')}</Notice>
 

@@ -25,6 +25,7 @@ import {
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
 import { inheritedSection, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
 import { draftToResume, refusedPaths } from '../../src/import/draft';
+import { withChosenSkills } from '../../src/import/choose';
 import { updateFromFile } from '../../src/import/updateFromFile';
 import type { ExtractFailure, TextLine } from '../../src/import/extract/types';
 import { parseResume, type Draft } from '../../src/import/parse';
@@ -152,6 +153,8 @@ function Options({ autosaveDelayMs }: AppProps) {
       null
     );
   }, [profile, selectedId]);
+  const openResume = useRef<Resume | null>(resume);
+  openResume.current = resume;
   const resumeIndex = resume && profile ? profile.resumes.indexOf(resume) : -1;
   const resumeIssues = useMemo(() => issuesForResume(issues, resumeIndex), [issues, resumeIndex]);
 
@@ -204,7 +207,7 @@ function Options({ autosaveDelayMs }: AppProps) {
       return;
     }
     try {
-      setImported({ state: 'review', turn, file, lines: cleanLines(result.lines), draft: parseResume(result.lines) });
+      setImported({ state: 'review', turn, file, lines: cleanLines(result.lines), draft: withChosenSkills(parseResume(result.lines), openResume.current) });
     } catch {
       setImported({ state: 'failed', file, reason: 'failed' });
     }

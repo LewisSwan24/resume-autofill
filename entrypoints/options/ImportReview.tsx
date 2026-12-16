@@ -7,7 +7,8 @@ import type { TextLine } from '../../src/import/extract/types';
 import type { Draft, DraftField } from '../../src/import/parse';
 import { titleFromFileName } from '../../src/import/parse/clean';
 import { LOCALES, type Locale, type Resume } from '../../src/schema';
-import { Button, Field, Input, Notice, Segmented, SelectInput, Textarea } from './ui/controls';
+import { isSkill } from '../../src/import/choose';
+import { Button, Checkbox, Field, Input, Notice, Segmented, SelectInput, Textarea } from './ui/controls';
 
 /** Why the last save stored nothing. */
 export type ReviewProblem = { kind: 'store' } | { kind: 'other_resume' } | { kind: 'fields'; paths: string[] };
@@ -39,7 +40,7 @@ const PROBLEM_TEXT: Record<ReviewProblem['kind'], MessageKey> = {
 
 /** Read as a choice, with the codes a resume keeps. */
 const ENUM_OF: Record<string, string> = {
-  degree: 'degree', gender: 'gender', politicalStatus: 'politicalStatus', maritalStatus: 'maritalStatus', test: 'languageTest',
+  degree: 'degree', gender: 'gender', politicalStatus: 'politicalStatus', maritalStatus: 'maritalStatus', test: 'languageTest', proficiency: 'proficiency',
 };
 /** Not for showing: whether a job is current follows from its end date being empty, and its kind from its section. */
 const HIDDEN = new Set(['current', 'kind']);
@@ -61,7 +62,8 @@ function groupsOf(fields: DraftField[]): Group[] {
   fields.forEach((field, index) => {
     const parts = field.path.split('.');
     if (HIDDEN.has(parts[parts.length - 1]!)) return;
-    const entry = parts[1] !== undefined && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null;
+    // Skills are one list to choose from, and everything else in a list is an entry with fields of its own.
+    const entry = !isSkill(field) && parts[1] !== undefined && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null;
     const key = entry === null ? parts[0]! : `${parts[0]}.${entry}`;
     let group = groups.get(key);
     if (!group) groups.set(key, (group = { key, module: parts[0]!, entry: entry === null ? null : entry + 1, fields: [] }));
@@ -85,18 +87,22 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
   const [sourceOpen, setSourceOpen] = useState(false);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const groups = useMemo(() => groupsOf(fields), [fields]);
+  const skills = fields.filter(isSkill);
   useEffect(() => onEdit?.({ locale, fields }, title), [locale, fields, title, onEdit]);
   const refused = problem?.kind === 'fields' ? problem.paths : [];
-  const toCheck = fields.filter((f) => f.certainty === 'check' && !HIDDEN.has(lastOf(f.path))).length;
+  const toCheck = fields.filter((f) => f.certainty === 'check' && !f.skip && !isSkill(f) && !HIDDEN.has(lastOf(f.path))).length;
 
   const canUpdate = !!target && !!onUpdate && target.locale === locale;
   // The same person's resume in the same language: a newer version of it, more likely than a second one.
-  const said = (path: string) => fields.find((f) => f.path === path)?.value.trim() ?? '';
+  const said = (path: string) => fields.find((f) => f.path === path && !f.skip)?.value.trim() ?? '';
   const sameEmail = !!said('contact.email') && said('contact.email').toLowerCase() === target?.contact.email.trim().toLowerCase();
   const sameName = !!said('basics.givenName') && said('basics.givenName') === target?.basics.givenName && said('basics.familyName') === target.basics.familyName;
   const samePerson = canUpdate && (sameEmail || sameName);
 
   const edit = (index: number, value: string) => setFields((prev) => prev.map((f, i) => (i === index ? { ...f, value } : f)));
+  /** The whole of `projects.2`, its hidden parts included. */
+  const leaveOut = (prefix: string, skip: boolean) =>
+    setFields((prev) => prev.map((f) => (f.path.startsWith(`${prefix}.`) ? { ...f, skip } : f)));
   const showSource = (line: number) => {
     setActiveLine(line);
     document.getElementById(`raf-source-${line}`)?.scrollIntoView?.({ block: 'nearest' });
@@ -104,8 +110,7 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
 
   const fieldLabel = (path: string): string => {
     const name = lastOf(path);
-    // A skill has a name, a native place has a city, and everything else has a field of the same name.
-    if (path.startsWith('skills.')) return t('options.module.skills');
+    // A native place has a city, and everything else has a field of the same name.
     if (path.startsWith('basics.nativePlace.')) return t('options.field.nativePlace');
     if (/^projects\.\d+\.name$/.test(path)) return t('options.module.projects');
     // Each test is a row of its own: the test, then its score beside the same number.
@@ -171,13 +176,35 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
           </Field>
           <Segmented label={t('options.newLocale')} visibleLabel value={locale} options={LOCALES.map((l) => ({ value: l, label: l }))} onChange={setLocale} />
 
-          {groups.map((group) => (
+          {groups.map((group) => {
+            const title = group.module === 'selfIntroduction' ? t('options.module.about') : t(`options.module.${group.module}` as MessageKey);
+            if (group.module === 'skills') {
+              return (
+                <fieldset key={group.key} className="raf-review__group">
+                  <legend>{title}</legend>
+                  <p className="raf-caption">{t('options.import.skills', { chosen: skills.filter((f) => !f.skip).length, total: skills.length })}</p>
+                  <div className="raf-review__choices">
+                    {group.fields.map(({ field }) => (
+                      <Checkbox key={field.path} label={field.value} checked={!field.skip} onChange={(on) => leaveOut(field.path.replace(/\.name$/, ''), !on)} />
+                    ))}
+                  </div>
+                </fieldset>
+              );
+            }
+            const heading = group.entry === null ? title : `${title} ${group.entry}`;
+            const out = group.fields.every(({ field }) => field.skip);
+            return (
             <fieldset key={group.key} className="raf-review__group">
-              <legend>
-                {group.module === 'selfIntroduction' ? t('options.module.about') : t(`options.module.${group.module}` as MessageKey)}
-                {group.entry !== null && group.module !== 'skills' ? ` ${group.entry}` : ''}
-              </legend>
-              {group.fields.map(({ field, index }) => {
+              <legend>{heading}</legend>
+              {group.entry === null ? null : (
+                <div className="raf-review__keep">
+                  {out ? <span className="raf-caption">{`${group.fields.find(({ field }) => /\.(?:name|school|company|language)$/.test(field.path))?.field.value ?? ''} ${t('options.import.leftOut')}`.trim()}</span> : null}
+                  <Button aria-label={`${t(out ? 'options.import.putBack' : 'options.import.leaveOut')} ${heading}`} onClick={() => leaveOut(group.key, !out)}>
+                    {t(out ? 'options.import.putBack' : 'options.import.leaveOut')}
+                  </Button>
+                </div>
+              )}
+              {out ? null : group.fields.map(({ field, index }) => {
                 const name = lastOf(field.path);
                 const domain = ENUM_OF[name];
                 const cls = field.certainty === 'check' ? 'raf-review__field is-check' : 'raf-review__field';
@@ -209,7 +236,8 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
                 );
               })}
             </fieldset>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

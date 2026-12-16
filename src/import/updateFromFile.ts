@@ -2,7 +2,7 @@
 // not say stays: identity details, answers, referees, and whatever was typed by hand into an entry the file still has.
 import { getByPath, setByPath } from '../editor/mutations';
 import { ResumeSchema, type Resume } from '../schema';
-import { draftToResume } from './draft';
+import { draftToResume, keptFields } from './draft';
 import type { Draft } from './parse';
 
 type Entry = Record<string, unknown>;
@@ -46,6 +46,10 @@ function carried(old: Entry, now: Entry): Entry {
   const dated = DATES.some((k) => !isEmpty(now[k]) && now[k] !== false);
   for (const [key, value] of Object.entries(old)) {
     if (DATES.includes(key) ? !dated : isEmpty(now[key])) out[key] = value;
+  }
+  // A resume gives a small project one line and no dates. What was written out for it elsewhere is the better text.
+  if (!dated && typeof old.description === 'string' && typeof now.description === 'string' && old.description.length > now.description.length) {
+    out.description = old.description;
   }
   // A section's heading says internship. One that does not say leaves the kind that was chosen.
   if (now.kind === 'full_time' && old.kind) out.kind = old.kind;
@@ -98,7 +102,7 @@ function townFits(before: Resume, town: string): boolean {
 
 export function updateFromFile(before: Resume, draft: Draft): Resume {
   const file = draftToResume(draft, { id: before.id, title: before.title });
-  const said = new Set(draft.fields.filter((f) => f.value.trim()).map((f) => f.path));
+  const said = new Set(keptFields(draft).filter((f) => f.value.trim()).map((f) => f.path));
   let out = structuredClone(before);
 
   for (const path of said) {

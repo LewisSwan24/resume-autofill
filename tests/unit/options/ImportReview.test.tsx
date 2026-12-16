@@ -102,6 +102,52 @@ describe('the check page', () => {
   });
 });
 
+describe('choosing what to keep', () => {
+  const draft: Draft = {
+    locale: 'en-AU',
+    fields: [
+      { path: 'projects.0.name', value: 'Paper Boats', certainty: 'check', line: 0 },
+      { path: 'projects.1.name', value: 'Old Windmill', certainty: 'check', line: 1 },
+      { path: 'skills.0.name', value: 'Figma', certainty: 'check', line: 2 },
+      { path: 'skills.1.name', value: 'Miro', certainty: 'check', line: 2, skip: true },
+    ],
+  };
+
+  it('leaves out an entry, puts it back, and saves only what was kept', () => {
+    const onSave = vi.fn();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={draft} onCancel={() => undefined} onSave={onSave} />);
+    const kept = () => (onSave.mock.lastCall![0] as Draft).fields.filter((f) => !f.skip).map((f) => f.value);
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /save as a new resume/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave out Projects 2' }));
+    expect(document.querySelector('[data-path="projects.1.name"]')).toBeNull();
+    expect(screen.getByText(/Old Windmill This will not be saved/)).toBeTruthy();
+    save();
+    expect(kept()).toEqual(['Paper Boats', 'Figma']);
+    fireEvent.click(screen.getByRole('button', { name: 'Put back Projects 2' }));
+    save();
+    expect(kept()).toEqual(['Paper Boats', 'Old Windmill', 'Figma']);
+  });
+
+  it('shows how well a language is spoken in words, not as the code it is kept by', () => {
+    const native: Draft = { locale: 'en-AU', fields: [{ path: 'languages.0.proficiency', value: 'native', certainty: 'check', line: 0 }] };
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={native} onCancel={() => undefined} onSave={() => undefined} />);
+    const choice = within(document.querySelector<HTMLElement>('[data-path="languages.0.proficiency"]')!).getByRole('combobox') as HTMLSelectElement;
+    expect(choice.value).toBe('native');
+    expect(choice.selectedOptions[0]!.textContent).not.toBe('native');
+  });
+
+  it('shows every skill read, with the ones to save ticked', () => {
+    const onSave = vi.fn();
+    render(<ImportReview fileName="a.pdf" lines={LINES} draft={draft} onCancel={() => undefined} onSave={onSave} />);
+    expect(screen.getByText(/1 chosen of the 2 read/)).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'Figma' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Figma' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Miro' }));
+    fireEvent.click(screen.getByRole('button', { name: /save as a new resume/i }));
+    expect((onSave.mock.lastCall![0] as Draft).fields.filter((f) => !f.skip).map((f) => f.value)).toEqual(['Paper Boats', 'Old Windmill', 'Miro']);
+  });
+});
+
 describe('what a real file reads into', () => {
   const CMAPS = `${path.resolve('node_modules/pdfjs-dist/cmaps').split(path.sep).join('/')}/`;
   const linesOf = async (name: string): Promise<TextLine[]> => {

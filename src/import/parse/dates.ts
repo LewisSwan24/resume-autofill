@@ -8,6 +8,8 @@ export interface DateRange {
   monthGuessed: boolean;
   /** The text around the range. */
   rest: string;
+  /** The text starts with the range. */
+  leads: boolean;
 }
 
 const MONTHS: Record<string, string> = {
@@ -46,5 +48,5 @@ export function findDateRange(text: string): DateRange | null {
   if (!current && !end) return null;
   if (end && end.value < start.value) return null;
   const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').replace(/^[\s,，|·•/-]+|[\s,，|·•/-]+$/g, '');
-  return { start: start.value, end: end?.value ?? null, current, monthGuessed: start.guessed || !!end?.guessed, rest };
+  return { start: start.value, end: end?.value ?? null, current, monthGuessed: start.guessed || !!end?.guessed, rest, leads: text.slice(0, m.index).trim() === '' };
 }

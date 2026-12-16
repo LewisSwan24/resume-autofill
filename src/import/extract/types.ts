@@ -9,6 +9,10 @@ export interface TextLine {
   page: number;
   /** Size of the largest text on the line, in points. Zero when the format does not say. */
   fontSize: number;
+  /** The words the line starts with, when they are set larger than the rest of it: a project's name before its tagline. */
+  lead?: string;
+  /** Two cells, the first in a font of its own: a name or a label, and what is said about it. */
+  labelled?: boolean;
 }
 
 export type ExtractFailure =

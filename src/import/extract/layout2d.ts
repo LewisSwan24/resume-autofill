@@ -1,5 +1,5 @@
 // Recursive bounded XY-Cut layout reconstruction for multi-column & hybrid banner+column PDFs.
-import { findGutter, rowsOf, type Piece } from './lines';
+import { findGutter, isLabelTable, rowsOf, type Piece } from './lines';
 
 const MAX_XY_DEPTH = 4;
 
@@ -48,6 +48,7 @@ export function segmentLayoutBlocks(pieces: readonly Piece[], pageWidth: number,
   if (gutter !== null) {
     const left = pieces.filter((p) => !isDecorativeRule(p, pageWidth) && p.x < gutter);
     const right = pieces.filter((p) => !isDecorativeRule(p, pageWidth) && p.x >= gutter);
+    if (isLabelTable(left, right, pageWidth)) return [[...left, ...right]];
     return [
       ...segmentLayoutBlocks(left, pageWidth, depth + 1),
       ...segmentLayoutBlocks(right, pageWidth, depth + 1),

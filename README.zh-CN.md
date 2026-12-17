@@ -1,187 +1,116 @@
-<div align="center">
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/hero-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/hero-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-zh-dark.webp"><img src=".github/images/hero-zh-light.webp" width="880" alt="网申简历一键填写。用你自己的简历填网申表，拿不准的格子留给你来填。图里是一张小表单：学校和毕业时间已填写，期望城市有两个相近选项要你来选，同意条款留给你。有 Chrome 扩展和安卓应用，简历只存在你自己的设备上。"></picture>
 
-# Resume Autofill · 网申简历一键填写
+<a href="https://github.com/LewisSwan24/resume-autofill/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-download-zh-dark.webp"><img src=".github/images/btn-download-zh-light.webp" height="44" alt="下载"></picture></a> <a href="https://github.com/LewisSwan24/resume-autofill/wiki/%E9%A6%96%E9%A1%B5"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-wiki-zh-dark.webp"><img src=".github/images/btn-wiki-zh-light.webp" height="44" alt="看 Wiki"></picture></a> <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-lang-zh-dark.webp"><img src=".github/images/btn-lang-zh-light.webp" height="44" alt="English"></picture></a>
 
-**用你自己的简历，一键填好网申表单；资料只存在你自己的设备上。**
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/filled-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/filled-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/filled-zh-dark.webp"><img src=".github/images/filled-zh-light.webp" width="880" alt="按一下，表单就填好了。几段教育、几份实习，它会自己添加卡片，附件也会放进对应的上传框。按钮旁边的卡片会数给你看填了多少。截图是填写后的表单，填好的格子描了绿边，验证码留着没动。"></picture>
 
-[![Release](https://img.shields.io/github/v/release/LewisSwan24/resume-autofill?color=0066cc)](https://github.com/LewisSwan24/resume-autofill/releases/latest)
-[![Extension checks](https://github.com/LewisSwan24/resume-autofill/actions/workflows/extension.yml/badge.svg)](https://github.com/LewisSwan24/resume-autofill/actions/workflows/extension.yml)
-[![Mobile build](https://github.com/LewisSwan24/resume-autofill/actions/workflows/mobile-build.yml/badge.svg)](https://github.com/LewisSwan24/resume-autofill/actions/workflows/mobile-build.yml)
-![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20%C2%B7%20114%2B-0066cc)
-![Android 10+](https://img.shields.io/badge/Android-10%2B-0066cc)
-![Local first](https://img.shields.io/badge/data-local%20only-00478f)
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/report-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/report-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/report-zh-dark.webp"><img src=".github/images/report-zh-light.webp" width="880" alt="每个格子都有结果，或者有原因。侧边栏列出表单上的每个格子，点一下跳到那一格，也可以直接在这里改。已填写，是写进去以后再从页面读回来核对过。待确认，是不止一个答案合适。未填写，是留空，旁边写着原因。"></picture>
 
-[![English](https://img.shields.io/badge/English-8a8a8e?style=for-the-badge)](README.md) [![简体中文](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-0066cc?style=for-the-badge)](README.zh-CN.md)
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/rules-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/rules-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/rules-zh-dark.webp"><img src=".github/images/rules-zh-light.webp" width="880" alt="三件它不会做的事。不乱猜，两个答案一样像就留空并告诉你。不替你提交，它会点“下一步”，到最后一个按钮前停下。不把简历传出去，没有服务器，也不用注册，页面只会拿到它自己要的那几格。"></picture>
 
-[下载](https://github.com/LewisSwan24/resume-autofill/releases/latest) · [中文 Wiki](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%A6%96%E9%A1%B5) · [English Wiki](https://github.com/LewisSwan24/resume-autofill/wiki)
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/editor-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/editor-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/editor-zh-dark.webp"><img src=".github/images/editor-zh-light.webp" width="880" alt="两份简历，放在一起。中文一份，英文一份，一个按钮切换。可以导入 PDF 或 Word，每个值都先给你看过再保存。截图是简历库，里面有一份中文简历和一份英文简历。"></picture>
 
-</div>
+## 安装
 
-Resume Autofill 包括一个 Chrome 扩展和一个安卓应用。打开网申页面，点页面上的悬浮按钮，表单就会按你存在扩展里的简历填好。国内校招平台（Moka、飞书招聘、北森）和海外招聘系统（Workday、Greenhouse、Lever、Ashby 等）都能用。不需要注册账号，没有服务器，也不用 API 密钥：简历存在浏览器里，或者手机的加密存储里。
+到[最新版本](https://github.com/LewisSwan24/resume-autofill/releases/latest)页面下载需要的文件。
 
-拿不准的字段，它会留空并提醒你确认，不会乱猜。
+**Chrome 114 及以上**
 
-## 目录
+1. 解压 `resume-autofill-<版本>-chrome.zip`。
+2. 打开 `chrome://extensions`，开启**开发者模式**。
+3. 点**加载已解压的扩展程序**，选解压出来的文件夹。
+4. 把两份示例简历换成你自己的，也可以导入 PDF 或 Word 文件。
+5. 打开网申页面，点悬浮按钮。
 
-- [主要功能](#主要功能)
-- [支持的网站](#支持的网站)
-- [下载](#下载)
-- [快速上手](#快速上手)
-- [安卓应用](#安卓应用)
-- [工作原理](#工作原理)
-- [隐私](#隐私)
-- [开发](#开发)
-- [目录结构](#目录结构)
-- [已知限制](#已知限制)
-- [文档](#文档)
+**安卓 10 及以上**
 
-## 主要功能
+在手机上打开 `resume-autofill-<版本>-android.apk`，允许安装。0.4.0 及更早的版本用的是测试签名，下个版本换成正式签名，安卓会要求先卸载旧应用，所以更新前请先导出简历。
 
-| | |
-|---|---|
-| **一键填写** | 页面上的按钮可以拖动。点一下，表单的每个框架都会填好；教育、工作、项目经历不够时会自动添加卡片；简历、证件照、成绩单、作品集文件会传到对应的上传框。 |
-| **不乱猜** | 没把握的字段留空，并加框提示你确认。验证码、隐私同意、内推码和防机器人陷阱一律不碰。 |
-| **保留你填过的答案** | 有些表单会带出你上次投递时填的内容。这时你自己的答案保留不动，简历里的值放在旁边供你对比。网站自己带出的姓名、联系方式等，以简历为准。 |
-| **填写报告** | 摘要卡片和侧边栏会列出每个字段的结果：已填写、待确认、无匹配选项、未识别、填写失败、简历无此项、页面无控件。可以跳到对应字段、采用推荐答案或直接修改。 |
-| **填写前预览、多页表单** | 可以先预览、取消勾选再写入。分好几页的表单，它会点页面自己的“下一步”逐页填写，并且一定停在最终提交之前。 |
-| **中英双语** | 中文简历和英文简历可以配对保存。一个 `中 / EN` 开关同时切换简历和界面语言。 |
-| **本地导入** | 在你自己的电脑上读取 PDF 或 Word 简历，每个值都和原文那一行并排显示，确认后再保存。 |
-| **敏感信息** | 身份证号等证件号码默认留给你自己填，可以在设置里改。 |
-| **其他工具** | 多版本简历、加密保险库、局域网设备间同步、网申记录、模板、简历体检、自定义问题的站点规则。写作辅助可选，用 Chrome 内置 AI 或你本机的 Ollama。 |
+## 哪里能用
 
-## 支持的网站
+**用录下来的真实页面填过并打分**
 
-| 类别 | 网站 | 处理方式 |
-|---|---|---|
-| 国内校招平台 | **Moka**（电脑和手机）、**飞书招聘**（两代表单，电脑和手机）、**北森** | 平台驱动：下拉列表、地点树、学校搜索、日期滚轮、起止月份 |
-| 企业自建站 | 字节跳动、牛客、腾讯 | 门户适配器 |
-| 海外招聘系统 | **Workday**、**Greenhouse**、**Lever**、**Workable**、**Ashby**、**Rippling**、PageUp、SmartRecruiters、SuccessFactors | 站点适配器加通用引擎 |
-| 其他网站 | 原生 HTML、Ant Design、Element Plus、`react-select`、ARIA 下拉框和按钮组、Shadow DOM | 通用引擎和组件库驱动 |
+- 国内校招平台：Moka 和飞书招聘，电脑和手机都有。
+- 海外招聘系统：Workday、Greenhouse、Lever、Workable、Ashby、Rippling、Personio、BambooHR、JazzHR、Jobvite、Oracle、Zoho、Breezy、Gem、Manatal、Pinpoint、Recruitee、Teamtailor。
 
-Moka、飞书、北森、Workday、Greenhouse、Lever、Workable、Ashby、Rippling、Breezy、Gem、Manatal、Pinpoint、Recruitee、Teamtailor、Zoho 的真实页面都录制下来离线回放，逐字段打分，目标是填错为零。录制文件只保存在开发者本机，不在仓库里。
+**已适配，还没用真实页面验证**
 
-## 下载
+- 国内校招平台：北森、腾讯、字节跳动、牛客。
+- 海外招聘系统：PageUp、SmartRecruiters、SuccessFactors。
 
-最新的安装包在 [Releases](https://github.com/LewisSwan24/resume-autofill/releases/latest) 页面。
+其他网站交给通用引擎，普通 HTML 表单、Ant Design、Element Plus、`react-select`，还有常见的下拉框和按钮组都能填。
 
-| 文件 | 安装方法 |
-|---|---|
-| `resume-autofill-<版本>-chrome.zip` | 解压，打开 `chrome://extensions`，开启 **开发者模式**，点 **加载已解压的扩展程序**，选解压出来的文件夹。 |
-| `resume-autofill-<版本>-android.apk` | 在 Android 10 及以上的手机上打开，允许安装。 |
+验证的办法是把真实的网申页面录下来，离线重放，再用一份虚构的简历去填。2026 年 12 月 17 日重放了 20 个平台的 31 个页面，该填的 574 格填上了 560 格，没有一格填错，该留空的 293 格也都留空了。
 
-安卓包目前用的是测试签名。第一个正式签名的版本会要求先卸载这一版，更新前请先导出简历。
+## 在手机上用
 
-## 快速上手
+安卓应用自带浏览器，用的是同一套引擎。打开职位链接，点填写，看报告，不满意可以撤销。微信小程序这类浏览器进不去的地方，可以换成简历输入法，把简历里的内容一条条输进去。应用还会记下你投过的职位，截止前提醒你。[更多说明](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E5%8D%93%E5%BA%94%E7%94%A8)
 
-想自己构建的话，需要 **Node.js 22+**、**pnpm** 和 **Chrome 114+**。
+<picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/steps-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/steps-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/steps-zh-dark.webp"><img src=".github/images/steps-zh-light.webp" width="880" alt="按下填写以后。看，找出页面每个框架里的格子，这时还没有送出任何简历内容。对，读中英文标签，弄清每一格在问什么。填，一格一格写，写完再读回来核对。告诉你，给每一格描边，列出填了什么、没填什么。匹配靠词典和规则，不用 AI 模型。"></picture>
+
+## 简历放在哪里
+
+简历存在你的浏览器里，手机上则是加密存储。填写时，页面的每个部分先报出自己有哪些格子，然后只拿到这些格子要的内容。附件只交给有上传框的部分。
+
+没有服务器，不用注册，也没有统计。写作帮手可以不用，用的话跑在你自己的电脑上，靠 Chrome 内置模型或 Ollama。每个权限的用途写在[隐私说明](PRIVACY.zh-CN.md)里。
+
+## 做不到的事
+
+- 公司自己出的特殊问题会留空，标出来给你填。
+- 多出来的经历靠表单自己的“添加”按钮补卡片。认不出按钮的地方，只填页面上已有的卡片。
+- 没有 iPhone 应用。只能用微信登录的网站，在安卓应用的浏览器里打不开，可以在微信里用简历输入法。
+
+## 参与开发
+
+需要 Node.js 22 及以上，还有 pnpm。
 
 ```powershell
 pnpm i
-pnpm build
-```
-
-1. 打开 `chrome://extensions`，开启右上角的 **开发者模式**。
-2. 点 **加载已解压的扩展程序**，选择 `.output/chrome-mv3`。
-3. 欢迎页会打开，并预置两份虚构的示例简历（中文、英文各一份）。在扩展的设置页换成你自己的，或者导入 PDF / Word 文件。
-4. 打开网申页面，在侧边栏选好简历，点悬浮按钮。
-
-页面上的边框表示结果：
-
-| 边框 | 含义 |
-|---|---|
-| 绿色实线 | 已填写 |
-| 黄色虚线 | 待确认：有多个候选、没有匹配的选项，或者保留了你之前的答案 |
-| 红色实线 | 没识别出来，或填写失败 |
-| 无边框 | 简历里没有这项，或者故意不填的字段 |
-
-不想访问真实网站，也可以用仓库自带的测试页试：
-
-```powershell
+pnpm build              # 然后把 .output/chrome-mv3 作为已解压的扩展加载
 pnpm fixtures:build
-pnpm fixtures:preview   # http://localhost:4173：/native/、/antd/、/element/
+pnpm fixtures:preview   # 练习表单：http://localhost:4173/native/、/antd/、/element/
 ```
 
-## 安卓应用
-
-[`mobile/`](mobile) 里的应用把同一套填写引擎搬到了手机上（Capacitor 8，Android 10 及以上）。
-
-- **填写浏览器**：打开职位链接，点填写，看报告，不满意可以撤销。页面里嵌的其他网站的表单，要你按名字同意后才会拿到资料。
-- **简历输入法**：一个系统键盘，在浏览器进不去的地方（比如微信小程序）也能输入简历内容。它从不联网。
-- **网申记录**：记录投递状态和截止日期，到期前本地提醒。
-- **加密存储**：简历和文件用 Android Keystore 里的密钥做 AES-256-GCM 加密，不进系统备份。
-
-构建方法、版本区别和真机测试见 Wiki 的 [安卓应用](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E5%8D%93%E5%BA%94%E7%94%A8) 页。
-
-## 工作原理
-
-```mermaid
-sequenceDiagram
-    participant U as 你（按钮 / 侧边栏）
-    participant B as 后台
-    participant C as 内容脚本（每个框架）
-    U->>B: 填写当前标签页
-    B->>C: 扫描框架（不发送简历）
-    C-->>B: 本框架识别出的字段
-    B->>C: 只发送本框架需要的值
-    C->>C: 规划、加卡片、通过驱动填写
-    C-->>U: 边框、摘要卡片、侧边栏报告
-```
-
-每个框架先扫描，只拿到自己字段需要的值；文件只发给有上传框的框架。字段匹配靠双语词典、所在区块和站点适配器，不用远程模型。详见 [架构](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9E%B6%E6%9E%84)。
-
-## 隐私
-
-- 扩展的数据存在 `chrome.storage.local` 和 IndexedDB 里，手机应用的数据存在加密的私有存储里。
-- 扩展页面有严格的 CSP。唯一允许访问的地址是本机 `127.0.0.1:11434` 上的 Ollama，而且要你自己开启。没有统计，也不请求任何远程地址。
-- 内容脚本运行在 Chrome 的隔离环境里，只通过 `chrome.runtime` 通信，简历数据从不经过 `window.postMessage`。
-- 设备间同步直接走局域网，不经过中转服务器，数据离开设备前已经加密。
-
-完整的隐私说明（含每个权限的用途）见 [PRIVACY.zh-CN.md](PRIVACY.zh-CN.md)，详见 [隐私与安全](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%9A%90%E7%A7%81%E4%B8%8E%E5%AE%89%E5%85%A8)。
-
-## 开发
+<details>
+<summary><b>全部命令</b></summary>
+<br>
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm dev` | WXT 开发模式 |
-| `pnpm build` / `pnpm zip` | 构建到 `.output/chrome-mv3` / 打包 |
-| `pnpm typecheck` | `wxt prepare` 加扩展和测试站的 `tsc` |
-| `pnpm test` | 单元测试（Vitest、jsdom） |
-| `pnpm test:drivers` | Playwright 驱动测试和整页测试 |
-| `pnpm e2e` / `pnpm visual` | 测试站端到端 / 明暗两套截图 |
-| `pnpm capture` | 录制真实网申页面供离线回放（不填写、不点击） |
-| `pnpm test:captured` | 回放录制的页面，逐字段打分 |
-| `pnpm live-check` | 在真实页面上用虚构简历跑一次，所有写入都被拦下 |
+| `pnpm dev` | 开发模式 |
+| `pnpm build`、`pnpm zip` | 构建扩展、打包 |
+| `pnpm typecheck` | 检查扩展和练习表单的类型 |
+| `pnpm test` | 单元测试 |
+| `pnpm test:drivers` | 在真浏览器里操作每一种控件 |
+| `pnpm e2e`、`pnpm visual` | 用构建好的扩展填练习表单，以及浅色深色截图 |
+| `pnpm capture` | 录制网申页面，只加载，不填写也不点击 |
+| `pnpm test:captured` | 重放录下来的页面，给每一格打分 |
+| `pnpm live-check` | 用虚构简历在真实页面上跑一次，所有写入都会拦下 |
 
-录制、期望值和打分怎么配合，见 [开发](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%BC%80%E5%8F%91)。
+</details>
 
-## 目录结构
+<details>
+<summary><b>代码放在哪里</b></summary>
+<br>
 
-| 路径 | 内容 |
+| 文件夹 | 内容 |
 |---|---|
-| `entrypoints/` | 后台、内容脚本、悬浮按钮、设置页、侧边栏、欢迎页和帮助页 |
-| `src/engine/`、`src/fill/` | 扫描、识别、分组、规划、填写、标记和报告 |
-| `src/drivers/`、`src/adapters/` | 组件库和平台驱动；各站点适配器 |
-| `src/dictionary/` | 双语的字段、选项、区块和地名词典 |
-| `src/schema/`、`src/editor/` | 简历模型（19 个模块）和编辑器逻辑 |
-| `src/import/` | 离线读取 PDF 和 Word |
-| `src/storage/`、`src/sync/` | 本地存储、保险库、局域网同步 |
-| `src/ai/`、`src/tailor/`、`src/audit/`、`src/templates/`、`src/recipes/`、`src/tracker/` | 可选的本机辅助功能 |
-| `src/ui/` | 设计令牌、主题、字体和图标 |
-| `mobile/` | 安卓应用、原生代码、页面注入包和真机测试 |
-| `fixtures/synthetic/` | 三种主流组件库的测试站 |
-| `scripts/`、`tests/` | 录制、实网检查、准确率表；单元、驱动、端到端、回放和截图测试 |
+| `entrypoints/` | 后台、页面里的脚本、悬浮按钮、侧边栏，还有设置页、欢迎页和帮助页 |
+| `src/engine/`、`src/fill/` | 找格子、匹配、规划、填写和报告 |
+| `src/drivers/`、`src/adapters/` | 每种控件怎么操作，每个网站有什么不同 |
+| `src/dictionary/` | 中英文的标签、选项、区块和地名 |
+| `src/schema/`、`src/editor/` | 简历的 21 个模块，以及怎么编辑 |
+| `src/import/` | 读取 PDF 和 Word |
+| `src/storage/`、`src/sync/` | 存储、保险箱、局域网同步 |
+| `src/ai/`、`src/tailor/`、`src/audit/`、`src/templates/`、`src/recipes/`、`src/tracker/` | 可选的小帮手 |
+| `mobile/` | 安卓应用 |
+| `fixtures/synthetic/` | 练习表单 |
+| `scripts/`、`tests/` | 录制、检查和测试 |
 
-## 已知限制
+</details>
 
-- 字段靠词典和规则匹配。公司自己出的特殊问题会留空，并标出来给你填。
-- 网站的学校或公司搜索需要连到真实网站；离线回放只能回答录制过的搜索。
-- 额外的经历卡片靠各区块自己的“添加”按钮。找不到这个按钮的区块，只会填页面上已有的卡片。
-- 还没有 iOS 应用。只允许微信登录的网站，在安卓应用的浏览器里登不上，可以改用简历输入法。
-
-## 文档
-
-[Wiki](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%A6%96%E9%A1%B5) 里有：[安装与上手](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E8%A3%85%E4%B8%8E%E4%B8%8A%E6%89%8B)、[填写报告](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%A1%AB%E5%86%99%E6%8A%A5%E5%91%8A)、[简历资料](https://github.com/LewisSwan24/resume-autofill/wiki/%E7%AE%80%E5%8E%86%E8%B5%84%E6%96%99)、[支持的网站](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%94%AF%E6%8C%81%E7%9A%84%E7%BD%91%E7%AB%99)、[安卓应用](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%AE%89%E5%8D%93%E5%BA%94%E7%94%A8)、[本机 AI](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9C%AC%E6%9C%BAAI)、[隐私与安全](https://github.com/LewisSwan24/resume-autofill/wiki/%E9%9A%90%E7%A7%81%E4%B8%8E%E5%AE%89%E5%85%A8)、[架构](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9E%B6%E6%9E%84)、[开发](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%BC%80%E5%8F%91) 和 [常见问题](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98)。
+Wiki 里有更多关于[架构](https://github.com/LewisSwan24/resume-autofill/wiki/%E6%9E%B6%E6%9E%84)和[测试](https://github.com/LewisSwan24/resume-autofill/wiki/%E5%BC%80%E5%8F%91)的说明。
 
 ## 许可证
 
-[MIT](LICENSE)。
+[MIT](LICENSE)。Lewis 设计，用 Claude Code 搭建。

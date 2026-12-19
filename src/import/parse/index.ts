@@ -5,7 +5,7 @@ import type { SectionKey } from '../../schema/fieldKeys';
 import type { TextLine } from '../extract/types';
 import { cleanLines } from './clean';
 import { isEmail, phoneUnderLabel, readFormats, readLabels } from './contact';
-import { joined, readEducation, readJobs, readLanguages, readProjects, readSkills } from './entries';
+import { courseLine, entryStartedBy, joined, readEducation, readJobs, readLanguages, readProjects, readSkills } from './entries';
 import { readLanguageTests } from './languageTests';
 import { usesWideMarks, withWideMarks } from './marks';
 import type { Draft, DraftField } from './types';
@@ -16,7 +16,7 @@ const MAX_HEADING_CHARS = 30;
 const MIN_HEADING_CONFIDENCE = 0.9;
 const NOT_A_NAME = /(?:简历|履历|resume|curriculum vitae|\bcv\b)/i;
 
-type Heading = SectionKey | 'other_people' | 'summary' | 'courses';
+type Heading = SectionKey | 'other_people' | 'summary' | 'courses' | 'course_projects';
 
 function matchHeadingText(raw: string): Heading | null {
   const t = toSimplified(raw.trim().replace(/[：:]$/, ''));
@@ -24,7 +24,8 @@ function matchHeadingText(raw: string): Heading | null {
   if (/^(?:推荐人|证明人|紧急联系人|家庭成员|家庭情况|(?:professional |character |work )?(?:referees?|references?)(?: details| contacts?| information)?|emergency contacts?(?: details| information)?|next of kin)(?:\s*\d+)?$/i.test(t)) return 'other_people';
   if (/\d/.test(t)) return null;
   if (/^(?:个人简介|自我评价|自我介绍|个人总结|summary|profile|about me|professional summary|career summary)$/i.test(t)) return 'summary';
-  if (/^(?:相关|主修|主要|已修|核心)?课程(?:作业|项目|学习)?$|^(?:relevant |selected |key )?course ?work$/i.test(t)) return 'courses';
+  if (/^(?:课程|课设|学术|校内|在校)(?:项目|设计|作品)(?:经历|经验)?$|^(?:course|coursework|academic|university|school|class|student) projects?$/i.test(t)) return 'course_projects';
+  if (/^(?:相关|主修|主要|已修|核心|专业)?课程(?:作业|学习)?$|^(?:relevant |selected |key )?course ?work$|^(?:relevant|key|core) courses$/i.test(t)) return 'courses';
   // Resumes are shorter about this than application forms.
   if (/^(?:experience|relevant experience|工作|经历)$/i.test(t)) return 'work';
   const m = matchSection(t);
@@ -226,6 +227,71 @@ function oncePerPath(fields: DraftField[]): DraftField[] {
   return [...out.values()].map((f) => (disputed.has(f.path) ? { ...f, certainty: 'check' as const } : f));
 }
 
+interface Coursework {
+  kind: 'courses' | 'course_projects';
+  heading: number;
+  /** The heading stands among the degrees, so its courses are those of the degree above it. */
+  underEducation: boolean;
+  lines: number[];
+}
+
+interface CourseList {
+  heading: number;
+  underEducation: boolean;
+  lines: number[];
+}
+
+/**
+ * Lines under a coursework heading go where they belong. A dated line that names a school or a degree is the next
+ * degree, as a resume lists the courses under each one; any other dated line is a project done for a course. Lines
+ * with no dates follow the entry above them, and before any entry a list under "Coursework" is a list of courses.
+ */
+function sortCoursework(coursework: Coursework[], lines: TextLine[], sections: Map<string, number[]>): CourseList[] {
+  const lists: CourseList[] = [];
+  const into = (key: string, i: number): void => {
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key)!.push(i);
+  };
+  for (const run of coursework) {
+    let goesTo: 'courses' | 'projects' | 'education' = run.kind === 'courses' ? 'courses' : 'projects';
+    const list: CourseList = { heading: run.heading, underEducation: run.underEducation, lines: [] };
+    for (const i of run.lines) {
+      const starts = entryStartedBy(lines[i]!.text);
+      if (starts) goesTo = starts === 'degree' ? 'education' : 'projects';
+      if (goesTo === 'courses') list.lines.push(i);
+      else into(goesTo, i);
+    }
+    if (list.lines.length > 0) lists.push(list);
+  }
+  for (const list of sections.values()) list.sort((a, b) => a - b);
+  return lists;
+}
+
+/** Each list of courses goes to the degree it stands under, or to the first degree when it stands apart. */
+function coursesOf(lists: CourseList[], education: DraftField[], lines: TextLine[]): DraftField[] {
+  const anchors = education.filter((f) => /^education\.\d+\.startDate$/.test(f.path)).map((f) => ({ n: Number(f.path.split('.')[1]), line: f.line }));
+  if (anchors.length === 0) return [];
+  const byDegree = new Map<number, { text: string[]; line: number }>();
+  for (const list of lists) {
+    const n = list.underEducation ? (anchors.filter((a) => a.line < list.heading).at(-1)?.n ?? anchors[0]!.n) : anchors[0]!.n;
+    const entry = byDegree.get(n) ?? { text: [], line: list.lines[0]! };
+    entry.text.push(...list.lines.map((i) => courseLine(lines[i]!.text)).filter(Boolean));
+    byDegree.set(n, entry);
+  }
+  const already = new Set(education.filter((f) => f.path.endsWith('.courses')).map((f) => f.path));
+  return [...byDegree].flatMap(([n, { text, line }]) => {
+    const path = `education.${n}.courses`;
+    // A degree that names its courses on its own line keeps them; the list under a heading adds to them.
+    if (text.length === 0) return [];
+    if (already.has(path)) {
+      const own = education.find((f) => f.path === path)!;
+      own.value = `${own.value}\n${text.join('\n')}`;
+      return [];
+    }
+    return [{ path, value: text.join('\n'), certainty: 'check' as const, line }];
+  });
+}
+
 export function parseResume(raw: TextLine[]): Draft {
   const lines = cleanLines(raw);
   const whole = lines.map((l) => l.text).join('');
@@ -237,21 +303,31 @@ export function parseResume(raw: TextLine[]): Draft {
   const sections = new Map<string, number[]>();
   const headings = lines.map(headingOf);
   const firstHeading = headings.findIndex(Boolean);
+  const coursework: Coursework[] = [];
   let current: string = 'head';
   lines.forEach((line, i) => {
     const h = headings[i];
     if (line.text.length <= MAX_PAGE_FOOT && PAGE_NUMBER.test(line.text)) return;
-    // The courses of a degree are listed under it, and the next degree follows.
-    if (h === 'courses' && current === 'education') return;
+    // Courses, and the projects done for them, are read apart: what they belong to depends on what they say.
+    if ((h === 'courses' || h === 'course_projects') && current !== 'other_people') {
+      coursework.push({ kind: h, heading: i, underEducation: current === 'education' || (current === 'coursework' && coursework.at(-1)!.underEducation), lines: [] });
+      current = 'coursework';
+      return;
+    }
     // "Contact" inside the referees is how to reach them. A part of the applicant's own takes over from there.
     if (h && !(current === 'other_people' && (h === 'contact' || h === 'basics'))) {
       current = h;
       if (!sections.has(current)) sections.set(current, []);
       return;
     }
+    if (current === 'coursework') {
+      coursework.at(-1)!.lines.push(i);
+      return;
+    }
     if (!sections.has(current)) sections.set(current, []);
     sections.get(current)!.push(i);
   });
+  const courseLists = sortCoursework(coursework, lines, sections);
   const section = (key: string): number[] => sections.get(key) ?? [];
   const otherPeople = new Set(section('other_people'));
   // A line that says whose details it holds, wherever it stands.
@@ -293,7 +369,8 @@ export function parseResume(raw: TextLine[]): Draft {
     fields.push({ path: 'selfIntroduction', value: summary.map((i) => lines[i]!.text.trim()).join('\n'), certainty: 'check', line: summary[0]! });
   }
   if (summary.length === 0 && firstHeading >= 0) fields.push(...findIntroduction(lines, section('head'), name?.line ?? -1));
-  fields.push(...readEducation(section('education'), lines));
+  const education = readEducation(section('education'), lines);
+  fields.push(...education, ...coursesOf(courseLists, education, lines));
   const jobs = readJobs(section('work'), lines, 0, 'full_time');
   const jobCount = new Set(jobs.map((f) => f.path.split('.')[1])).size;
   fields.push(...jobs, ...readJobs(section('internship'), lines, jobCount, 'internship'));

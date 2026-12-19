@@ -108,6 +108,23 @@ const namesSchool = (text: string): boolean => {
   return first !== text && first.length <= 80 && SCHOOL_WORDS.test(toSimplified(first)) && !isProse(first);
 };
 
+/**
+ * What a dated line under a coursework heading starts: the next degree when it names a school or a degree, otherwise
+ * something done for a course. A line with no dates, or a sentence that mentions some, starts nothing.
+ */
+export function entryStartedBy(text: string): 'degree' | 'other' | null {
+  const t = text.trim();
+  const range = findDateRange(t);
+  if (!range || (isProse(t) && !(range.leads && t.length <= MAX_DATED_LINE))) return null;
+  return SCHOOL_WORDS.test(toSimplified(range.rest)) || degreeIn(range.rest) ? 'degree' : 'other';
+}
+
+/** One course, or a run of them, on a line of its own. */
+export const courseLine = (text: string): string => text.replace(BULLET, '').trim();
+
+/** "主修课程：人机交互、设计心理学", "Relevant coursework: Interaction Design" inside a degree. */
+const COURSES_LABEL = /^(?:(?:相关|主修|主要|已修|核心|专业)?课程|(?:relevant |selected |key )?(?:course ?work|courses))\s*[:：]\s*(.+)$/i;
+
 export function readEducation(section: number[], all: TextLine[], start = 0): DraftField[] {
   return blocksOf(section, all).flatMap((b, n) => {
     const prefix = `education.${start + n}`;
@@ -117,6 +134,12 @@ export function readEducation(section: number[], all: TextLine[], start = 0): Dr
     let major: string | null = null;
     for (const i of b.lines) {
       const line = all[i]!;
+      const courses = i === b.anchor ? null : COURSES_LABEL.exec(toSimplified(line.text.trim()));
+      if (courses) {
+        // The label is read in simplified Chinese; the courses keep the file's own characters.
+        out.push(check(`${prefix}.courses`, line.text.trim().slice(line.text.trim().length - courses[1]!.length), i));
+        continue;
+      }
       // Its commas are inside what it says: "Brisbane, Australia".
       const whole = i !== b.anchor && line.cells.length === 1 && namesSchool(line.text);
       if (i !== b.anchor && !whole && isProse(line.text)) continue;

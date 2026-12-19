@@ -150,3 +150,41 @@ describe('Side panel – AI source labels', () => {
     expect(screen.getByText(/Filled from your resume by a template, not AI/)).toBeTruthy();
   });
 });
+
+describe('Side panel – a model draft checked against the resume', () => {
+  const ollamaSays = (text: string) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ response: text }), { status: 200 })));
+
+  it('marks what the resume does not hold, and offers the draft without those sentences', async () => {
+    ollamaSays('Developed internal service APIs at Tencent. I led a team of 9 at Google.');
+    const label = 'Tell us about a team you worked in';
+    await renderPanelWithField(label, { aiLayerMode: 'ollama', ollamaEnabled: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI draft suggestion' }));
+    await screen.findByText(/Not found in your resume: 9, Google/);
+    expect([...document.querySelectorAll('.raf-ai-preview mark.raf-claim')].map((m) => m.textContent)).toEqual(['9', 'Google']);
+    expect(screen.getByText('Drawn from: Tencent')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use without those sentences' }));
+    expect((screen.getByLabelText(new RegExp(label)) as HTMLTextAreaElement).value).toBe('Developed internal service APIs at Tencent.');
+  });
+
+  it('says so when everything in the draft is in the resume', async () => {
+    ollamaSays('Developed internal service APIs at Tencent and wrote unit tests.');
+    await renderPanelWithField('What did you do in your internship?', { aiLayerMode: 'ollama', ollamaEnabled: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI draft suggestion' }));
+    await screen.findByText('Every number, year and name in this draft is in your resume.');
+    expect(document.querySelector('mark.raf-claim')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use without those sentences' })).toBeNull();
+  });
+
+  it('offers no cut when every sentence holds something the resume lacks', async () => {
+    ollamaSays('I led a team of 9 at Google.');
+    await renderPanelWithField('Tell us about a team you led', { aiLayerMode: 'ollama', ollamaEnabled: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI draft suggestion' }));
+    await screen.findByText(/Not found in your resume: 9, Google/);
+    expect(screen.queryByRole('button', { name: 'Use without those sentences' })).toBeNull();
+  });
+});

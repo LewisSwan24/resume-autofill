@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { generateReviewDraft, type AiDraftOutcome } from '../../src/ai';
 import type { FieldReport } from '../../src/engine/types';
+import { GroundedDraft } from './GroundedDraft';
 import { useT } from '../../src/i18n';
 import type { Resume, Settings } from '../../src/schema';
 import { Icon } from '../../src/ui/Icon';
@@ -101,7 +102,7 @@ export function DraftBox({ field, label, resume, settings, busy, run }: DraftBox
               {t('panel.ai.injectionWarn')}
             </span>
           ) : null}
-          <p className="raf-ai-text">{rewrite.text}</p>
+          <GroundedDraft outcome={rewrite} onUse={setText} />
           <button type="button" className="raf-btn raf-btn-small" onClick={() => setText(rewrite.text)}>
             {t('panel.ai.useDraft')}
           </button>

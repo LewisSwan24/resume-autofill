@@ -3,6 +3,7 @@ import type { Resume, Settings } from '../schema';
 import { retrieveBm25Matches, retrieveSynonymFieldCandidates, type Bm25Match, type FieldKeyMatch } from './bm25';
 import { generateWithChromeAi } from './chromeBuiltIn';
 import { generateWithOllama } from './ollama';
+import { checkDraftGrounding, type DraftGrounding } from './grounding';
 import { wrapSafePrompt } from './promptGuard';
 
 export type AiSourceKind = 'bm25' | 'chrome_ai' | 'ollama';
@@ -14,6 +15,8 @@ export interface AiDraftOutcome {
   fallbackUsed: boolean;
   injectionDetected: boolean;
   warning?: string;
+  /** What the draft says that the resume, the question and the task do not: for the applicant to check. */
+  grounding?: DraftGrounding;
 }
 
 export interface LocalFieldSuggestion {
@@ -42,7 +45,14 @@ export function resolveAiLayerMode(settings?: Partial<Settings>): NonNullable<Se
  * Ollama (when explicitly enabled) -> Chrome Built-in AI -> Layer 1 BM25 fallback.
  * Never auto-fills the DOM.
  */
-export async function generateReviewDraft(options: {
+export async function generateReviewDraft(options: DraftOptions): Promise<AiDraftOutcome | null> {
+  const outcome = await draftOnce(options);
+  if (!outcome) return null;
+  // The question, and the task with any draft the applicant wrote, are facts the draft may use too.
+  return { ...outcome, grounding: checkDraftGrounding(outcome.text, options.resume, [options.questionLabel, options.task ?? '']) };
+}
+
+interface DraftOptions {
   questionLabel: string;
   sectionHint?: string | null;
   /** The extension's own instruction, kept outside the untrusted fence. */
@@ -50,7 +60,9 @@ export async function generateReviewDraft(options: {
   resume: Resume;
   settings?: Partial<Settings>;
   timeoutMs?: number;
-}): Promise<AiDraftOutcome | null> {
+}
+
+async function draftOnce(options: DraftOptions): Promise<AiDraftOutcome | null> {
   const { questionLabel, sectionHint, task, resume, settings, timeoutMs = 15_000 } = options;
   const safe = wrapSafePrompt(questionLabel, resume, sectionHint, task);
   const mode = resolveAiLayerMode(settings);

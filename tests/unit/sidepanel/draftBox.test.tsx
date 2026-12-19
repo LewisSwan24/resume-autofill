@@ -121,3 +121,18 @@ describe('the draft box', () => {
     expect(screen.getByRole('button', { name: 'Rewrite with AI' })).toBeTruthy();
   });
 });
+
+describe('a rewrite checked against the resume and the draft', () => {
+  it('takes the words of the draft as known, and marks what neither holds', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ response: 'I am applying for the Data Analyst role at Example Group. I once led 30 people at Google.' }), { status: 200 })),
+    );
+    await open({ longTextAiRewrite: true, aiLayerMode: 'ollama', ollamaEnabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Rewrite with AI' }));
+    await screen.findByText(/Not found in your resume: 30, Google/);
+    expect([...document.querySelectorAll('mark.raf-claim')].map((m) => m.textContent)).toEqual(['30', 'Google']);
+    fireEvent.click(screen.getByRole('button', { name: 'Use without those sentences' }));
+    expect((screen.getByLabelText(/Cover letter/) as HTMLTextAreaElement).value).toBe('I am applying for the Data Analyst role at Example Group.');
+  });
+});

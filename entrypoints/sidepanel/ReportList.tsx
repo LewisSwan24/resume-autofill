@@ -13,6 +13,7 @@ import {
   type StarPrepResult,
 } from '../../src/ai';
 import type { FieldReport } from '../../src/engine/types';
+import { GroundedDraft } from './GroundedDraft';
 import { useT } from '../../src/i18n';
 import type { Resume, Settings } from '../../src/schema';
 import { Icon } from '../../src/ui/Icon';
@@ -406,7 +407,7 @@ function FieldItem({
                       {t('panel.ai.injectionWarn')}
                     </span>
                   ) : null}
-                  <p className="raf-ai-text">{aiDraft.text}</p>
+                  <GroundedDraft outcome={aiDraft} onUse={setDraft} />
                   <button
                     type="button"
                     className="raf-btn raf-btn-small"

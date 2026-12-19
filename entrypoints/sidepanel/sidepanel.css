@@ -877,6 +877,17 @@ select {
   color: var(--raf-color-text);
   word-break: break-word;
 }
+.raf-claim {
+  /* Something to check, not an error: a dashed rule under it, the same in light and dark. */
+  background: var(--raf-color-surface-hover);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline dashed var(--raf-color-text);
+  text-underline-offset: 3px;
+}
+.raf-ai-unsupported {
+  color: var(--raf-color-text);
+}
 .raf-ai-actions {
   display: flex;
   gap: var(--raf-space-2);

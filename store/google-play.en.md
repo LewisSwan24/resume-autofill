@@ -17,6 +17,7 @@ What it does
 • Long-answer drafts: for a cover letter or a self-introduction it drafts from your own template, and fills it in only after you have read and edited it.
 • Resume keyboard: a system keyboard that types your resume where a browser can't reach, such as mini programs. It never goes online.
 • Application tracker: status and deadlines for each application, with reminders from the phone itself.
+• Resume import: read a PDF or Word resume on the phone, and check each value before it is saved.
 • Two languages: keep a Chinese and an English resume as a pair.
 • Sync with your computer: sync directly with the Chrome extension on your local network, or move an encrypted file.
 

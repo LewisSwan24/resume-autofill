@@ -6,12 +6,15 @@ import { intentDisplay, valuesEquivalent } from '../drivers/execute';
 import { getDriver } from '../drivers/registry';
 import type { FileData, FillIntent } from '../drivers/types';
 import { waitFor } from '../drivers/wait';
-import { baseReport, planFill, type CardDemand, type FillStep } from '../engine/plan';
+import { isPlaceholderOption } from '../dictionary';
+import { askedOnItsOwn, baseReport, planFill, type CardDemand, type FillStep } from '../engine/plan';
 import { scanDocument, type ScanResult } from '../engine/scan';
 import type { Classification, Control, FieldContext, FieldKey, FieldReport, FillFilter, FillReport, FramePreview } from '../engine/types';
+import { isOtherPlace } from '../engine/values';
 import { isVisible } from '../engine/visibility';
 import { jobContextOf } from '../answers';
 import type { AnswerTemplates, Resume, SiteRecipe } from '../schema';
+import { getFieldKeyDef } from '../schema/fieldKeys';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import type { MappingPresetId } from '../templates/presets';
 import { ensureCards, REPEATED, type SectionGrowth } from './ensureCards';
@@ -95,8 +98,8 @@ function holdsFile(input: Element, held: HeldFile, name: string): boolean {
   return Array.from(box.querySelectorAll(held.selector)).some((el) => el.getAttribute(held.attribute) === held.prefix + name);
 }
 
-/** The file stays out: the page would keep its own copy, which may be older, and we would report it as filled. */
-function heldFileReport(step: FillStep): FieldReport {
+/** A box left to the applicant, with the resume's value to compare. */
+function leftReport(step: FillStep): FieldReport {
   return {
     fieldId: step.fieldId,
     label: step.label,
@@ -105,14 +108,16 @@ function heldFileReport(step: FillStep): FieldReport {
     outcome: 'needs_review',
     confidence: step.confidence,
     value: intentDisplay(step.intent),
-    note: 'same_file_held',
     ...(step.source !== undefined ? { source: step.source } : {}),
   };
 }
 
+/** The file stays out: the page would keep its own copy, which may be older, and we would report it as filled. */
+const heldFileReport = (step: FillStep): FieldReport => ({ ...leftReport(step), note: 'same_file_held' });
+
 /** A box that already held an answer of its own: left as it is, with the resume's value beside it to compare. */
 function heldAnswerReport(step: FillStep, answer: string): FieldReport {
-  return { ...heldFileReport(step), observed: answer, note: 'answer_held' };
+  return { ...leftReport(step), observed: answer, note: 'answer_held' };
 }
 
 /** Section-level failure rows: an add button was clicked but no card appeared. */
@@ -149,7 +154,7 @@ function planPage(doc: Document, scan: ScanResult, payload: FillPayload) {
     if (placed) {
       free.push({ ctx: placed, cls });
       // A section with no grouped cards is one card, which the plan fills from the first entry.
-      if (repeated) entryOf.set(ctx.control.id, placed.group?.index ?? 0);
+      if (repeated && !askedOnItsOwn(placed, cls)) entryOf.set(ctx.control.id, placed.group?.index ?? 0);
       return;
     }
     const shows = ctx.group ? held.shows.get(ctx.group.key)?.get(ctx.group.index) : undefined;
@@ -194,16 +199,27 @@ const PICKED_KINDS: ReadonlySet<Control['kind']> = new Set<Control['kind']>(['se
 const holdsAnAnswer = (control: Control): boolean =>
   TYPED_KINDS.has(control.kind) || (PICKED_KINDS.has(control.kind) && control.lib !== 'native');
 
+/** Where someone lives, was born or is registered: the only questions a list's 其他 is picked for. */
+const isPlace = (key: FieldKey): boolean => getFieldKeyDef(key)?.type === 'region';
+
+/** A plain list someone moved off its first option, for a question about a place: 上海市 there is an answer. */
+function pickedPlace(control: Control | undefined, key: FieldKey): string | null {
+  const el = control?.el;
+  if (!isPlace(key) || !(el instanceof HTMLSelectElement) || el.multiple || el.selectedIndex < 1) return null;
+  const option = el.options[el.selectedIndex]!;
+  const label = option.text.trim();
+  return label && !isPlaceholderOption({ label, value: option.value }) ? label : null;
+}
+
 /**
- * What a site writes into a fresh form by itself: the account's name and contact details, or a place it guessed from
- * where the browser is. Not the applicant's answer to this form, so the resume's goes in over it.
+ * What a site writes into a fresh form by itself: the account's name and contact details. Not the applicant's answer
+ * to this form, so the resume's goes in over it. Where someone lives now is asked of them, and stays.
  */
 const BROUGHT_BY_THE_SITE: ReadonlySet<FieldKey> = new Set<FieldKey>([
   'basics.fullName',
   'basics.familyName',
   'basics.givenName',
   'basics.englishName',
-  'basics.currentLocation',
 ]);
 const broughtByTheSite = (key: FieldKey): boolean => key.startsWith('contact.') || BROUGHT_BY_THE_SITE.has(key);
 
@@ -291,8 +307,9 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
   lap('scan');
   // Read before anything is written: a page that reads an uploaded resume writes its own answers in a moment.
   const held = new Map<string, string>();
+  const answerIn = (step: FillStep): string | null => heldAnswer(controls.get(step.fieldId)) ?? pickedPlace(controls.get(step.fieldId), step.fieldKey);
   for (const step of plannedSteps) {
-    const answer = Object.hasOwn(overrides, step.fieldId) || broughtByTheSite(step.fieldKey) ? null : heldAnswer(controls.get(step.fieldId));
+    const answer = Object.hasOwn(overrides, step.fieldId) || broughtByTheSite(step.fieldKey) ? null : answerIn(step);
     if (answer !== null) held.set(step.fieldId, answer);
   }
 
@@ -323,6 +340,12 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
     const answer = held.get(step.fieldId);
     if (answer !== undefined && !sameAnswer(step.intent, answer)) {
       results.push(heldAnswerReport(step, answer));
+      continue;
+    }
+    // Picking the same place again could end on a wider one, so a box that still shows it is done.
+    const now = answer !== undefined && isPlace(step.fieldKey) ? answerIn(step) : null;
+    if (now !== null && !isOtherPlace(now) && sameAnswer(step.intent, now)) {
+      results.push({ ...leftReport(step), outcome: 'filled', observed: now });
       continue;
     }
     if (step.intent.kind === 'file') uploaded = true;

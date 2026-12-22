@@ -586,9 +586,16 @@ function parseDate(raw: string): { year: number; month: number; day?: number } |
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function dateIntent(raw: string, control: Control): FillIntent | null {
+/** Certificates carry the day of these, so one the resume does not hold is never made up. */
+const DAY_MATTERS: ReadonlySet<FieldKey> = new Set<FieldKey>(['education.endDate']);
+
+/** `exactDay`: a day the resume does not hold is left out, for the driver to say so, instead of the first of the month. */
+function dateIntent(raw: string, control: Control, exactDay = false): FillIntent | null {
   const d = parseDate(raw);
   if (!d) return null;
+  if (exactDay && d.day === undefined && control.dateGranularity !== 'year') {
+    return { kind: 'date', display: `${d.year}-${pad(d.month)}`, year: d.year, month: d.month };
+  }
   const granularity = control.dateGranularity ?? (control.inputType === 'month' ? 'month' : 'day');
   if (granularity === 'day') {
     // Month-only data on a day picker (native input[type=date]): first of the month.
@@ -652,6 +659,9 @@ function isSamePlace(name: string, label: string, level: PlaceLevel): boolean {
 /** The entry for a place the list does not name. */
 const OTHER_PLACE =
   /^(?:other|others|other\s+(?:city|cities|location|area|region|place)|somewhere\s+else|其他|其它)(?:城市|地区|地區|地点|地點)?\s*(?:\(.*\)|（.*）)?$/i;
+
+/** 其他城市, Other: a list's word for a place it does not name. */
+export const isOtherPlace = (label: string): boolean => OTHER_PLACE.test(label.trim());
 
 /** The one "Other" on a list of places. Two of them, or none, and there is nothing to pick. */
 function otherPlace(options: OptionInfo[]): OptionMatch {
@@ -770,7 +780,7 @@ export function toIntent(
     return text === null ? null : { kind: 'text', text };
   }
   if (kind === 'date') {
-    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control) : null;
+    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control, DAY_MATTERS.has(def.key)) : null;
   }
 
   // A written-out range fits only a box for words: a number box or a list of bands is left to the applicant.
@@ -854,6 +864,8 @@ export function toIntent(
       if (typeof raw !== 'string' || !isTextLike(control)) return null;
       const pattern = control.el.getAttribute('placeholder');
       const date = pattern && isDatePattern(pattern) ? parseDate(raw) : null;
+      // A box that shows a day in its format is a date box in all but name.
+      if (date && date.day === undefined && DAY_MATTERS.has(def.key) && /dd/i.test(pattern!)) return dateIntent(raw, control, true);
       return { kind: 'text', text: date ? formatByPattern(pattern!, date) : raw };
     }
     default: {

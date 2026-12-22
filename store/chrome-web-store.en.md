@@ -22,7 +22,8 @@ What it does
 • Fill report: every field's result (filled, needs review, not recognised and so on), with a jump to the field so you can change it.
 • Multi-page forms: it presses the page's own Next and fills page by page, and always stops before the final submit.
 • Two languages: keep a Chinese and an English resume as a pair; one switch changes the resume and the interface.
-• Local import: reads a PDF or Word resume on your own computer and asks you to confirm each value before saving.
+• Local import: reads a PDF or Word resume on your own computer, or updates a resume you already keep from a newer file, and asks you to confirm each value before saving.
+• Optional writing help: drafts long answers with Chrome's built-in AI or a local Ollama, on your own computer, and marks any number, year or name in a draft that your resume does not hold.
 • Also: several resumes, an encrypted vault, sync between your devices on your local network, an application tracker, and templates for long answers.
 
 Works on Chinese campus-recruiting platforms and on international applicant tracking systems; a general engine handles other sites.

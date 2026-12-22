@@ -33,6 +33,12 @@ describe('describeSource', () => {
     expect(describeSource('languages[0].tests[0].nope', en)).toBeNull();
   });
 
+  it('names a list written from several entries once, without a number', () => {
+    expect(describeSource('skills[0].name+skills[1].name', en)).toBe('Skills › Skill');
+    expect(describeSource('skills[0].name+skills[2].name', zh)).toBe('技能 › 技能');
+    expect(describeSource('skills[1].name', en)).toBe('Skills 2 › Skill');
+  });
+
   it('handles the address, attachments and top-level resume fields', () => {
     expect(describeSource('contact.address', en)).toBe('Contact › Address');
     expect(describeSource('contact.address.city', en)).toBe('Contact › City');

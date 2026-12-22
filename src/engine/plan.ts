@@ -12,6 +12,7 @@ import type { Locale, Resume, SiteRecipe } from '../schema';
 import { getFieldKeyDef } from '../schema/fieldKeys';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import type { MappingPresetId } from '../templates/presets';
+import { everySkill } from './allSkills';
 import { FILL_THRESHOLD, REVIEW_THRESHOLD } from './classify';
 import type { Classification, FieldContext, FieldKey, FieldReport, SectionKey } from './types';
 import { classYearOf, entryCount, everyEnglishTest, resolveValue, toIntent } from './values';
@@ -81,6 +82,8 @@ export function planFill(
     job?: JobContext;
     /** The applicant's own long-text templates, per language. */
     answerTemplates?: Partial<Record<TemplateLang, Templates>>;
+    /** How the whole page was read, when only part of it is planned. */
+    page?: readonly Classification[];
   } = {},
 ): FillPlan {
   const hasInternshipSection = classifications.some((c) => c.section === 'internship');
@@ -90,6 +93,7 @@ export function planFill(
       : [];
   const steps: FillStep[] = [];
   const reports: FieldReport[] = [];
+  let skillsInOneBox = false;
 
   contexts.forEach((ctx, i) => {
     const cls = classifications[i];
@@ -197,6 +201,19 @@ export function planFill(
       reports.push({ ...report, outcome: 'no_data' });
       return;
     }
+    const skills = cls.fieldKey === 'skills.name' ? everySkill(ctx, cls, opts.page ?? classifications, resume, report.label) : null;
+    if (skills) {
+      skillsInOneBox = true;
+      steps.push({
+        fieldId: ctx.control.id,
+        fieldKey: cls.fieldKey,
+        ...skills,
+        confidence: cls.confidence,
+        label: report.label,
+        section: cls.section,
+      });
+      return;
+    }
     const intent = toIntent(def, resolved.raw, ctx.control, resume.locale, {
       files,
       home: resume.contact.address,
@@ -246,7 +263,9 @@ export function planFill(
     });
   });
 
-  return { steps, reports, cardDemand: cardDemand(contexts, classifications, resume, hasInternshipSection) };
+  // A box that takes every skill leaves none waiting for a card.
+  const demand = cardDemand(contexts, classifications, resume, hasInternshipSection).filter((d) => !(skillsInOneBox && d.section === 'skills'));
+  return { steps, reports, cardDemand: demand };
 }
 
 /** The class the question or the page names (2026届), for 应届/往届. */

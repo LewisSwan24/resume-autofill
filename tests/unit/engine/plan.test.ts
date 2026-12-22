@@ -459,6 +459,66 @@ describe('the test-score list of a language entry', () => {
   });
 });
 
+describe('one box for all the skills', () => {
+  const names = zh.skills.map((k) => k.name);
+  const box = (p: ReturnType<typeof plan>, label: string) => {
+    const intent = stepOf(p, label)?.intent;
+    return intent?.kind === 'text' ? intent.text : intent;
+  };
+  const ticked = (p: ReturnType<typeof plan>, label: string, id: string) => {
+    const intent = stepOf(p, label)?.intent;
+    const options = p.scan.contexts.find((c) => c.control.el.id === id)!.control.options!;
+    return intent?.kind === 'multi' ? intent.items.map((item) => item.match(options)).map((m) => (m.status === 'matched' ? options[m.index]!.label : m.status)) : intent;
+  };
+
+  it('gets every skill, in the resume’s order and its language’s own list mark', () => {
+    expect(names).toEqual(['Python', 'TypeScript', 'SQL']);
+    const p = plan(`<h3>其他</h3>${text('技能', 'a')}`);
+    expect(box(p, '技能')).toBe('Python、TypeScript、SQL');
+    expect(stepOf(p, '技能')).toMatchObject({ fieldKey: 'skills.name', source: 'skills[0].name+skills[1].name+skills[2].name' });
+    const en = { ...zh, locale: 'en-AU' as const };
+    const q = plan(`<h3>More about you</h3>${row('Key skills', '<textarea id="a"></textarea>', 'a')}`, en);
+    expect(box(q, 'Key skills')).toBe('Python, TypeScript, SQL');
+  });
+
+  it('gets the commas a Chinese form asks for', () => {
+    const p = plan(`<h3>其他</h3>${row('技能', '<input id="a" type="text" placeholder="多个技能用逗号隔开">', 'a')}`);
+    expect(box(p, '技能')).toBe('Python，TypeScript，SQL');
+  });
+
+  it('gets only whole names when the box is short', () => {
+    const p = plan(`<h3>其他</h3>${row('技能', '<input id="a" type="text" maxlength="19">', 'a')}`);
+    expect(box(p, '技能')).toBe('Python、TypeScript');
+  });
+
+  it('ticks every skill a list of several offers and leaves out one it does not', () => {
+    const p = plan(`<h3>其他</h3>${row('技能', '<select id="a" multiple><option>SQL</option><option>Java</option><option>Python</option></select>', 'a')}`);
+    expect(ticked(p, '技能', 'a')).toEqual(['Python', 'SQL']);
+    expect(stepOf(p, '技能')).toMatchObject({ source: 'skills[0].name+skills[2].name' });
+  });
+
+  it('gives a list of one answer one skill', () => {
+    const p = plan(`<h3>其他</h3>${row('技能', '<select id="a"><option value="">请选择</option><option>SQL</option><option>Python</option></select>', 'a')}`);
+    expect(stepOf(p, '技能')).toMatchObject({ source: 'skills[0].name', intent: { kind: 'choice', display: 'Python' } });
+  });
+
+  it('keeps one skill to a card, wherever the page has cards or can add them', () => {
+    const add = plan(`<div><h3>专业技能</h3>${text('技能', 'a')}<button type="button">添加技能</button></div>`);
+    expect(box(add, '技能')).toBe('Python');
+    const elsewhere = plan(`<div><h3>专业技能</h3>${text('技能', 'a')}</div><div><button type="button">添加技能</button></div>`);
+    expect(box(elsewhere, '技能')).toBe('Python');
+    const card = (n: number) => `<div class="card">${text('技能', `n${n}`)}${text('熟练程度', `l${n}`)}</div>`;
+    const two = plan(`<div><h3>专业技能</h3><div>${card(1)}${card(2)}</div></div>`);
+    expect(two.plan.steps.filter((s) => s.fieldKey === 'skills.name').map((s) => s.source)).toEqual(['skills[0].name', 'skills[1].name']);
+    expect(box(plan(`<h3>专业技能</h3>${text('技能', 'a')}${text('熟练程度', 'b')}`), '技能')).toBe('Python');
+  });
+
+  it('gives one skill to a box that asks for one', () => {
+    expect(box(plan(`<h3>其他</h3>${text('技能名称', 'a')}`), '技能名称')).toBe('Python');
+    expect(box(plan(`<h3>Other</h3>${text('Skill', 'a')}`), 'Skill')).toBe('Python');
+  });
+});
+
 describe('fieldKeyLabel', () => {
   it('uses the first synonym of the resume language', () => {
     expect(fieldKeyLabel('education.school', 'zh-CN')).toBe('学校');

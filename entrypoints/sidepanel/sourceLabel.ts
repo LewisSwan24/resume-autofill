@@ -36,7 +36,10 @@ export function describeSource(path: string, t: Translate): string | null {
   // Paths without a dot are top-level resume fields (`selfIntroduction`, `hobbies`): the "About me" module.
   const module = rest === undefined ? moduleOf('about') : moduleOf(first!);
   if (!module) return null;
-  const moduleName = t(module.labelKey as MessageKey) + (index !== undefined ? ` ${Number(index) + 1}` : '');
+  // The same field of several entries, as in one box for all the skills: named once, and no entry's number.
+  const others = parts.slice(1).map((p) => PATH_HEAD.exec(p));
+  const several = others.length > 0 && others.every((m) => m?.[1] === first && m?.[2] !== undefined && m?.[3] === rest);
+  const moduleName = t(module.labelKey as MessageKey) + (index !== undefined && !several ? ` ${Number(index) + 1}` : '');
 
   // An item of a list inside the entry (a language's tests). Of several tests joined, the first names the source.
   const item = rest === undefined ? null : SUB_ITEM.exec(rest);
@@ -46,7 +49,7 @@ export function describeSource(path: string, t: Translate): string | null {
     if (!sub || !meta) return null;
     return `${moduleName} › ${t(sub.itemLabelKey as MessageKey, { n: Number(item[2]) + 1 })} › ${t(meta.labelKey as MessageKey)}`;
   }
-  const keys = rest === undefined ? [first!] : [rest, ...parts.slice(1)];
+  const keys = rest === undefined ? [first!] : several ? [rest] : [rest, ...parts.slice(1)];
 
   const labels: string[] = [];
   for (const key of keys) {

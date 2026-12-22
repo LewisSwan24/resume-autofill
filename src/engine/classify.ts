@@ -393,6 +393,19 @@ function settleBareLabels(contexts: FieldContext[], scores: FieldScores[], secti
   }
 }
 
+/**
+ * The resume keeps one rank, the one in the major. An entry that asks for 专业排名 as well as 班级排名 or 年级排名 gets it
+ * there, whichever comes first; the others are left to the applicant.
+ */
+function settleRanks(contexts: FieldContext[], scores: FieldScores[], sections: SectionResult[]): void {
+  const label = (i: number) => contexts[i]!.evidence[0]?.text ?? '';
+  const ranks = contexts.flatMap((ctx, i) => (scores[i]!.candidates[0]?.fieldKey === 'education.ranking' ? [{ i, scope: scopeKey(ctx, sections[i]!.section) }] : []));
+  const inMajor = new Set(ranks.filter(({ i }) => /专业/.test(label(i))).map((r) => r.scope));
+  for (const { i, scope } of ranks) {
+    if (inMajor.has(scope) && !/专业/.test(label(i))) scores[i]!.candidates = scores[i]!.candidates.filter((c) => c.fieldKey !== 'education.ranking');
+  }
+}
+
 /** The widget always takes the number with its code, and any other box that says so by example or in words. */
 function takesDialCode(el: HTMLElement): boolean {
   if (el.closest('.PhoneInput')) return true;
@@ -409,6 +422,7 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   // An inferred section is reported but never fed back into scoring (it would confirm its own guess).
   const scores = contexts.map((ctx, i) => scoreField(ctx, sections[i]!.inferred ? null : sections[i]!.section));
   settleBareLabels(contexts, scores, sections);
+  settleRanks(contexts, scores, sections);
   const assigned = assign(
     contexts,
     scores,

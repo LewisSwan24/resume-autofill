@@ -46,6 +46,13 @@ describe('an education entry', () => {
     expect(words(ask('教育经历', [['学校名称', INPUT], [label, INPUT]]).step(label)?.intent)).toBe('3.7');
   });
 
+  it('a rank goes under 专业排名, not under the 班级排名 asked before it', () => {
+    const { step, report } = ask('教育经历', [['学校名称', INPUT], ['成绩（GPA）', INPUT], ['班级排名', beisenSelect()], ['专业排名', beisenSelect()]], resumeWith({ education: [{ school: '示例大学', gpa: '3.7', ranking: '前10%' }] }));
+    expect(words(step('专业排名')?.intent)).toBe('前10%');
+    expect(step('班级排名')).toBeUndefined();
+    expect(report('班级排名')).toMatchObject({ outcome: 'unmatched' });
+  });
+
   it('学位 is searched for by the name of the degree, 学历 by the level', () => {
     const { step } = ask('教育经历', [['学校名称', INPUT], ['学历', beisenSelect()], ['学位', beisenSelect()]]);
     expect(words(step('学历')?.intent)).toBe('本科');

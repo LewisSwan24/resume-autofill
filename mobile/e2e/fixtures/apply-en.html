@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Device test page (fill browser): the English questions 0.5.0 learned to answer, beside boxes it must leave alone.
+     No scripts, nothing is sent anywhere. The company is made up. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Designer - Quillon Pumps careers</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 16px; }
+      label, legend { display: block; margin: 12px 0 4px; }
+      input, select { display: block; width: 100%; min-height: 44px; font: inherit; }
+      input[type='checkbox'] { display: inline; width: auto; min-height: 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Apply for Designer at Quillon Pumps</h1>
+    <form>
+      <h2>Your details</h2>
+      <label for="title">Title</label>
+      <select id="title"><option value="">Select...</option><option>Mr</option><option>Ms</option><option>Mrs</option><option>Dr</option><option>Mx</option></select>
+      <label for="first">First name</label><input id="first" autocomplete="off" />
+      <label for="middle">Middle name</label><input id="middle" autocomplete="off" />
+      <label for="last">Last name</label><input id="last" autocomplete="off" />
+      <label for="email">Email</label><input id="email" type="email" autocomplete="off" />
+      <h2>Questions</h2>
+      <label for="salary">What are your salary expectations?</label><input id="salary" autocomplete="off" />
+      <label for="sponsor">Do you now, or will you in the future, require visa sponsorship to work at Quillon Pumps in Australia?</label>
+      <select id="sponsor"><option value="">Select...</option><option>Yes</option><option>No</option></select>
+      <label for="employed">Are you currently employed by Quillon Pumps?</label>
+      <select id="employed"><option value="">Select...</option><option>Yes</option><option>No</option></select>
+      <h2>Voluntary self-identification</h2>
+      <label for="disability">Disability status</label>
+      <select id="disability">
+        <option value="">Select...</option>
+        <option>I have a disability</option>
+        <option>I do not identify as someone with a disability</option>
+        <option>Decline to disclose</option>
+      </select>
+      <label for="veteran">Veteran status</label>
+      <select id="veteran">
+        <option value="">Select...</option>
+        <option>I am not a Veteran</option>
+        <option>I identify as a Veteran</option>
+        <option>Decline to disclose</option>
+      </select>
+      <h2>Portfolio works</h2>
+      <label for="work-title">Work title</label><input id="work-title" autocomplete="off" />
+      <label for="work-file">Upload work sample</label><input id="work-file" type="file" />
+      <h2>Before you send</h2>
+      <label for="referral">Referral code</label><input id="referral" autocomplete="off" />
+      <label for="captcha">Enter the characters shown (captcha)</label><input id="captcha" autocomplete="off" />
+      <label><input id="agree" type="checkbox" /> I agree to the privacy policy</label>
+    </form>
+  </body>
+</html>

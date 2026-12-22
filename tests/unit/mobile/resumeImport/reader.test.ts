@@ -47,6 +47,26 @@ describe('reading real files', () => {
     expect(valueAt(r, 'education.0.school')).toBe('示例大学');
   });
 
+  it('reads a PDF with its dates in a side column: course projects are projects, the course list goes to its degree', async () => {
+    const r = ok(await realReader(fileOf(fixture('zh-courses.pdf'))));
+    const got = Object.fromEntries(r.draft.fields.map((f) => [f.path, f.value]));
+    expect(got).toMatchObject({
+      'basics.familyName': '李',
+      'education.0.school': '河谷大学',
+      'education.0.major': '视觉传达',
+      'education.0.startDate': '2022-09',
+      'projects.0.name': '纸船：记录河流的小程序',
+      'projects.0.startDate': '2024-03',
+      'projects.0.endDate': '2024-06',
+      'projects.0.description': '负责全部交互设计与可用性测试',
+      'projects.1.name': '夜灯：给老人的提醒卡片',
+      'projects.1.description': '访谈六位用户，完成三轮原型测试',
+      'work.0.company': '晨光设计',
+    });
+    expect(Object.keys(got).filter((k) => k.startsWith('education.1') || k.startsWith('projects.2') || k.startsWith('work.1'))).toEqual([]);
+    expect(Object.entries(got).filter(([k]) => k.startsWith('education.0.courses')).map(([, v]) => v).join('、')).toBe('人机交互、设计心理学、信息可视化');
+  });
+
   it('reads the Word sample into the same paths', async () => {
     const pdf = ok(await realReader(fileOf(fixture('zh-zhangsan.pdf'))));
     const word = ok(await realReader(fileOf(fixture('zh-zhangsan.docx'), 'resume.docx')));

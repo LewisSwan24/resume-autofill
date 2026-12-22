@@ -18,19 +18,21 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Page } from '@playwright/test';
+import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Frame, type Page } from '@playwright/test';
 import { MODULES, enumOptions, exportProfile, parseProfileJson, type FieldMeta, type ModuleMeta } from '../../src/editor';
 import { translate } from '../../src/i18n';
 // The export pieces, not transfer.ts's buildExport: that one pulls in the page's icons (svg?raw), which Node cannot load.
 import { encryptExport } from '../app/src/data/exportCrypto';
 import { mt } from '../app/src/i18n';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
-import { ProfileSchema, ResumeSchema } from '../../src/schema';
+import { ProfileSchema, ResumeSchema, type Resume } from '../../src/schema';
 import { PORTS, startServers, type TestServers } from './fixtures/server';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const APK = path.join(HERE, '..', 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
-const PKG = 'app.raf.dev';
+// The dev flavour's debug build (gradlew assembleDevDebug), or the APK that RAF_APK names.
+const APK = process.env.RAF_APK ?? path.join(HERE, '..', 'android', 'app', 'build', 'outputs', 'apk', 'dev', 'debug', 'app-dev-debug.apk');
+/** The debug app; the upgrade test points it at the released one for its own length. */
+let PKG = 'app.raf.dev';
 const zh = (key: string, params?: Record<string, string | number>) => translate('zh', key, params);
 /** The app's own words (mobile/app/src/i18n.ts), in Chinese. */
 const mzh = (key: string, params?: Record<string, string | number>) => mt('zh', key, params);
@@ -54,25 +56,34 @@ test.beforeAll(async () => {
   if (!found) throw new Error(`adb device ${serial} not found`);
   device = found;
   await device.installApk(APK);
+  mkdirSync(RESULTS, { recursive: true });
 });
 
 test.afterAll(async () => {
   await device?.close();
 });
 
-/** Start the app; it shows onboarding on a first run, Home otherwise. */
+/** What the phone showed when a test failed: the page snapshot Playwright keeps knows nothing of Android's own screens. */
+test.afterEach(async ({}, info) => {
+  if (info.status === info.expectedStatus) return;
+  const shot = await device.screenshot().catch(() => null);
+  if (shot) writeFileSync(path.join(RESULTS, `failed-${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70)}.png`), shot);
+});
+
+/**
+ * Start the app; it shows onboarding on a first run, Home otherwise. Playwright can miss a new process's WebView, or
+ * hand out the killed one's (its page then reports "closed"): start the app again and ask for the new one.
+ */
 async function launch(): Promise<Page> {
-  await device.shell(`am force-stop ${PKG}`);
-  await device.shell(`am start -n ${PKG}/.MainActivity`);
-  // Right after a force-stop, Playwright can still hand out the killed process's WebView (its page then reports
-  // "closed"): ask again for the new one.
   for (let attempt = 0; ; attempt++) {
-    const page = await (await device.webView({ pkg: PKG })).page();
+    await device.shell(`am force-stop ${PKG}`);
+    await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
     try {
+      const page = await (await device.webView({ pkg: PKG }, { timeout: 15_000 })).page();
       await page.getByRole('heading', { level: 1 }).first().waitFor();
       return page;
     } catch (error) {
-      if (attempt >= 2 || !/closed/i.test(String(error))) throw error;
+      if (attempt >= 3 || !/closed|waiting for event "webview"/i.test(String(error))) throw error;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
@@ -747,7 +758,7 @@ async function chineseOnboardingStopped() {
   await device.shell(`am force-stop ${PKG}`);
 }
 
-test('open with: a Chinese PDF opened from another app, cold start in airplane mode, is reviewed and imported as a new resume', async () => {
+test('open with: a Chinese PDF opened from another app, cold start in airplane mode, is reviewed and imported as a new resume', { tag: '@core' }, async () => {
   try {
     await chineseOnboardingStopped();
     await airplane(true);
@@ -1171,6 +1182,8 @@ test('fill browser: the sample form fills, reports and undoes', async () => {
     )
     .toBe(true);
 
+  // Showing a field folds the report into a bar named after it; 列表 opens the report again.
+  await page.getByRole('button', { name: '列表', exact: true }).click();
   await report.getByRole('button', { name: '撤销这次填写' }).click();
   await expect(report.getByText(/^已恢复 \d+ 项$/)).toBeVisible({ timeout: 15_000 });
   await expect(content.locator('#name')).toHaveValue('');
@@ -1672,7 +1685,7 @@ test('ways in: a copied link is offered when the app comes back', async () => {
   const comeBack = async () => {
     await device.shell('input keyevent 3');
     await new Promise((r) => setTimeout(r, 1_000));
-    await device.shell(`am start -n ${PKG}/.MainActivity`);
+    await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
   };
 
   await comeBack();
@@ -1859,7 +1872,7 @@ async function restoreIme(previous: string) {
 async function comeBack(page: Page) {
   await device.shell('input keyevent KEYCODE_HOME');
   await sleep(1000);
-  await device.shell(`am start -n ${PKG}/.MainActivity`);
+  await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 }
 
@@ -2282,6 +2295,379 @@ test('resume keyboard: fits at 200% font, in landscape and in dark; screenshots 
     await device.shell('settings put system user_rotation 0');
     await device.shell(`settings put system accelerometer_rotation ${rotation === '0' ? '0' : '1'}`);
     await restoreIme(previous);
+  }
+});
+
+// ---- The rest of the phone checklist (mobile/DEVICE-CHECKLIST.zh-CN.md) ----
+
+/** Every control of a page that holds something, by id: a text or a pick, 'on' for a ticked box, a file's name. */
+const filledControls = (frame: Page | Frame) =>
+  frame.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')) {
+      if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+        if (el.checked) out[el.id] = 'on';
+      } else if (el instanceof HTMLInputElement && el.type === 'file') {
+        if (el.files?.length) out[el.id] = [...el.files].map((f) => f.name).join(', ');
+      } else if (el.value) out[el.id] = el.value;
+    }
+    return out;
+  });
+
+test('checklist: every value the sample form gets is the sample resume’s, and nothing else is filled', { tag: '@core' }, async () => {
+  const page = await freshHome();
+  await page.getByRole('button', { name: /^没有链接？试试示例表单/ }).click();
+  const content = await contentPage(page, DEMO);
+  await content.locator('#name').waitFor();
+  await tapFab();
+  await expect(page.getByRole('dialog', { name: '填写报告' })).toBeVisible({ timeout: 60_000 });
+  const extra = content.frames().find((f) => f.url().endsWith('/demo/extra.html'))!;
+  expect({ ...(await filledControls(content)), ...(await filledControls(extra)) }).toEqual({
+    name: '张三',
+    'gender-male': 'on',
+    birth: '2003-05-01',
+    phone: '13800000000',
+    email: 'zhangsan@example.com',
+    city: '北京',
+    political: '共青团员',
+    'school-1': '示例大学',
+    'degree-1': '本科',
+    'major-1': '计算机科学与技术',
+    'edu-start-1': '2021-09',
+    'edu-end-1': '2025-06',
+    'company-1': '示例科技有限公司',
+    'position-1': '软件开发实习生',
+    'work-start-1': '2024-07',
+    'work-end-1': '2024-09',
+    'work-desc-1': '参与内部工具的前端开发和测试。',
+    // One box for all skills gets the first of the resume's two.
+    skills: 'Python',
+    'emergency-name': '李四',
+    'emergency-phone': '13900000000',
+    'start-date': '2025-07-01',
+  });
+  // What it is not sure of stays empty and is named for the person to look at.
+  const report = page.getByRole('dialog', { name: '填写报告' });
+  await report.getByRole('tab', { name: /^待你看 \d+$/ }).click();
+  for (const label of ['自我评价', '期望工作城市']) await expect(report.getByRole('button', { name: new RegExp(`「${label}`) })).toBeVisible();
+});
+
+/** The made-up English resume of the checks below. */
+const EN_RESUME = ResumeSchema.parse({
+  id: 'en1',
+  title: 'Made-up English resume',
+  locale: 'en-AU',
+  basics: { salutation: 'dr', givenName: 'Robin', middleName: 'Alex', familyName: 'Example' },
+  contact: { email: 'robin@example.com' },
+  workRights: { requiresSponsorship: false },
+  jobIntention: { salaryMin: 90000, salaryMax: 110000, salaryCurrency: 'AUD', salaryPeriod: 'year' },
+  questions: { workedHereBefore: false },
+  works: [{ id: 'w1', title: 'River poster' }],
+});
+const EN_PROFILE = () =>
+  exportProfile(ProfileSchema.parse({ schemaVersion: 1, resumes: [EN_RESUME], activeResumeId: 'en1', settings: { uiLanguage: 'zh' } }));
+
+test('checklist: the English questions are answered from the resume, a work sends its own file, and the traps stay empty', async () => {
+  await startServer();
+  await device.shell(`pm clear ${PKG}`);
+  const page = await launch();
+  await page.getByRole('radio', { name: '中' }).click();
+  await importDuringOnboarding(page, { name: 'resume-autofill-profile-en.json', buffer: Buffer.from(EN_PROFILE()) });
+  await openModule(page, ATTACHMENTS);
+  await page.getByLabel(`${zh('options.attach.portfolio')} – 选择文件`).setInputFiles({ name: 'portfolio.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await expect(page.getByText(zh('options.allSaved'))).toBeVisible();
+  await backToList(page);
+  await openModule(page, EDITABLE.find((m) => m.module === 'works')!);
+  const chooser = page.getByLabel('作品文件 – 选择文件');
+  if (!(await chooser.count())) await page.getByRole('button', { name: /River poster/ }).first().click();
+  await chooser.setInputFiles({ name: 'river-poster.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await expect(page.getByText(zh('options.allSaved'))).toBeVisible();
+  await backToList(page);
+
+  const url = `http://127.0.0.1:${PORTS.outer}/apply-en.html`;
+  await openLink(page, url);
+  const content = await contentPage(page, url);
+  await content.locator('#title').waitFor();
+  await waitForFab(/可以填 \d+ 项/, 60_000);
+  await tapFab();
+  await expect(page.getByRole('dialog', { name: '填写报告' })).toBeVisible({ timeout: 60_000 });
+  expect(await filledControls(content)).toEqual({
+    title: 'Dr',
+    first: 'Robin',
+    middle: 'Alex',
+    last: 'Example',
+    email: 'robin@example.com',
+    salary: 'AUD 90,000-110,000 per year',
+    sponsor: 'No',
+    employed: 'No',
+    disability: 'Decline to disclose',
+    veteran: 'Decline to disclose',
+    'work-title': 'River poster',
+    'work-file': 'river-poster.pdf',
+  });
+});
+
+test('checklist: a PDF with dates in a side column goes to the top of the list, its course projects among the projects', async () => {
+  await freshResume();
+  const uri = await pushToAppCache(path.join(IMPORT_FIXTURES, 'zh-courses.pdf'), 'zh-courses.pdf');
+  await openWith(uri, MIME_PDF);
+  const page = await (await device.webView({ pkg: PKG })).page();
+  const review = importDialog(page);
+  await expect(review.getByRole('heading', { level: 1, name: REVIEW_TITLE })).toBeVisible({ timeout: 60_000 });
+  await review.getByRole('radio', { name: '新建一份简历' }).click();
+  await primaryAction(page, '导入').click();
+  await expect(importDialog(page)).toHaveCount(0);
+
+  await page.locator('button.m-switcher').click();
+  const titles = await page.getByRole('radiogroup', { name: mzh('m.resumes') }).getByRole('radio').evaluateAll((els) => els.map((el) => el.getAttribute('aria-checked')));
+  expect(titles, 'the imported resume is first, and the one being edited').toEqual(['true', 'false']);
+  await page.getByRole('radiogroup', { name: mzh('m.resumes') }).getByRole('radio').first().click();
+
+  // What was stored, not only what the review showed.
+  const { resumes } = JSON.parse((await exportThroughPicker(page)).buffer.toString('utf8')) as { resumes: Resume[] };
+  await device.shell('rm -f /sdcard/Download/resume-autofill-profile-*');
+  expect(resumes[0]!.projects.map((p) => [p.name, p.startDate, p.endDate, p.description])).toEqual([
+    ['纸船：记录河流的小程序', '2024-03', '2024-06', '负责全部交互设计与可用性测试'],
+    ['夜灯：给老人的提醒卡片', '2024-09', '2024-12', '访谈六位用户，完成三轮原型测试'],
+  ]);
+  expect(resumes[0]!.education).toHaveLength(1);
+  expect(resumes[0]!.education[0]).toMatchObject({ school: '河谷大学', major: '视觉传达' });
+  expect(JSON.stringify(resumes[0]!.education[0]!.courses)).toContain('信息可视化');
+});
+
+/** Lock the phone with a PIN, screen on, at the lock screen. Undone by `unlockForGood`. */
+const PIN = '1379';
+async function lockPhone() {
+  await device.shell(`locksettings set-pin ${PIN}`);
+  await device.shell('input keyevent KEYCODE_SLEEP');
+  await sleep(1500);
+  await device.shell('input keyevent KEYCODE_WAKEUP');
+  await expect.poll(async () => (await dumpsys('window')).match(/mDreamingLockscreen=(\w+)|isKeyguardShowing=(\w+)/)?.slice(1).find(Boolean), { timeout: 10_000 }).toBe('true');
+}
+async function unlockForGood() {
+  await device.shell(`locksettings clear --old ${PIN}`);
+  await device.shell('input keyevent KEYCODE_WAKEUP');
+  await device.shell('wm dismiss-keyguard');
+}
+
+test('checklist: on the lock screen the resume keyboard shows no resume, and shows it again once unlocked', { tag: '@core' }, async () => {
+  const previous = await previousIme();
+  const locked = /^(解锁手机后才显示简历|Unlock your phone to see your resume.*)$/;
+  try {
+    await keyboardWithData();
+    await lockPhone();
+    // Debug builds only: a text field over the lock screen, standing in for a quick reply.
+    await device.shell(`am start -n ${PKG}/app.raf.dev.DebugLockedFieldActivity`);
+    await kbWait((n) => locked.test(n.text), 'the locked banner');
+    const shown = (await kbNodes()).flatMap((n) => [n.text, n.desc]);
+    writeFileSync(path.join(RESULTS, 'keyboard-locked.png'), await device.screenshot());
+    for (const word of [...KB_WORDS, '姓名', '邮箱', '基本信息']) expect(shown.filter((s) => s.includes(word)), `${word} on the lock screen`).toEqual([]);
+
+    await unlockForGood();
+    await device.shell('input keyevent KEYCODE_HOME');
+    await device.shell(`am start -n ${PKG}/app.raf.dev.DebugLockedFieldActivity`);
+    await kbWait((n) => /基本信息/.test(n.desc || n.text), 'the resume once unlocked');
+    await expectCleanWholeLogcat();
+  } finally {
+    await unlockForGood();
+    await restoreIme(previous);
+    await device.shell('input keyevent KEYCODE_HOME');
+  }
+});
+
+test('checklist: on the lock screen a deadline reminder names no company', async () => {
+  await startServer();
+  try {
+    const page = await freshHome();
+    await recordJobPage(page);
+    await openRecord(page, '示例科技');
+    await setDeadline(page, '明天');
+    await setReminderTime(page, await emulatorClockPlus(3), true);
+    await openRecord(page, '示例科技');
+    await page.getByRole('switch', { name: '截止前提醒我' }).click();
+    await page.getByRole('dialog', { name: '允许发通知？' }).getByRole('button', { name: '继续', exact: true }).click();
+    await tapInSystemUi((node) => /^(允许|Allow)$/.test(node.text), 'the system Allow button');
+    await expect.poll(hasReminderAlarm, { timeout: 20_000 }).toBe(true);
+
+    // The phone hides private notifications on its lock screen: Android then shows the reminder's public version.
+    await device.shell('settings put secure lock_screen_show_notifications 1');
+    await device.shell('settings put secure lock_screen_allow_private_notifications 0');
+    await lockPhone();
+    await device.shell(`am broadcast -n ${PKG}/.DebugReminderReceiver -a app.raf.dev.debug.FIRE_DUE --el at ${(await emulatorNow()) + 5 * 60_000}`);
+    await expect.poll(async () => (await dumpsys('notification --noredact')).includes('明天截止：示例科技'), { timeout: 20_000 }).toBe(true);
+    await device.shell('input keyevent KEYCODE_WAKEUP');
+    await device.shell('cmd statusbar expand-notifications');
+    await expect.poll(async () => (await systemUiNodes()).map((n) => n.text).join('\n'), { timeout: 20_000 }).toContain('有一个网申快截止了');
+    writeFileSync(path.join(RESULTS, 'reminder-locked.png'), await device.screenshot());
+    expect((await systemUiNodes()).filter((n) => n.text.includes('示例科技'))).toEqual([]);
+  } finally {
+    await device.shell('cmd statusbar collapse');
+    await unlockForGood();
+    await device.shell('settings put secure lock_screen_allow_private_notifications 1');
+  }
+});
+
+/** Text whose contrast with what is behind it is under WCAG AA (4.5, or 3 for large text), and text cut off. */
+const unreadable = (page: Page) =>
+  page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgba = (css: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0]!, d[1]!, d[2]!, d[3]! / 255];
+    };
+    const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i]! * top[3]! + under[i]! * (1 - top[3]!));
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const behind = (el: Element): number[] => {
+      const layers: number[][] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = rgba(getComputedStyle(e).backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] === 1) break;
+      }
+      let base = [...(layers.at(-1)?.[3] === 1 ? layers.pop()! : rgba(matchMedia('(prefers-color-scheme: dark)').matches ? '#000' : '#fff'))].slice(0, 3);
+      while (layers.length) base = over(layers.pop()!, base);
+      return base;
+    };
+    const bad = new Set<string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    while (walker.nextNode()) {
+      const text = walker.currentNode.textContent!.trim();
+      const el = walker.currentNode.parentElement!;
+      const box = el.getBoundingClientRect();
+      if (!text || box.width < 2 || box.height < 2 || el.closest('[aria-hidden="true"], [inert], :disabled, [aria-disabled="true"], script, style')) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility !== 'visible' || !el.checkVisibility({ opacityProperty: true })) continue;
+      seen++;
+      const bg = behind(el);
+      const fg = over(rgba(style.color), bg);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a) as [number, number];
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      const size = parseFloat(style.fontSize);
+      const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
+      if (ratio < (large ? 3 : 4.5)) bad.add(`${text.slice(0, 24)}: ${ratio.toFixed(2)}`);
+      if (style.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1 && style.textOverflow !== 'ellipsis') bad.add(`${text.slice(0, 24)}: cut off`);
+    }
+    return { seen, bad: [...bad] };
+  });
+
+test('checklist: the privacy page has its seven sections and the policy’s address, and every screen is readable in light and dark', async () => {
+  mkdirSync(RESULTS, { recursive: true });
+  const bad: string[] = [];
+  try {
+    await freshHome();
+    for (const mode of ['no', 'yes'] as const) {
+      await device.shell(`cmd uimode night ${mode}`);
+      const look = mode === 'yes' ? 'dark' : 'light';
+      const page = await launch();
+      await page.emulateMedia({ colorScheme: null });
+      await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(mode === 'yes');
+      const check = async (name: string) => {
+        const { seen, bad: found } = await unreadable(page);
+        expect(seen, `${name}: text was looked at`).toBeGreaterThan(5);
+        bad.push(...found.map((b) => `${name}, ${look}: ${b}`));
+        await page.screenshot({ path: path.join(RESULTS, `checklist-${name}-${look}.png`) });
+      };
+      await toTab(page, '首页');
+      await check('home');
+      await toTab(page, '简历').catch(() => undefined);
+      await toTab(page, '设置');
+      await check('settings');
+      await page.getByRole('button', { name: /^隐私说明/ }).click();
+      await expect(page.getByRole('heading', { level: 1, name: '隐私说明' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(
+        ['where', 'upload', 'submit', 'fill', 'export', 'delete', 'permissions'].map((id) => mzh(`m.privacy.${id}.title`)),
+      );
+      await expect(page.locator('section').last()).toContainText('github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.zh-CN.md');
+      await check('privacy');
+      await page.getByRole('button', { name: '返回' }).click();
+      await toTab(page, '首页');
+      await page.getByRole('button', { name: /^没有链接？试试示例表单/ }).click();
+      await (await contentPage(page, DEMO)).locator('#name').waitFor();
+      await tapFab();
+      await expect(page.getByRole('dialog', { name: '填写报告' })).toBeVisible({ timeout: 60_000 });
+      await check('report');
+    }
+  } finally {
+    await device.shell('cmd uimode night no');
+  }
+  expect(bad).toEqual([]);
+});
+
+test('checklist: from the released 0.4.0 app to the candidate: it cannot install over, and an export brings everything back', { tag: '@core' }, async () => {
+  const from = process.env.RAF_PREV_APK;
+  const to = process.env.RAF_CAND_APK;
+  test.skip(!from || !to, 'set RAF_PREV_APK and RAF_CAND_APK to the two release APKs');
+  const debugPkg = PKG;
+  PKG = 'app.raf.app';
+  const uninstall = () => {
+    try {
+      hostAdb('uninstall', PKG);
+    } catch {
+      // Not installed.
+    }
+  };
+  const version = async () => /versionName=(\S+)/.exec(await dumpsys(`package ${PKG}`))?.[1];
+  const resumesOf = (file: { buffer: Buffer }) => {
+    const parsed = parseProfileJson(file.buffer.toString('utf8'));
+    if (!parsed.ok) throw new Error(`export not readable: ${parsed.code}`);
+    // An import stamps each resume with the time it came in; everything else has to be as it was.
+    return parsed.profile.resumes.map(({ updatedAt: _, ...resume }) => resume);
+  };
+  const recordsOf = (file: { buffer: Buffer }) => (JSON.parse(file.buffer.toString('utf8')) as { mobileTracker: { applications: unknown[] } }).mobileTracker.applications;
+  const clearExports = () => device.shell('rm -f /sdcard/Download/resume-autofill-profile-*');
+  try {
+    uninstall();
+    await clearExports();
+    hostAdb('install', from!);
+    expect(await version()).toMatch(/^0\.4\./);
+    let page = await freshResume();
+    await fillSample(page);
+    await toTab(page, '网申');
+    await page.getByRole('button', { name: '添加网申', exact: true }).first().click();
+    const add = page.getByRole('dialog', { name: '添加网申' });
+    await add.getByLabel('网申链接').fill('https://jobs.example.com/apply/1');
+    await add.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(add).toHaveCount(0);
+    const plain = await exportThroughPicker(page);
+    const before = resumesOf(plain);
+    expect(recordsOf(plain)).toHaveLength(1);
+    expect(before[0]!.basics.familyName).toBe('张');
+
+    // The test key and the permanent key differ: Android refuses the update, and the old app keeps its data.
+    let refused = '';
+    try {
+      hostAdb('install', '-r', to!);
+    } catch (error) {
+      refused = `${(error as { stdout?: string }).stdout ?? ''}${(error as { stderr?: string }).stderr ?? ''}`;
+    }
+    expect(refused).toContain('INSTALL_FAILED_UPDATE_INCOMPATIBLE');
+    page = await launch();
+    await expectNameBack(page);
+
+    // What the notes tell people to do. The export in Downloads outlives the app.
+    uninstall();
+    expect((await device.shell(`ls /sdcard/Download/${plain.name}`)).toString()).toContain(plain.name);
+    hostAdb('install', to!);
+    expect(await version()).toMatch(/^0\.5\./);
+    page = await launch();
+    await page.getByRole('radio', { name: '中' }).click();
+    await importDuringOnboarding(page, plain);
+    await expectNameBack(page);
+    await clearExports();
+    const after = await exportThroughPicker(page);
+    expect(resumesOf(after)).toEqual(before);
+    expect(recordsOf(after)).toEqual(recordsOf(plain));
+  } finally {
+    uninstall();
+    await clearExports();
+    PKG = debugPkg;
   }
 });
 

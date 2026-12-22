@@ -2340,8 +2340,7 @@ test('checklist: every value the sample form gets is the sample resume’s, and 
     'work-start-1': '2024-07',
     'work-end-1': '2024-09',
     'work-desc-1': '参与内部工具的前端开发和测试。',
-    // One box for all skills gets the first of the resume's two.
-    skills: 'Python',
+    skills: 'Python、TypeScript',
     'emergency-name': '李四',
     'emergency-phone': '13900000000',
     'start-date': '2025-07-01',

@@ -2441,10 +2441,9 @@ async function lockPhone() {
   await device.shell('input keyevent KEYCODE_SLEEP');
   await sleep(1500);
   await device.shell('input keyevent KEYCODE_WAKEUP');
-  // What the system itself calls locked. The window dump's mDreamingLockscreen is only worked out again when the screen
-  // is laid out, so on a slow emulator it can still say false over a lock screen in plain view.
+  // What the system itself calls locked. The window dump's mDreamingLockscreen has stayed false for ten seconds on
+  // Android 14 with the lock screen up.
   await expect.poll(async () => (await dumpsys('trust')).match(/deviceLocked=(\d)/)?.[1], { timeout: 20_000, message: 'the phone is locked' }).toBe('1');
-  console.log('window dump, once locked:', (await dumpsys('window')).match(/mDreamingLockscreen=\w+|isKeyguardShowing=\w+/g)?.join(' '));
 }
 async function unlockForGood() {
   await device.shell(`locksettings clear --old ${PIN}`);
@@ -2457,6 +2456,12 @@ test('checklist: on the lock screen the resume keyboard shows no resume, and sho
   const locked = /^(解锁手机后才显示简历|Unlock your phone to see your resume.*)$/;
   try {
     await keyboardWithData();
+    // A newly started emulator that is still taking in the install goes back to its own keyboard.
+    await expect.poll(async () => {
+      if ((await previousIme()) !== KB_ID) await enableKeyboard();
+      await sleep(2000);
+      return previousIme();
+    }, { timeout: 30_000, message: 'the resume keyboard stays chosen' }).toBe(KB_ID);
     await lockPhone();
     // Debug builds only: a text field over the lock screen, standing in for a quick reply.
     await device.shell(`am start -n ${PKG}/app.raf.dev.DebugLockedFieldActivity`);

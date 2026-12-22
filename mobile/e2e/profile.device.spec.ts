@@ -2441,7 +2441,10 @@ async function lockPhone() {
   await device.shell('input keyevent KEYCODE_SLEEP');
   await sleep(1500);
   await device.shell('input keyevent KEYCODE_WAKEUP');
-  await expect.poll(async () => (await dumpsys('window')).match(/mDreamingLockscreen=(\w+)|isKeyguardShowing=(\w+)/)?.slice(1).find(Boolean), { timeout: 10_000 }).toBe('true');
+  // What the system itself calls locked. The window dump's mDreamingLockscreen is only worked out again when the screen
+  // is laid out, so on a slow emulator it can still say false over a lock screen in plain view.
+  await expect.poll(async () => (await dumpsys('trust')).match(/deviceLocked=(\d)/)?.[1], { timeout: 20_000, message: 'the phone is locked' }).toBe('1');
+  console.log('window dump, once locked:', (await dumpsys('window')).match(/mDreamingLockscreen=\w+|isKeyguardShowing=\w+/g)?.join(' '));
 }
 async function unlockForGood() {
   await device.shell(`locksettings clear --old ${PIN}`);

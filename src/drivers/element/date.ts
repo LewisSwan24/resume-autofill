@@ -47,16 +47,17 @@ const yearIn = (text: string | null | undefined): number => Number(/\d{4}/.exec(
 /**
  * Attempt 2: navigate the panel like a user — year label → decade arrows → year cell → month cell →
  * day cell. The view is re-read after every click, so it works from whichever view the panel opens in.
- * Stops as soon as `done()` holds or the panel offers no way forward.
+ * Ends with the cell that closes the panel (the year, month or day, as `g` asks), or when there is no way forward.
+ * What the box shows does not end it: a year picked goes in at once, with the month it is now.
  */
 async function pickViaPanel(
   popper: HTMLElement,
   target: { year: number; month: number; day: number },
-  done: () => boolean,
+  g: Granularity,
 ): Promise<void> {
   const win = winOf(popper);
   let monthTried = false;
-  for (let step = 0; step < 30 && !done(); step++) {
+  for (let step = 0; step < 30; step++) {
     const labels = Array.from(popper.querySelectorAll<HTMLElement>('.el-date-picker__header-label')).filter((l) =>
       isVisible(l),
     );
@@ -73,6 +74,7 @@ async function pickViaPanel(
       const hit = cells.find((c) => c.year === target.year && !c.td.classList.contains('disabled'));
       if (hit) {
         simulateClick(hit.td);
+        if (g === 'year') return;
       } else {
         const years = cells.map((c) => c.year).filter((n) => !Number.isNaN(n));
         const earlier = years.length > 0 && target.year < Math.min(...years);
@@ -90,6 +92,7 @@ async function pickViaPanel(
         const cell = monthTable.querySelectorAll<HTMLElement>('td')[target.month - 1];
         if (!cell || cell.classList.contains('disabled')) return;
         simulateClick(cell);
+        if (g === 'month') return;
       }
     } else if (dateTable) {
       const shownMonth = monthOf(labels[1]?.textContent ?? '');
@@ -107,8 +110,8 @@ async function pickViaPanel(
             !td.classList.contains('next-month') &&
             squash(td.textContent) === String(target.day),
         );
-        if (!day) return;
-        simulateClick(day);
+        if (day) simulateClick(day);
+        return;
       }
     } else {
       return;
@@ -197,7 +200,7 @@ export async function fillDate(control: Control, intent: FillIntent, ctx: Driver
       pressKey(input, 'Enter');
     } else {
       if (!opened) return failed('date popper did not open');
-      await pickViaPanel(opened, { year: intent.year, month: intent.month, day: intent.day ?? 1 }, committed);
+      await pickViaPanel(opened, { year: intent.year, month: intent.month, day: intent.day ?? 1 }, g);
     }
     const ok = (await waitFor(() => (committed() && !live() ? true : null), { timeout: 1200, root: ctx.doc, signal: ctx.signal })) !== null;
     if (!ok) {

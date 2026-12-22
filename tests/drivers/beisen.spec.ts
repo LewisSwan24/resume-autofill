@@ -353,6 +353,24 @@ test.describe('Beisen places', () => {
     await expect(layers()).toHaveCount(0);
   });
 
+  test('a place the page already holds stays, for the applicant to decide', async () => {
+    await mountBeisen({ places: ['现居住地'] });
+    await execIntent(page, '现居住地', choice('海曙区', '宁波市', '浙江省'));
+    const held = await box('现居住地').inputValue();
+    expect(held).toContain('海曙区');
+    const at = await page.evaluate(async () => {
+      // Just this question: the form's other lists have nothing behind them here.
+      document.querySelector('.sc-form-root')!.replaceChildren(Array.from(document.querySelectorAll('.fields-col')).find((q) => q.textContent!.includes('现居住地'))!);
+      const raf = window.__raf;
+      const resume = structuredClone(raf.samples.resumes.find((r) => r.locale === 'zh-CN')!);
+      resume.basics.currentLocation = { country: '', province: '浙江省', city: '杭州市', district: '西湖区' };
+      const { report } = await raf.runFill(document, { resume, files: {} });
+      return report.fields.find((f) => f.fieldKey === 'basics.currentLocation');
+    });
+    expect(at).toMatchObject({ outcome: 'needs_review', note: 'answer_held', observed: held });
+    await expect(box('现居住地')).toHaveValue(held);
+  });
+
   test('a place abroad picks nothing and cancels', async () => {
     await mountBeisen({ places: ['现居住地'] });
     const r = await execIntent(page, '现居住地', choice('堪培拉', '澳大利亚首都领地'));
@@ -471,5 +489,21 @@ test.describe('Beisen entries', () => {
     for (const [section, count] of [['实习经历', 2], ['项目经历', 1], ['获奖情况', 1]] as const) {
       expect(await beisenEntries(section), section).toHaveLength(count);
     }
+  });
+
+  test('a school the page shows in Chinese only is the resume’s school in two languages, and is not added again', async () => {
+    await mountBeisen(ENTRY_SETUP, BEISEN_ENTRY_FORM);
+    await page.locator('.sc-sect', { hasText: '教育经历' }).locator('input.phoenix-input__input').first().fill('示例研究院');
+    await fillEntries(page, 1, { school: ['示例大学 Example University', '示例研究院 Example Research Institute'] });
+    const schools = await beisenEntries('教育经历');
+    expect(schools.map((s) => [s['学校名称'], s['学历']])).toEqual([['示例研究院', '硕士'], ['示例大学 Example University', '本科']]);
+  });
+
+  test('a graduation known to the month is left empty on a day calendar, and the applicant is asked', async () => {
+    await mountBeisen({ ...ENTRY_SETUP, months: ['开始时间', '获奖时间'], days: ['结束时间'] }, BEISEN_ENTRY_FORM);
+    const rows = await fillEntries(page);
+    expect((await beisenEntries('教育经历')).map((s) => s['结束时间'])).toEqual(['', '']);
+    expect(rows.filter((r) => r.fieldKey === 'education.endDate').map((r) => [r.outcome, r.note])).toEqual([['needs_review', 'day_missing'], ['needs_review', 'day_missing']]);
+    await expect(layers()).toHaveCount(0);
   });
 });

@@ -54,6 +54,13 @@ const MAX_REPORT_LABEL = 80;
 const shortLabel = (text: string | undefined): string | undefined =>
   text && text.length > MAX_REPORT_LABEL ? `${text.slice(0, MAX_REPORT_LABEL)}…` : text;
 
+/**
+ * 毕业时间 on a form with no part for schools: asked once, away from any card, so it means the highest schooling. Not a
+ * supervisor, who away from a card is someone else's.
+ */
+export const askedOnItsOwn = (ctx: FieldContext, cls: Classification): boolean =>
+  cls.section === 'education' && !ctx.group && !ctx.sectionRoot && !!cls.fieldKey?.startsWith('education.') && cls.fieldKey !== 'education.supervisor';
+
 export function baseReport(ctx: FieldContext, cls: Classification, locale: Resume['locale']): FieldReport {
   return {
     fieldId: ctx.control.id,
@@ -189,7 +196,7 @@ export function planFill(
     const resolved =
       cls.fieldKey === 'contact.inNamedCountry'
         ? inNamedCountry(ctx, resume)
-        : resolveValue(cls.fieldKey, resume, entryIndex, cls.section, {
+        : resolveValue(cls.fieldKey, resume, entryIndex, askedOnItsOwn(ctx, cls) ? 'other' : cls.section, {
             hasInternshipSection,
             askedAs: report.label,
             ...(ctx.sectionNote ? { sectionNote: ctx.sectionNote } : {}),

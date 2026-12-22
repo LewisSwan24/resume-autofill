@@ -10,6 +10,7 @@ import type { Control, EntryProgress, FieldContext, FieldReport } from '../engin
 import { entryFieldText, sectionEntries } from '../engine/values';
 import type { Resume } from '../schema';
 import { clickAdd, type SectionGrowth } from './ensureCards';
+import { sameInOneLanguage } from './entryNames';
 import { runStep } from './runStep';
 
 const WAIT_MS = 2000;
@@ -37,7 +38,11 @@ function alreadySaved(root: Element, s: Section, entries: unknown[]): Set<number
   const found = new Set<number>();
   const same = (card: Element, entry: unknown) =>
     Object.entries(s.editor.identity).every(
-      ([field, cell]) => normal(card.querySelector(cell)?.textContent ?? '') === normal(textOf(s, entry, field)),
+      ([field, cell]) => {
+        const shown = card.querySelector(cell)?.textContent ?? '';
+        const mine = textOf(s, entry, field);
+        return normal(shown) === normal(mine) || sameInOneLanguage(mine, shown);
+      },
     );
   entries.forEach((entry, i) => {
     if (!hasName(s, entry)) return;

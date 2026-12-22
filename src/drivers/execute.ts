@@ -24,6 +24,16 @@ export interface FillStep {
 /** Names a site may list under its own wording (a short form, a campus): a pick under another name is the user's to confirm. */
 const NAMES_PICKED_FROM_A_LIST: ReadonlySet<FieldKey> = new Set<FieldKey>(['education.school', 'education.schoolEn', 'education.major']);
 
+/**
+ * A date known to the month, for a box that wants the day. Beisen's box says which it wants only once it is open, so
+ * its driver answers for it.
+ */
+const lacksDay = (control: Control, intent: FillIntent): boolean =>
+  intent.kind === 'date' &&
+  intent.day === undefined &&
+  control.lib !== 'beisen' &&
+  (control.kind !== 'date' || (control.dateGranularity ?? (control.inputType === 'month' ? 'month' : 'day')) === 'day');
+
 /** The control offers a list to pick from, rather than taking what is typed. */
 const picksFromList = (control: Control): boolean =>
   Boolean(control.search || control.prompt) || control.kind === 'select' || control.kind === 'cascader';
@@ -171,6 +181,9 @@ export async function executeStep(
   try {
     const driver = (opts.resolveDriver ?? getDriver)(control);
     if (!driver) return report;
+    if (lacksDay(control, step.intent)) {
+      return { ...report, observed: safeRead(driver, control), outcome: 'needs_review', note: 'day_missing' };
+    }
 
     followRebuilt(control, doc, null);
     const before = control.el;

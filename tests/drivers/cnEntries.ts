@@ -23,8 +23,9 @@ export interface EntryRow {
   note?: string;
 }
 
-/** Fills the page from the Chinese sample resume with its entries swapped for ENTRIES, `runs` times. */
-export function fillEntries(page: Page, runs = 1): Promise<EntryRow[]> {
+/** Fills the page from the Chinese sample resume with its entries swapped for ENTRIES, `runs` times. `school`: other names for the schools. */
+export function fillEntries(page: Page, runs = 1, { school }: { school?: string[] } = {}): Promise<EntryRow[]> {
+  const entries = { ...ENTRIES, education: ENTRIES.education.map((e, i) => ({ ...e, school: school?.[i] ?? e.school })) };
   return page.evaluate(
     async ({ entries, runs }) => {
       const raf = window.__raf;
@@ -41,6 +42,6 @@ export function fillEntries(page: Page, runs = 1): Promise<EntryRow[]> {
       for (let i = 0; i < runs; i += 1) rows = (await raf.runFill(document, { resume, files: {} })).report.fields;
       return rows.map((r) => ({ outcome: r.outcome, fieldKey: r.fieldKey, label: r.label, ...(r.note ? { note: r.note } : {}) }));
     },
-    { entries: ENTRIES, runs },
+    { entries, runs },
   );
 }

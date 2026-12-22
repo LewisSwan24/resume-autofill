@@ -2,11 +2,11 @@
 // company, the project, the award) is someone's. When it names one of the resume's entries, it is that entry's card:
 // filled from it, answers of its own kept and asked about; the others go to the empty cards, in the resume's order.
 // When it names an entry the resume does not have, nothing in it is touched.
-import { matchOption } from '../dictionary/options';
 import { getDriver } from '../drivers/registry';
 import type { Classification, FieldContext, SectionKey } from '../engine/types';
 import { entryFieldText, sectionEntries } from '../engine/values';
 import type { Resume } from '../schema';
+import { showsEntry } from './entryNames';
 
 /** Per resume module, the fields that name an entry. The first is the one a page asks for. */
 const NAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -20,13 +20,6 @@ const NAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 const moduleOf = (section: SectionKey): string => (section === 'internship' ? 'work' : section);
 const normal = (s: string): string => s.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
-
-/**
- * The card shows this entry: by the same words, or by an option our fill would have picked for it ("星河理工大学" put
- * in as "星河理工大学（XHU）" or "星河理工"). Else a second run would take its own pick for someone's entry.
- */
-const showsEntry = (shown: string, names: readonly string[]): boolean =>
-  names.some((n) => matchOption(null, n, [{ label: shown, value: shown }]).status === 'matched');
 
 export interface HeldEntries {
   /** Per repeated card group (its key): card index → the resume entry it takes, or null when it is left alone. */
@@ -91,7 +84,7 @@ export function heldEntries(contexts: readonly FieldContext[], classifications: 
       if (name === undefined) continue;
       const free = (p: number) => !taken.has(p);
       const exact = rows.findIndex((r, p) => free(p) && namesOf(r.entry).some((n) => normal(n) === normal(name)));
-      const at = exact >= 0 ? exact : rows.findIndex((r, p) => free(p) && showsEntry(name, namesOf(r.entry)));
+      const at = exact >= 0 ? exact : rows.findIndex((r, p) => free(p) && showsEntry(name, namesOf(r.entry), module));
       if (at >= 0) {
         taken.add(at);
         if (!held.shows.has(key)) held.shows.set(key, new Map());

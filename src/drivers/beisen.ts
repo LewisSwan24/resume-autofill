@@ -306,8 +306,12 @@ async function fillDate(control: Control, intent: FillIntent, ctx: DriverContext
   try {
     const typed = panel.querySelector<HTMLInputElement>(DAY_INPUT);
     if (typed) {
+      // The month alone would make up a day the resume does not hold.
+      if (intent.day === undefined) {
+        return { ok: false, observed: readBox(control), outcome: 'needs_review', note: 'day_missing', detail: 'the box wants a day; the resume holds only the month' };
+      }
       // A day calendar takes the date written out, and Enter puts it in the box.
-      const want = `${intent.year}-${pad(intent.month)}-${pad(intent.day ?? 1)}`;
+      const want = `${intent.year}-${pad(intent.month)}-${pad(intent.day)}`;
       focusElement(typed);
       setNativeValue(typed, want);
       fireInput(typed, want);

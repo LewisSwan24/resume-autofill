@@ -80,7 +80,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Currently studying|I currently study here|Still studying|Present|Current student|Currently enrolled|Ongoing',
   ),
   'education.gpa': s(
-    '绩点|平均绩点|成绩|学分绩点|平均成绩|学业成绩|加权平均分|平均分|均分|加权平均',
+    '绩点|平均绩点|成绩|学分绩点|平均成绩|学业成绩|加权平均分|平均分|均分|加权平均|成绩(GPA)|GPA(成绩)|绩点(GPA)|GPA(绩点)|平均成绩(GPA)|平均绩点(GPA)|成绩/GPA|GPA/成绩|平均成绩/GPA|绩点/GPA',
     'GPA|Grade point average|Cumulative GPA|WAM|Weighted average mark|Average mark|Overall GPA|Overall average|Final grade|Marks',
     '满分|总分|制|最高|排名|scale|out of|max|rank|total',
   ),
@@ -188,14 +188,20 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Ongoing|Present|Project ongoing|Currently working on this project|In progress',
   ),
   'projects.description': s(
-    '项目描述|项目内容|项目简介|项目介绍|项目职责|项目成果|项目业绩|项目经历描述|主要工作',
-    'Project description|Project details|Project summary|Project overview|Description|Responsibilities|Outcomes|Describe the project',
+    '项目描述|项目内容|项目简介|项目介绍|项目职责|项目经历描述|主要工作',
+    'Project description|Project details|Project summary|Project overview|Description|Responsibilities|Describe the project',
   ),
   // What the applicant did in the project, asked apart from what the project was: drafted from the role and the
   // description, written only when the applicant says so. A plain 项目职责 stays the description, filled as before.
   'projects.duties': s(
     '项目中职责|项目中的职责|项目中承担的职责|个人职责|本人职责|个人负责内容|本人负责内容|你在项目中的职责|你在项目中负责什么|承担工作',
     'Your responsibilities in the project|Your responsibilities|Your contribution|Your contributions|What was your contribution|What did you do on this project|My responsibilities|Personal contribution',
+  ),
+  // What came of it, asked apart from what the project was: drafted from the sentences of the description that say so.
+  // With no box for the description beside it, it is the description after all (classifyAll).
+  'projects.outcomes': s(
+    '项目成果|项目业绩|项目成绩|项目中成果|项目中的成果|项目取得的成果|取得成果|取得的成果|主要成果|个人成果|项目收获',
+    'Project outcomes|Outcomes|Project results|Results|Project achievements|What was the outcome|What were the results|Impact',
   ),
   'projects.link': s(
     '项目链接|项目地址|项目网址|项目主页|作品链接|代码链接|仓库地址',

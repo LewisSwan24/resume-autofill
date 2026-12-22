@@ -22,8 +22,25 @@ describe('longTextKindOf', () => {
     expect(longTextKindOf('answers.strengths')).toBe('strengths');
     expect(longTextKindOf('answers.careerPlan')).toBe('careerPlan');
     expect(longTextKindOf('projects.duties')).toBe('projectDuties');
+    expect(longTextKindOf('projects.outcomes')).toBe('projectOutcomes');
     expect(longTextKindOf('misc.selfIntroduction')).toBe('selfEvaluation');
     expect(longTextKindOf('contact.email')).toBeNull();
+  });
+});
+
+describe('project outcomes', () => {
+  const outcome = (base: Resume, description: string) =>
+    draftLongText('projectOutcomes', { ...base, projects: [{ ...base.projects[0]!, description }] }, { entryIndex: 0 })?.text ?? null;
+
+  it('are the sentences that say what came of it, word for word and in their order', () => {
+    expect(outcome(zh, '做了一个示例工具，负责前端。上线后有 200 人使用。页面用 3.5 版的框架写成。整理时间缩短了 40%。')).toBe('上线后有 200 人使用。整理时间缩短了 40%。');
+    expect(outcome(en, '- Built a sample tool with version 3.5 of a framework.\n- Reduced sorting time by 40.5%\n- Wrote the docs.')).toBe('Reduced sorting time by 40.5%.');
+  });
+
+  it('are none when the description tells only of the work', () => {
+    expect(outcome(zh, '做了一个示例工具，负责前端和数据整理。')).toBeNull();
+    expect(outcome(en, 'Built a sample tool in 3 weeks.')).toBeNull();
+    expect(outcome(zh, '')).toBeNull();
   });
 });
 

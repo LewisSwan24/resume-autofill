@@ -143,6 +143,7 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
     ['answers.coverLetter', 'answers.whyUs', 'answers.strengths', 'answers.careerPlan'].map((key) => [key, DRAFT_KEYS]),
   ),
   'projects.duties': ['projects.role', 'projects.description'],
+  'projects.outcomes': ['projects.description'],
   // With no works, a works card takes the portfolio link (the portfolio file goes as attachments.portfolio).
   'works.link': ['contact.portfolio'],
   // Worked out from the latest schooling when the applicant left it empty (derived() in values.ts).

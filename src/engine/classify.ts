@@ -15,7 +15,7 @@ import {
 } from '../dictionary';
 import { ABOUT_SOMEONE_ELSE } from '../dictionary/sections';
 import { FIELD_KEYS, getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
-import { assign } from './assign';
+import { assign, scopeKey } from './assign';
 import type { Classification, Control, FieldContext, FieldKey, SectionKey } from './types';
 
 export const FILL_THRESHOLD = 0.75;
@@ -419,8 +419,12 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   // "Visa type" over a list of kinds of visa (Student, Temporary Graduate…) is answered by the work-rights status,
   // unless another question on the page asks for that.
   const statusAsked = assigned.some((cls) => cls.fieldKey === 'workRights.status');
+  // 项目成果 asks for the results only beside a box for the description. As a project's one long box it takes all of it.
+  const scopes = contexts.map((ctx, i) => scopeKey(ctx, assigned[i]!.section));
+  const described = new Set(scopes.filter((_, i) => assigned[i]!.fieldKey === 'projects.description'));
   return assigned.map((cls, i) => {
     const control = contexts[i]!.control;
+    if (cls.fieldKey === 'projects.outcomes' && !described.has(scopes[i]!)) return { ...cls, fieldKey: 'projects.description' as const };
     if (cls.fieldKey === 'contact.phone' && !hasCodeBox && takesDialCode(control.el)) return { ...cls, fieldKey: 'contact.phoneFull' as const };
     if (cls.fieldKey === 'workRights.visaType' && !statusAsked && listsChoices(control)) return { ...cls, fieldKey: 'workRights.status' as const };
     return cls;

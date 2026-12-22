@@ -810,16 +810,17 @@ export function toIntent(
           ? { kind: 'multi', display, items: [{ query, match }] }
           : { kind: 'choice', display, query, match };
       }
+      // 学位 is 学士, not 本科. Below that there is none to name.
+      const asksAward = def.key === 'education.degree' && locale === 'zh-CN' && /学位/.test(opts.askedAs ?? '') && !/学历/.test(opts.askedAs ?? '');
+      const award = asksAward ? DEGREE_AWARD_ZH[raw] : undefined;
       if (hasPickList(control)) {
+        const named = award ?? label;
         return control.multiple
-          ? { kind: 'multi', display: label, items: [{ query: label, match: (o) => matchOption(domain, raw, o) }] }
-          : { kind: 'choice', display: label, query: label, match: (o) => matchOption(domain, raw, o) };
+          ? { kind: 'multi', display: named, items: [{ query: named, match: (o) => matchOption(domain, raw, o) }] }
+          : { kind: 'choice', display: named, query: named, match: (o) => matchOption(domain, raw, o) };
       }
-      if (def.key === 'education.degree' && isTextLike(control) && locale === 'zh-CN' && /学位/.test(opts.askedAs ?? '') && !/学历/.test(opts.askedAs ?? '')) {
-        // 学位 typed out is 学士, not 本科. Below that there is none to name, and none is made up.
-        const award = DEGREE_AWARD_ZH[raw];
-        return award ? { kind: 'text', text: award } : null;
-      }
+      // Typed out, a degree there is no name for is not made up.
+      if (asksAward && isTextLike(control)) return award ? { kind: 'text', text: award } : null;
       return isTextLike(control) ? { kind: 'text', text: label } : null;
     }
     case 'list': {

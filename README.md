@@ -22,9 +22,11 @@ Download the file you need from [the latest release](https://github.com/LewisSwa
 4. Replace the two sample resumes with your own, or import a PDF or Word file.
 5. Open an application page and press the floating button.
 
+To update, export a backup first (profile page > Import / Export > **Export JSON**), unzip the new version into the same folder, replacing its files, and press **Reload** on the extension's card. Removing the extension, or loading a new folder, starts with no resumes.
+
 **Android 10 or later**
 
-Open `resume-autofill-<version>-android.apk` on the phone and allow the install. Versions up to 0.4.0 carry a test signature. The next version has a permanent one, and Android will ask you to uninstall the old app first, so export your resumes before you update.
+Open `resume-autofill-<version>-android.apk` on the phone and allow the install. From 0.5.0 the app carries a permanent signature. Versions up to 0.4.0 carry a test signature and cannot be updated in place: export all data in the old app, uninstall it, install the new one, and import the file on its first screen. Attachments are not in the exported file, so upload them again.
 
 ## Where it works
 

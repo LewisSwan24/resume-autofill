@@ -64,4 +64,18 @@ describe('draftNotes', () => {
   it('works for a first release, with no previous tag', () => {
     expect(draft({ previousTag: null })).toContain('- feat: recognise iCIMS forms');
   });
+
+  // Removing an extension deletes its storage, and an unpacked folder at another path is another extension with
+  // empty storage: the only update that keeps the resumes is the same folder reloaded, with an export beforehand.
+  it('updates the extension in its own folder, after an export, and never says removing it keeps the resumes', () => {
+    const notes = draft();
+    expect(notes).not.toMatch(/remove it first/i);
+    expect(notes).not.toContain('先移除旧的');
+    expect(notes).toContain('**Export JSON**');
+    expect(notes).toMatch(/same folder/);
+    expect(notes).toContain('**Reload**');
+    expect(notes).toContain('「导出 JSON」');
+    expect(notes).toContain('同一个文件夹');
+    expect(notes).toContain('重新加载');
+  });
 });

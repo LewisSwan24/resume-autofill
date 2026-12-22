@@ -3,11 +3,14 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 import {
   addEntry,
+  daysOf,
   enumOptions,
   getByPath,
   setByPath,
   setEndDate,
   toggleCurrent,
+  withDay,
+  withMonth,
   type ArrayModuleName,
   type FieldMeta,
   type ModuleMeta,
@@ -219,17 +222,29 @@ function InputField({ field, base, resume, issues, edit }: FieldProps) {
       break;
     }
     case 'month': {
-      const s = asString(value).slice(0, 7);
+      const stored = asString(value);
+      const s = stored.slice(0, 7);
+      const setEnd = (v: string) => edit((r) => setByPath(r, base, setEndDate(getByPath(r, base) as never, v)));
       control = field.currentKey ? (
-        <div className="m-end-date">
+        <div className={field.optionalDay ? 'm-end-date m-end-date--day' : 'm-end-date'}>
           <input
             className="m-input"
             type="month"
             value={s}
             disabled={current}
             {...aria}
-            onChange={(e) => edit((r) => setByPath(r, base, setEndDate(getByPath(r, base) as never, e.target.value)))}
+            onChange={(e) => setEnd(field.optionalDay ? withMonth(stored, e.target.value) : e.target.value)}
           />
+          {field.optionalDay ? (
+            <select className="m-input" value={stored.slice(8)} disabled={current || !s} aria-label={t('options.optionalDay')} onChange={(e) => setEnd(withDay(stored, e.target.value))}>
+              <option value="">{t('options.optionalDay')}</option>
+              {daysOf(s).map((d) => (
+                <option key={d} value={d}>
+                  {Number(d)}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <label className="m-check">
             <input
               type="checkbox"

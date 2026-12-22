@@ -16,6 +16,7 @@ import { toSimplified } from '../../../../src/dictionary/normalize';
 import { draftToResume, refusedPaths } from '../../../../src/import/draft';
 import type { Draft, DraftField } from '../../../../src/import/parse';
 import { ResumeSchema, type Locale, type Profile, type Resume } from '../../../../src/schema';
+import { isMonthOf } from '../../../../src/schema/optionalDay';
 import { describePath } from './paths';
 import { toDraft, type ReviewState } from './review';
 
@@ -152,7 +153,7 @@ interface InternalPlan extends MergePlan {
 }
 
 function compare(path: string, target: string, incoming: unknown, existing: unknown): PlannedChange {
-  const kind: ChangeKind = isEmptyValue(existing) ? 'fill' : normal(existing) === normal(incoming) ? 'same' : 'conflict';
+  const kind: ChangeKind = isEmptyValue(existing) ? 'fill' : normal(existing) === normal(incoming) || isMonthOf(incoming, existing) ? 'same' : 'conflict';
   return { path, target, kind, incoming: asText(incoming), existing: asText(existing) };
 }
 

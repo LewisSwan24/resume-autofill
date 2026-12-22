@@ -32,6 +32,8 @@ export interface FieldMeta {
   enumDomain?: string;
   /** On an end-date field: the boolean key (`current`) that the "至今 / Present" checkbox toggles. */
   currentKey?: string;
+  /** On a month field: a day may be given too. Some forms ask for the day of a graduation. */
+  optionalDay?: true;
 }
 
 export type ModuleName =
@@ -72,7 +74,7 @@ const f = (
   key: string,
   labelName: string,
   input: InputKind,
-  extra: { enumDomain?: string; currentKey?: string } = {},
+  extra: Pick<FieldMeta, 'enumDomain' | 'currentKey' | 'optionalDay'> = {},
 ): FieldMeta => ({ key, labelKey: `options.field.${labelName}`, input, ...extra });
 
 const text = (key: string, labelName = key) => f(key, labelName, 'text');
@@ -145,7 +147,7 @@ export const MODULES: readonly ModuleMeta[] = [
     text('school'), text('schoolEn'), text('country'), text('city'),
     select('degree', 'degree'), select('educationType', 'educationType'),
     text('major'), text('minor'), text('department'),
-    month('startDate'), endMonth(),
+    month('startDate'), { ...endMonth(), optionalDay: true },
     text('gpa'), text('gpaScale'), text('ranking'),
     area('courses'), text('thesis'), area('honors'),
   ]),

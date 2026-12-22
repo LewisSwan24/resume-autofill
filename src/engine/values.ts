@@ -6,6 +6,7 @@ import type { FileData, FillIntent, OptionMatch, OptionMatcher } from '../driver
 import type { GenderAnswer, LanguageEntry, Locale, Region, Resume } from '../schema';
 import { LANGUAGE_TEST_LABELS, isLanguageTestCode } from '../schema/languageTests';
 import { getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
+import { endLike } from '../schema/optionalDay';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
 import type { Control, FieldKey, OptionInfo, SectionKey } from './types';
@@ -279,8 +280,9 @@ function periodOf(entry: Record<string, unknown>, source: string): ResolvedValue
 
 function periodText(start: string, end: string, locale: Locale): string | null {
   if (!end) return null;
-  if (locale === 'zh-CN') return `${start.replaceAll('-', '.')}-${end === STILL_GOING ? '至今' : end.replaceAll('-', '.')}`;
-  return `${start} - ${end === STILL_GOING ? 'Present' : end}`;
+  const last = endLike(start, end);
+  if (locale === 'zh-CN') return `${start.replaceAll('-', '.')}-${end === STILL_GOING ? '至今' : last.replaceAll('-', '.')}`;
+  return `${start} - ${end === STILL_GOING ? 'Present' : last}`;
 }
 
 const ASKS_PER_YEAR = /年薪|[（(]\s*年\s*[)）]|每年|annual|per annum|p\.\s?a\.|yearly|per year|a year/i;

@@ -9,6 +9,7 @@ import { domainFor, entryFieldText, optionLabel, resolveValue } from '../../../.
 import type { Language } from '../../../../src/i18n';
 import type { Locale, Profile, Region, Resume } from '../../../../src/schema';
 import { getFieldKeyDef } from '../../../../src/schema/fieldKeys';
+import { endLike } from '../../../../src/schema/optionalDay';
 import { resolveFillResume } from '../home/summary';
 import { mt } from '../i18n';
 import type { FillLanguage } from '../store/appStateStore';
@@ -87,7 +88,7 @@ function regionText(region: Region | undefined, lang: Lang): string {
 function periodText(entry: { startDate?: string | null; endDate?: string | null; current?: boolean }, locale: Locale): string | null {
   const start = (entry.startDate ?? '').trim();
   if (!start) return null;
-  const endRaw = (entry.endDate ?? '').trim();
+  const endRaw = endLike(start, (entry.endDate ?? '').trim());
   const now = !endRaw && entry.current === true;
   if (!endRaw && !now) return null;
   if (locale === 'zh-CN') return `${start.replaceAll('-', '.')}-${now ? '至今' : endRaw.replaceAll('-', '.')}`;

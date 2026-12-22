@@ -7,6 +7,7 @@ import { extractPdf, type PdfLoader } from '../../../../src/import/extract/pdf';
 import type { ExtractFailure, ExtractResult } from '../../../../src/import/extract/types';
 import { parseResume } from '../../../../src/import/parse';
 import { cleanLines } from '../../../../src/import/parse/clean';
+import '../../../../src/import/pdfCompat';
 import { detectLanguage } from './language';
 import { pdfAssetUrls } from './pdfAssets';
 import { sniffFile } from './sniff';

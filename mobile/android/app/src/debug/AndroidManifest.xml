@@ -8,5 +8,7 @@
                 <action android:name="app.raf.dev.debug.RESCHEDULE" />
             </intent-filter>
         </receiver>
+        <!-- A text field over the lock screen, for the resume keyboard's lock screen test. -->
+        <activity android:name=".DebugLockedFieldActivity" android:exported="true" android:showWhenLocked="true" />
     </application>
 </manifest>

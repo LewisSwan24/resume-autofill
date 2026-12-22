@@ -27,5 +27,7 @@ export default defineConfig({
     { name: 'store', testDir: 'tests/store', timeout: 180_000 },
     // Real-page samples from fixtures/captured, offline (`pnpm test:captured`). Not committed, so kept apart.
     { name: 'captured', testDir: 'tests/captured', timeout: 120_000 },
+    // The released Chrome zips, updated in place (RAF_PREV_ZIP, RAF_CAND_ZIP). Not part of `pnpm e2e`.
+    { name: 'packaged', testDir: 'tests/packaged', timeout: 300_000 },
   ],
 });

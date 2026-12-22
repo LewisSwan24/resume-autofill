@@ -64,6 +64,23 @@ const EN = `${PAGE}
 <div class="row"><span>Example University</span><span>2014 - 2017</span></div>
 <p>Bachelor of Science</p>`;
 
+/** Dates in a narrow column of their own, projects done for a course, and a list of courses under the degree. */
+const ZH_COURSES = `${PAGE}
+<style>.side { display: grid; grid-template-columns: 34mm 1fr; column-gap: 6mm; } .side p { margin: 1pt 0; }</style>
+<h1>李四</h1>
+<p>电话：13900139000　邮箱：lisi@example.com</p>
+<h2>教育经历</h2>
+<div class="side"><p>2022.09 – 2026.06</p><p><b>河谷大学</b>　视觉传达　本科</p></div>
+<p>主修课程：人机交互、设计心理学、信息可视化</p>
+<h2>课程项目</h2>
+<div class="side"><p>2024.03 – 2024.06</p><p><b>纸船：记录河流的小程序</b></p></div>
+<p>负责全部交互设计与可用性测试</p>
+<div class="side"><p>2024.09 – 2024.12</p><p><b>夜灯：给老人的提醒卡片</b></p></div>
+<p>访谈六位用户，完成三轮原型测试</p>
+<h2>工作经历</h2>
+<div class="side"><p>2025.07 – 2025.09</p><p><b>晨光设计</b>　实习设计师</p></div>
+<p>参与品牌网站改版</p>`;
+
 // Chinese headings and an English body, about as much of each (a Han character counts as four letters).
 const MIXED = `${PAGE}
 <h1>张三 Zhang San</h1>
@@ -176,6 +193,7 @@ async function pdf(name: string, html: string): Promise<void> {
 }
 await pdf('zh-zhangsan.pdf', ZH);
 await pdf('zh-zhangsan-3pages.pdf', ZH_3PAGES);
+await pdf('zh-courses.pdf', ZH_COURSES);
 await pdf('en-sample.pdf', EN);
 await pdf('mixed.pdf', MIXED);
 await pdf('no-match.pdf', NO_MATCH);

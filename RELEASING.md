@@ -8,7 +8,9 @@ does it.
 ## Steps
 
 1. Set the version in `package.json`, `mobile/package.json`, `mobile/package-lock.json` (two places) and the default
-   in `mobile/android/app/build.gradle`, and merge that to `main` with both CI workflows green.
+   in `mobile/android/app/build.gradle`, and merge that to `main` with both CI workflows green. Then try it out with a
+   rehearsal tag (last section) and start the **Device tests** workflow by hand with that tag as the candidate: it runs
+   the core phone tests on an emulator and updates the last release to the rehearsal.
 2. Tag the commit on `main` and push the tag:
 
    ```powershell

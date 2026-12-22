@@ -21,11 +21,14 @@ export const test = base.extend<ExtensionFixtures>({
   // Extensions need a persistent context and the full (new-headless) Chromium,
   // not the headless shell: hence channel 'chromium'.
   context: async ({ headless, browserLang }, use) => {
+    // RAF_CHROME names another Chrome to run in, such as the oldest one we promise. Its new headless mode has to be
+    // asked for by hand: Playwright's own switch would start the old one, which has no extensions.
+    const old = process.env.RAF_CHROME;
     const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium',
+      ...(old ? { executablePath: old } : { channel: 'chromium' }),
       // `headless` is Playwright's built-in option (false with --headed); HEADED=1 also forces a window.
-      headless: headless && !process.env.HEADED,
-      args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, ...(browserLang ? [`--lang=${browserLang}`] : [])],
+      headless: headless && !process.env.HEADED && !old,
+      args: [...(old ? ['--headless=new'] : []), `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, ...(browserLang ? [`--lang=${browserLang}`] : [])],
       ...(browserLang ? { locale: browserLang } : {}),
     });
     await use(context);
@@ -33,6 +36,8 @@ export const test = base.extend<ExtensionFixtures>({
   },
   serviceWorker: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    // An old Chrome hands the worker over a moment before its extension API is there.
+    await base.expect.poll(() => worker.evaluate(() => typeof chrome !== 'undefined' && !!chrome.storage?.local), { timeout: 10_000 }).toBe(true);
     await use(worker);
   },
   extensionId: async ({ serviceWorker }, use) => {

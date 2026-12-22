@@ -303,7 +303,7 @@ function ownTitle(block: Element): string | null {
  */
 const sameTitle = (a: string | null, b: string | null): boolean => a === null || b === null || a === b;
 
-function findAddButtons(root: Element): readonly Element[] {
+export function findAddButtons(root: Element): readonly Element[] {
   return remember('addButtons', root, readAddButtons);
 }
 

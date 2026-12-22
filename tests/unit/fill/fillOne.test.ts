@@ -51,3 +51,28 @@ describe('a run limited to some boxes', () => {
     expect(run.report.fields.map((f) => f.fieldId)).toEqual([idFor(box('em'))]);
   });
 });
+
+describe('one box for all the skills', () => {
+  const skills = (rest = '') => {
+    document.body.innerHTML = `<form><h2>基本信息</h2><div><label for="nm">姓名</label><input id="nm"></div>
+      <h2>专业技能</h2><div><label for="sk">技能</label><input id="sk"></div>${rest}</form>`;
+  };
+
+  it('is filled with the list, and no skill is reported as left out', async () => {
+    skills();
+    const { report } = await runFill(document, { resume: zh, files }, { idFor });
+    expect(box('sk').value).toBe('Python、TypeScript、SQL');
+    expect(report.fields.find((f) => f.fieldKey === 'skills.name')).toMatchObject({ outcome: 'filled' });
+    expect(report.fields.find((f) => f.fieldKey === 'skills.name')).not.toHaveProperty('entry');
+    expect((report.entries ?? []).filter((e) => e.section === 'skills')).toEqual([]);
+  });
+
+  it('is filled the same way on its own, unless its row asks for a level too', async () => {
+    skills();
+    await fillOneField(document, { resume: zh, files }, idFor(box('sk')), 'skills.name', { idFor });
+    expect(box('sk').value).toBe('Python、TypeScript、SQL');
+    skills('<div><label for="lv">熟练程度</label><input id="lv"></div>');
+    await fillOneField(document, { resume: zh, files }, idFor(box('sk')), 'skills.name', { idFor });
+    expect(box('sk').value).toBe('Python');
+  });
+});

@@ -372,6 +372,8 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
 
   // Each row says which entry of its section it belongs to, and each entry what became of it.
   for (const [i, r] of results.entries()) {
+    // One box holding every skill belongs to no single entry.
+    if (r.fieldKey === 'skills.name' && r.source?.includes('+')) continue;
     const entry = entryOf.get(r.fieldId);
     if (entry !== undefined && r.entry === undefined) results[i] = { ...r, entry };
   }
@@ -431,6 +433,7 @@ export async function fillOneField(
   const cls: Classification = { ...scan.classifications[i]!, fieldKey, confidence: 1 };
   const plan = planFill([ctx], [cls], payload.resume, payload.files, {
     sensitiveFields: 'fill',
+    page: scan.classifications.map((c, j) => (j === i ? cls : c)),
     ...(payload.answerTemplates ? { answerTemplates: payload.answerTemplates } : {}),
     job: jobContextOf(doc),
     ...(doc.title ? { pageTitle: doc.title } : {}),

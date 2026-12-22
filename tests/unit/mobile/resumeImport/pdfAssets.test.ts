@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { pdfWorkerSource } from '../../../../scripts/pdfWorker';
 import { localPdfAssets } from '../../../../mobile/app/vite/localPdfAssets';
 import { PDF_ASSET_DIR, PDF_WORKER_FILE, pdfAssetUrls } from '../../../../mobile/app/src/resumeImport/pdfAssets';
 
@@ -75,13 +76,12 @@ describe('pdf.js assets', () => {
     expect(pdfAssetUrls('http://127.0.0.1:5173/app/').worker).toBe('http://127.0.0.1:5173/app/pdfjs/pdf.worker.min.mjs');
   });
 
-  it('the plugin emits the legacy worker at pdfjs/pdf.worker.min.mjs, byte for byte', async () => {
+  it('the plugin emits the shared worker (legacy build, with what old WebViews lack) at pdfjs/pdf.worker.min.mjs', async () => {
     const files = await emitted();
     const worker = files.filter((f) => f.fileName === 'pdfjs/pdf.worker.min.mjs');
     expect(worker).toHaveLength(1);
     expect(worker[0]!.type).toBe('asset');
-    const expected = readFileSync(path.join(PDFJS, 'legacy', 'build', 'pdf.worker.min.mjs'));
-    expect(Buffer.from(worker[0]!.source).equals(expected)).toBe(true);
+    expect(Buffer.from(worker[0]!.source).toString('utf8')).toBe(pdfWorkerSource(PDFJS));
   });
 
   it('the plugin emits every .bcmap under pdfjs/cmaps/, including UniGB-UCS2-H.bcmap', async () => {
@@ -103,7 +103,7 @@ describe('pdf.js assets', () => {
 
     const worker = await request(handler, '/pdfjs/pdf.worker.min.mjs');
     expect(worker.res.headers['content-type']).toBe('text/javascript');
-    expect(worker.res.body!.equals(readFileSync(path.join(PDFJS, 'legacy', 'build', 'pdf.worker.min.mjs')))).toBe(true);
+    expect(worker.res.body!.toString('utf8')).toBe(pdfWorkerSource(PDFJS));
 
     for (const url of [
       '/pdfjs/cmaps/../package.json',

@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { defineConfig } from 'wxt';
+import { pdfWorkerSource } from './scripts/pdfWorker';
 import { dropRecorder, recorderPermissions } from './src/capture/build';
 
 // The PDF reader's worker and its font tables, in the package: nothing is fetched at run time.
@@ -13,7 +14,7 @@ export default defineConfig({
   hooks: {
     'entrypoints:found': (wxt, infos) => dropRecorder(infos, wxt.config.mode),
     'build:publicAssets': (_wxt, assets) => {
-      assets.push({ absoluteSrc: path.join(pdfjsRoot, 'build', 'pdf.worker.min.mjs'), relativeDest: 'pdfjs/pdf.worker.min.mjs' });
+      assets.push({ contents: pdfWorkerSource(pdfjsRoot), relativeDest: 'pdfjs/pdf.worker.min.mjs' });
       for (const name of readdirSync(path.join(pdfjsRoot, 'cmaps'))) {
         if (name.endsWith('.bcmap')) assets.push({ absoluteSrc: path.join(pdfjsRoot, 'cmaps', name), relativeDest: `pdfjs/cmaps/${name}` });
       }

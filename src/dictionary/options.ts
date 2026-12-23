@@ -1,8 +1,9 @@
 // Option dictionary lookup and the option matcher used when filling select / radio / checkbox controls.
 import type { OptionMatch } from '../drivers/types';
 import type { OptionInfo } from '../engine/types';
-import { OPTION_SYNONYMS } from './optionData';
+import { OPTION_SYNONYMS, SAYS_MORE } from './optionData';
 import { compactKey, containsPhrase, hasCjk, normalizeLabel } from './normalize';
+import { HEDGES, isOnlyThisCode, saysOnly } from './sameAnswer';
 import { labelSimilarity } from './similarity';
 
 export { OPTION_SYNONYMS };
@@ -118,22 +119,42 @@ function result(hits: Cand[], confidence: number): OptionMatch | null {
 
 const NONE: OptionMatch = { status: 'none' };
 
+/** Codes whose options often repeat the question after the yes or no. */
+const REPEATS_THE_QUESTION: ReadonlySet<string> = new Set(['yesNo', 'diversity']);
+/** 不愿透露性别, "Prefer not to disclose my gender": declining says nothing, whatever it goes on to name. */
+const DECLINES: ReadonlySet<string> = new Set(['undisclosed', 'prefer_not_to_say']);
+/** 是，但不愿透露: it has answered already. */
+const ANSWERS_FIRST = /^(?:是|有|否|无|男|女|(?:yes|no|male|female)(?![a-z]))|但|(?<![a-z])but(?![a-z])/;
+
 /** Tier (a): options equal to a synonym of `code`, then synonym containment guarded against other codes. */
-function matchSynonymGroup(domain: string, code: string, cands: Cand[]): OptionMatch | null {
+function matchSynonymGroup(domain: string, code: string, text: string, cands: Cand[]): OptionMatch | null {
   const idx = domainIndex(domain)!;
   const own = idx.keys.get(code)!;
-  const exact = result(cands.filter((c) => own.has(c.key)), CONF_SYNONYM);
-  if (exact) return exact;
+  const more = new Set((SAYS_MORE[domain]?.[code] ?? []).map(compactKey));
+  const exact = cands.filter((c) => own.has(c.key));
+  // 丈夫 is read as a spouse, and a spouse is not known to be a husband. The resume's own word is another matter.
+  const plain = exact.filter((c) => !more.has(c.key) || c.key === compactKey(text));
+  if (plain.length > 0) return result(plain, CONF_SYNONYM);
+  if (exact.length > 0) return exact.length === 1 ? NONE : result(exact, CONF_SYNONYM);
 
-  const synNorms = OPTION_SYNONYMS[domain]![code]!.map(normalizeLabel).filter((n) => {
-    return hasCjk(n) ? [...n].length >= 2 : n.length >= 4;
-  });
+  const synNorms = OPTION_SYNONYMS[domain]![code]!.filter((s) => !more.has(compactKey(s))).map(normalizeLabel);
+  const long = synNorms.filter((n) => (hasCjk(n) ? [...n].length >= 2 : n.length >= 4));
   const hits = cands.filter((c) => {
     const owners = idx.owners.get(c.key);
     if (owners && !owners.has(code)) return false; // the option is another code's label
-    return synNorms.some((syn) => containmentRatio(c.norm, syn) > 0 && hasNegation(c.norm) === hasNegation(syn));
+    if (!long.some((syn) => containmentRatio(c.norm, syn) > 0 && hasNegation(c.norm) === hasNegation(syn))) return false;
+    if (DECLINES.has(code)) return !ANSWERS_FIRST.test(c.norm);
+    return REPEATS_THE_QUESTION.has(domain) ? !HEDGES.test(c.norm) : isOnlyThisCode(c.norm, synNorms);
   });
   return result(hits, CONF_SYNONYM_CONTAINMENT);
+}
+
+/**
+ * Whether two labels are close enough to be one name, written longer or shorter. For telling an entry that is already on
+ * the page from one that is not, never for giving an answer: `matchOption` does that, and takes nothing that is only near.
+ */
+export function isNearName(a: string, b: string): boolean {
+  return compactKey(a) === compactKey(b) || containmentRatio(normalizeLabel(a), normalizeLabel(b)) > 0 || (a.length >= MIN_FUZZY_LENGTH && labelSimilarity(a, b) >= MIN_FUZZY);
 }
 
 /**
@@ -164,17 +185,10 @@ const DIAL_CODE = /^\+?(\d{1,4})$/;
  *   or an array (only the first element is considered; callers handle multi-select).
  * - Codes (and free text that is a synonym of exactly one code) use the domain's synonym group and never
  *   fall through to fuzzy matching. Free text cascades: exact → dial code → unique containment → fuzzy.
+ * - An option that says more than `value` is never chosen, however near it is (./sameAnswer.ts).
  * - Several equally good options yield `ambiguous`; the first option is never used as a fallback.
  * - Placeholders (`请选择`, `Select…`, empty value) and disabled options are never chosen.
  */
-const NAMES_A_SCHOOL = /大学|学院|university|college/;
-const ENDS_AS_A_SCHOOL = /(?:大学|学院|university|college)$/;
-const A_PART_OF_ONE = /学院|分校|校区|医学部|附|college|campus|school|institute/;
-/** 浙江大学 and 浙江大学城市学院 are two schools, however much of the name they share. */
-function isAPartOf(option: string, school: string): boolean {
-  return NAMES_A_SCHOOL.test(school) && option.length > school.length && option.includes(school) && A_PART_OF_ONE.test(option.replace(school, ''));
-}
-
 export function matchOption(
   domain: string | null,
   value: string | string[] | boolean,
@@ -200,7 +214,7 @@ export function matchOption(
   if (cands.length === 0) return NONE;
 
   if (code && effectiveDomain) {
-    const group = matchSynonymGroup(effectiveDomain, code, cands);
+    const group = matchSynonymGroup(effectiveDomain, code, text, cands);
     if (group) return group;
     // Codes never reach containment/fuzzy tiers; only a literal label equal to the text may still match.
     return result(cands.filter((c) => c.key === compactKey(text)), CONF_EXACT) ?? NONE;
@@ -221,8 +235,8 @@ export function matchOption(
 
   // (c) unique containment, length ratio ≥ 0.5
   const norm = normalizeLabel(text);
-  const contained = cands
-    .filter((c) => !isAPartOf(c.norm, norm) && !(ENDS_AS_A_SCHOOL.test(c.norm) && isAPartOf(norm, c.norm)))
+  const same = cands.filter((c) => saysOnly(text, options[c.index]!.label));
+  const contained = same
     .map((c) => ({ c, ratio: containmentRatio(c.norm, norm) }))
     .filter((x) => x.ratio > 0);
   if (contained.length > 0) {
@@ -231,8 +245,8 @@ export function matchOption(
   }
 
   // (d) fuzzy: ≥ 0.85 and clear of the runner-up by 0.1
-  if (norm.length >= MIN_FUZZY_LENGTH) {
-    const scored = cands.map((c) => ({ c, s: labelSimilarity(text, options[c.index]!.label) }));
+  if (same.length > 0 && norm.length >= MIN_FUZZY_LENGTH) {
+    const scored = same.map((c) => ({ c, s: labelSimilarity(text, options[c.index]!.label) }));
     const best = Math.max(...scored.map((x) => x.s));
     if (best >= MIN_FUZZY) {
       const near = scored.filter((x) => best - x.s < FUZZY_MARGIN);

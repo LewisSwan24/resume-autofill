@@ -420,7 +420,7 @@ describe('runFill on entries the page already holds', () => {
   const selectCard = (n: number) => `
     <div class="entry"><h4>教育经历 ${n}</h4>
       <div class="row"><label for="s${n}">学校名称</label><select id="s${n}">
-        <option value="">请选择</option><option>星河理工大学（XHU）</option><option>晨光师范</option><option>他人大学</option>
+        <option value="">请选择</option><option>星河理工大学（XHU）</option><option>晨光师范大学（CNU）</option><option>他人大学</option>
       </select></div>
       <div class="row"><label for="m${n}">专业</label><input id="m${n}"></div>
     </div>`;
@@ -452,11 +452,11 @@ describe('runFill on entries the page already holds', () => {
   it('a second run takes a school it picked under the page’s wording as in place, and adds no card', async () => {
     const { clicks } = mountSelects();
     await runFill(document, { resume: aliased, files });
-    expect([picked('s1'), picked('s2')]).toEqual(['星河理工大学（XHU）', '晨光师范']);
+    expect([picked('s1'), picked('s2')]).toEqual(['星河理工大学（XHU）', '晨光师范大学（CNU）']);
     await runFill(document, { resume: aliased, files });
     expect(document.querySelectorAll('#edu .entry')).toHaveLength(2);
     expect(clicks).toEqual(['add']);
-    expect([picked('s1'), picked('s2')]).toEqual(['星河理工大学（XHU）', '晨光师范']);
+    expect([picked('s1'), picked('s2')]).toEqual(['星河理工大学（XHU）', '晨光师范大学（CNU）']);
   });
 
   it('asks the user to confirm a school picked from the site’s options under another name, and says what was picked', async () => {
@@ -465,7 +465,7 @@ describe('runFill on entries the page already holds', () => {
     const { report } = await runFill(document, { resume: aliased, files }, { idFor });
     const [s1, s2] = idsOf(idFor, 's1', 's2').map((id) => report.fields.find((f) => f.fieldId === id));
     expect(s1).toMatchObject({ outcome: 'needs_review', note: 'picked_other_name', value: '星河理工大学', observed: '星河理工大学（XHU）', entry: 0 });
-    expect(s2).toMatchObject({ outcome: 'needs_review', note: 'picked_other_name', observed: '晨光师范', entry: 1 });
+    expect(s2).toMatchObject({ outcome: 'needs_review', note: 'picked_other_name', observed: '晨光师范大学（CNU）', entry: 1 });
     // The pick stays on the page: the user confirms it, or changes it.
     expect(picked('s1')).toBe('星河理工大学（XHU）');
   });
@@ -487,7 +487,7 @@ describe('runFill on entries the page already holds', () => {
     (document.getElementById('s1') as HTMLSelectElement).selectedIndex = 3;
     await runFill(document, { resume: aliased, files });
     expect(clicks).toEqual(['add', 'add']);
-    expect([picked('s1'), picked('s2'), picked('s3')]).toEqual(['他人大学', '星河理工大学（XHU）', '晨光师范']);
+    expect([picked('s1'), picked('s2'), picked('s3')]).toEqual(['他人大学', '星河理工大学（XHU）', '晨光师范大学（CNU）']);
   });
 
   it('reports every field of a card it leaves alone, as an entry already there', async () => {

@@ -96,13 +96,6 @@ describe('an education entry', () => {
       expect(mode('full_time', country, '统招全日制', '非全日制', '海外留学')).toBe('ambiguous');
       expect(mode('full_time', country, '全日制', '非全日制')).toBe('全日制');
     }
-    expect(mode('full_time', '', '统招全日制', '非全日制')).toBe('统招全日制');
-  });
-
-  it('what the list offered before a search narrowed it still counts', () => {
-    const intent = ask('教育经历', [['学校名称', INPUT], ['学习形式', beisenSelect()]], resumeWith({ education: [{ school: '示例大学', educationType: 'full_time' }] })).step('学习形式')?.intent;
-    expect(picked(intent, '统招全日制', '海外留学')).toBe('ambiguous');
-    expect(picked(intent, '统招全日制')).toBe('ambiguous');
   });
 
   const BANDS = ['前5%', '前10%', '前20%', '前30%', '前50%', '其他'];

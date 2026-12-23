@@ -434,11 +434,11 @@ test('with the keyboard open, scrolling stays where the finger left it, and the 
   await openModule(page, EDITABLE.find((m) => m.module === 'basics')!);
   const low = page.getByLabel('现居地 – 区 / 县', { exact: true });
   const high = page.getByLabel('姓', { exact: true });
+  const tall = await page.evaluate(() => window.innerHeight);
   await high.fill('Zhang');
   // Latin letters: the emulator's keyboard holds such a word as still being edited, and ending that is what makes an older
   // WebView scroll. With Chinese in the field it did not.
   await low.fill('example-district');
-  const tall = await page.evaluate(() => window.innerHeight);
   const cdp = await page.context().newCDPSession(page);
   // Real touches on what is on screen: a Playwright click would scroll the page itself first.
   const touch = async (target: Locator) => {
@@ -449,12 +449,22 @@ test('with the keyboard open, scrolling stays where the finger left it, and the 
     await cdp.send('Input.synthesizeTapGesture', { ...box, gestureSourceType: 'touch' });
   };
   const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  /** The keyboard slides in, and the page moves with it: wait until nothing has moved for two seconds. */
+  const settled = async () => {
+    let last = '';
+    let since = Date.now();
+    for (const until = since + 20_000; Date.now() < until && Date.now() - since < 2000; await sleep(250)) {
+      const now = await page.evaluate(() => `${window.innerHeight} ${window.scrollY}`);
+      if (now !== last) [last, since] = [now, Date.now()];
+    }
+  };
   const typeLowThenScrollUp = async () => {
+    await settled();
     await low.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await touch(low);
     await expect(low).toBeFocused();
     await expect.poll(() => page.evaluate(() => window.innerHeight), { timeout: 10_000, message: 'the keyboard is up' }).toBeLessThan(tall * 0.8);
-    await sleep(1000);
+    await settled();
     expect(await scrollY(), 'the field is far down the page').toBeGreaterThan(300);
     for (let i = 0; i < 20 && (await scrollY()) > 0; i++) {
       await device.shell('input swipe 60 700 60 1300 120');

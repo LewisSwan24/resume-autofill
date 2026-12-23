@@ -511,8 +511,10 @@ describe('privacy guards', () => {
 
     it('the chooser provider never writes to disk', () => {
       const source = code(read('ChooserStreamProvider.java'));
-      expect(source).toMatch(/createReliablePipe\(/);
+      // The WebView reads the bytes from memory, through a proxy file descriptor.
+      expect(source).toMatch(/openProxyFileDescriptor\(ParcelFileDescriptor\.MODE_READ_ONLY,/);
       expect(source).not.toMatch(/\bFileOutputStream\b|\bgetCacheDir\b|\bgetFilesDir\b|\bcreateTempFile\b|\bRandomAccessFile\b/);
+      expect(source).not.toMatch(/\bParcelFileDescriptor\.open\(|\bjava\.nio\.file\b|\bnew File\(|\bopenFileOutput\b|\bMODE_(?:READ_WRITE|WRITE_ONLY)\b/);
     });
   });
 

@@ -24,7 +24,7 @@ export const beisenSelect = (icon: string = ARROW, multi = false) =>
   );
 
 const SELECT = beisenSelect();
-const DATE = beisenSelect(CALENDAR);
+export const DATE = beisenSelect(CALENDAR);
 /** A box that takes several answers, shown as tags. */
 const MULTI = beisenSelect(ARROW, true);
 

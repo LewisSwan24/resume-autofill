@@ -9,6 +9,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+
 public class ChooserTokensTest {
     private final ChooserStreamProvider.Tokens tokens = new ChooserStreamProvider.Tokens();
 
@@ -31,6 +33,21 @@ public class ChooserTokensTest {
         tokens.clear();
         assertNull(tokens.open(token));
         assertNull(tokens.peek(token));
+    }
+
+    @Test
+    public void anEntryIsReadFromAnyPlace() {
+        // Chromium goes back to the start of a file before it sends it, and a form can be sent again.
+        ChooserStreamProvider.Entry entry = new ChooserStreamProvider.Entry(new byte[] {1, 2, 3, 4, 5}, "a.pdf", "application/pdf");
+        byte[] into = new byte[4];
+        assertEquals(4, entry.read(0, 4, into));
+        assertArrayEquals(new byte[] {1, 2, 3, 4}, into);
+        assertEquals(1, entry.read(4, 4, into));
+        assertEquals(5, into[0]);
+        assertEquals(2, entry.read(0, 2, into));
+        assertArrayEquals(new byte[] {1, 2}, Arrays.copyOf(into, 2));
+        assertEquals(0, entry.read(5, 4, into));
+        assertEquals(0, entry.read(1L << 40, 4, into));
     }
 
     @Test

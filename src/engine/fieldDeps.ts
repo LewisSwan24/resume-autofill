@@ -118,6 +118,12 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'basics.age': ['basics.birthDate'],
   'basics.isAdult': ['basics.birthDate'],
   'education.fullTimeStudent': ['education.startDate', 'education.endDate', 'education.current', 'education.educationType'],
+  // A list may say where the school was, how it was attended, or its other name: 海外留学生, 统招本科, 诺丁汉大学（英国）
+  // (schoolingOptions.ts).
+  'education.educationType': ['education.country'],
+  'education.degree': ['education.country', 'education.educationType'],
+  'education.school': ['education.country', 'education.schoolEn'],
+  'education.schoolEn': ['education.country', 'education.school'],
   'education.isHighest': ['education.degree', 'education.endDate', 'education.current'],
   'workRights.citizenOrResident': ['workRights.status', 'basics.nationality'],
   'workRights.citizen': ['workRights.status'],
@@ -143,6 +149,7 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
     ['answers.coverLetter', 'answers.whyUs', 'answers.strengths', 'answers.careerPlan'].map((key) => [key, DRAFT_KEYS]),
   ),
   'projects.duties': ['projects.role', 'projects.description'],
+  'projects.outcomes': ['projects.description'],
   // With no works, a works card takes the portfolio link (the portfolio file goes as attachments.portfolio).
   'works.link': ['contact.portfolio'],
   // Worked out from the latest schooling when the applicant left it empty (derived() in values.ts).

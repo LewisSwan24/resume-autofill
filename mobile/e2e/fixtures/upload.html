@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Device test page (fill browser): one file input, for the app's file chooser. No scripts, nothing is sent anywhere. -->
+<!-- Device test page (fill browser): two file inputs, for the app's file chooser and one-tap fill. No scripts. 提交 sends the form to this test server (/up), which writes down what arrived and answers 204, so the page stays. -->
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
@@ -8,14 +8,18 @@
     <style>
       body { font: 18px/1.5 system-ui, sans-serif; margin: 16px; }
       label { display: block; margin: 12px 0 4px; }
-      input { display: block; width: 100%; min-height: 48px; font: inherit; }
+      input, button { display: block; width: 100%; min-height: 48px; font: inherit; }
+      button { margin-top: 24px; }
     </style>
   </head>
   <body>
     <h1>上传附件</h1>
-    <form>
+    <form method="post" enctype="multipart/form-data" action="/up">
       <label for="cv">简历附件（PDF）</label>
       <input id="cv" name="cv" type="file" accept=".pdf,application/pdf" />
+      <label for="portfolio">作品集（PDF）</label>
+      <input id="portfolio" name="portfolio" type="file" accept=".pdf,application/pdf" />
+      <button id="send">提交</button>
     </form>
   </body>
 </html>

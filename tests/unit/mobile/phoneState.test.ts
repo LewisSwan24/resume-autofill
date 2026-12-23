@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedWithAnother, lockScreenUp } from '../../../mobile/e2e/phoneState';
+import { endedWithAnother, lockScreenUp, wordsInLog } from '../../../mobile/e2e/phoneState';
 
 // Shaped as `dumpsys window policy` prints it. `showing=` is only as new as the last time something asked.
 const policy = (showing: boolean, restricted: boolean) => `    KeyguardServiceDelegate
@@ -50,5 +50,30 @@ describe('why Android ended the app', () => {
     expect(endedWithAnother(`${at}Killing 6088:app.raf.dev/u0a192 (adj 0): stop app.raf.dev due to clear data`)).toBeNull();
     expect(endedWithAnother(`${at}Killing 77:com.example.app/u0a9 (adj 0): depends on provider com.google.android.gms/.P in dying proc com.google.android.gms (adj 0)`)).toBeNull();
     expect(endedWithAnother('')).toBeNull();
+  });
+});
+
+describe('private words in the device log', () => {
+  const words = ['13800000000', '张三'];
+  // As the screen reader the tests run over adb logs a row of the keyboard that is scrolled out of sight.
+  const reader = '12-23 08:13:01.730 27853 27853 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@1aa6e; packageName: app.raf.dev; text: +86 13800000000; error: null';
+
+  it('are not the app’s when the test’s own screen reader wrote them', () => {
+    expect(wordsInLog(reader, words)).toEqual([]);
+  });
+
+  it('are found in any other line, with the tag that wrote them and not the line itself', () => {
+    const app = '12-23 08:13:02.000 27666 27703 D ResumeKeyboard: entry 张三';
+    const pageLog = '12-23 08:13:02.100 27666 27703 I chromium: [INFO:CONSOLE(1)] "+86 13800000000", source: x (1)';
+    expect(wordsInLog([reader, app, pageLog].join('\r\n'), words)).toEqual(['张三, written by ResumeKeyboard', '13800000000, written by chromium']);
+  });
+
+  it('are found in a line that only names the screen reader', () => {
+    const line = '12-23 08:13:02.000 27666 27703 D ResumeKeyboard: AccessibilityNodeInfoDumper: 张三';
+    expect(wordsInLog(line, words)).toEqual(['张三, written by ResumeKeyboard']);
+  });
+
+  it('are found in a line with no tag to read', () => {
+    expect(wordsInLog('张三', words)).toEqual(['张三, written by an unknown tag']);
   });
 });

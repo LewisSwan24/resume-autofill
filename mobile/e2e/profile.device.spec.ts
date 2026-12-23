@@ -27,7 +27,7 @@ import { mt } from '../app/src/i18n';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
 import { ProfileSchema, ResumeSchema, type Resume } from '../../src/schema';
 import { PORTS, startServers, type TestServers } from './fixtures/server';
-import { endedWithAnother, lockScreenUp } from './phoneState';
+import { endedWithAnother, lockScreenUp, wordsInLog } from './phoneState';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The dev flavour's debug build (gradlew assembleDevDebug), or the APK that RAF_APK names.
@@ -81,19 +81,38 @@ test.afterEach(async ({}, info) => {
 });
 
 /**
+ * The app's own page. `page()` has no time limit of its own: given the WebView of a process that has just been stopped,
+ * it waited until the test's ten minutes were over, with the restarted app on Home all the while.
+ */
+async function appPage(timeout = 30_000): Promise<Page> {
+  const attached = (await device.webView({ pkg: PKG }, { timeout })).page();
+  attached.catch(() => undefined);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the app's WebView did not answer in ${timeout / 1000} s`)), timeout);
+  });
+  try {
+    return await Promise.race([attached, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Start the app; it shows onboarding on a first run, Home otherwise. Playwright can miss a new process's WebView, or
- * hand out the killed one's (its page then reports "closed"): start the app again and ask for the new one.
+ * hand out the killed one's (its page then reports "closed", or never answers): start the app again and ask for the
+ * new one.
  */
 async function launch(): Promise<Page> {
   for (let attempt = 0; ; attempt++) {
     await device.shell(`am force-stop ${PKG}`);
     await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
     try {
-      const page = await (await device.webView({ pkg: PKG }, { timeout: 15_000 })).page();
+      const page = await appPage(15_000);
       await page.getByRole('heading', { level: 1 }).first().waitFor();
       return page;
     } catch (error) {
-      if (attempt >= 3 || !/closed|waiting for event "webview"/i.test(String(error))) throw error;
+      if (attempt >= 3 || !/closed|waiting for event "webview"|did not answer/i.test(String(error))) throw error;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
@@ -775,7 +794,7 @@ test('open with: a Chinese PDF opened from another app, cold start in airplane m
     const uri = await pushToAppCache(path.join(IMPORT_FIXTURES, 'zh-zhangsan-3pages.pdf'), 'zh-zhangsan-3pages.pdf');
     const started = Date.now();
     await openWith(uri, MIME_PDF);
-    let page = await (await device.webView({ pkg: PKG })).page();
+    let page = await appPage();
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     const workers = new Set(page.workers().map((w) => w.url()));
@@ -2016,7 +2035,7 @@ async function fileBytes(name: string): Promise<Buffer> {
 /** Nothing of the sample resume anywhere in the device log: every tag, the keyboard's own process included. */
 async function expectCleanWholeLogcat() {
   const log = (await device.shell('logcat -d')).toString('utf8');
-  for (const word of KB_WORDS) expect(log.includes(word), `logcat holds ${word}`).toBe(false);
+  expect(wordsInLog(log, KB_WORDS), 'the device log holds the resume').toEqual([]);
 }
 
 /** Settings › 简历输入法. */
@@ -2420,7 +2439,7 @@ test('checklist: a PDF with dates in a side column goes to the top of the list, 
   await freshResume();
   const uri = await pushToAppCache(path.join(IMPORT_FIXTURES, 'zh-courses.pdf'), 'zh-courses.pdf');
   await openWith(uri, MIME_PDF);
-  const page = await (await device.webView({ pkg: PKG })).page();
+  const page = await appPage();
   const review = importDialog(page);
   await expect(review.getByRole('heading', { level: 1, name: REVIEW_TITLE })).toBeVisible({ timeout: 60_000 });
   await review.getByRole('radio', { name: '新建一份简历' }).click();

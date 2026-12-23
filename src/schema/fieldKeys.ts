@@ -201,6 +201,7 @@ export const FIELD_KEYS: FieldKeyDef[] = [
   def('answers.strengths', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
   def('answers.careerPlan', 'longtext', ['selfIntro', 'other', 'jobIntention'], { derived: true }),
   def('projects.duties', 'longtext', ['projects'], { derived: true }),
+  def('projects.outcomes', 'longtext', ['projects'], { derived: true }),
 
   ...module('attachments', ['attachments', 'other'], { resume: 'file', photo: 'file', transcript: 'file', portfolio: 'file' }),
 ];

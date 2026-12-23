@@ -309,6 +309,37 @@ test.describe('Beisen lists', () => {
     await expect(layers()).toHaveCount(0);
   });
 
+  // The list says it in its own words, which the search for the resume's words does not find.
+  test('an answer in the list’s own words is taken when the search finds nothing better', async () => {
+    await mountBeisen({ lists: { 学位: ['博士', '硕士', '学士', '无'] } });
+    const r = await page.evaluate(async () => {
+      const found = window.__raf.locate('学位');
+      const control = window.__raf.discover(document).find((c) => c.id === found.id)!;
+      return window.__raf.executeStep(
+        {
+          fieldId: found.id,
+          fieldKey: 'test.field',
+          confidence: 1,
+          label: found.label,
+          intent: {
+            kind: 'choice',
+            display: '本科',
+            query: '本科',
+            match: (options) => {
+              const index = options.findIndex((o) => o.label === '学士');
+              return index >= 0 ? { status: 'matched', index, confidence: 0.95 } : { status: 'none' };
+            },
+          },
+        },
+        control,
+        document,
+      );
+    });
+    expect(r).toMatchObject({ outcome: 'filled', observed: '学士' });
+    await expect(box('学位')).toHaveValue('学士');
+    await expect(layers()).toHaveCount(0);
+  });
+
   test('nothing fitting picks nothing and shuts the list', async () => {
     await mountBeisen({ lists: { 政治面貌: ['群众', '中共党员'] } });
     const r = await execIntent(page, '政治面貌', choice('共青团员'));

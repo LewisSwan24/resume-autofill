@@ -88,6 +88,7 @@ async function pickFromList(
   // view is not taken while the search may still turn up the answer itself.
   const search = panel.querySelector<HTMLInputElement>(LIST_SEARCH);
   if (!exact() && search && left() > 0) {
+    const near = m.status === 'matched' ? { label: options[m.index]!.info.label, m } : null;
     typeText(search, intent.query);
     await waitFor(
       () => {
@@ -97,6 +98,20 @@ async function pickFromList(
       },
       { timeout: within(SEARCH_MS, left), signal: ctx.signal, root: ctx.doc },
     );
+    // The list may say the answer in its own words, 学士 for 本科, which a search for the resume's words leaves out.
+    if (m.status === 'none' && near) {
+      emptied(search);
+      await waitFor(
+        () => {
+          options = visibleOptions(panel, OPTION);
+          const index = options.findIndex((o) => o.info.label === near.label);
+          if (index < 0) return null;
+          m = { ...near.m, index };
+          return true;
+        },
+        { timeout: within(OPEN_MS, left), signal: ctx.signal, root: ctx.doc },
+      );
+    }
   }
   if (m.status !== 'matched') {
     if (search) emptied(search);

@@ -8,6 +8,7 @@ import { LANGUAGE_TEST_LABELS, isLanguageTestCode } from '../schema/languageTest
 import { getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
+import { rankMatcher, studyModeMatcher } from './schoolingOptions';
 import type { Control, FieldKey, OptionInfo, SectionKey } from './types';
 
 
@@ -564,6 +565,8 @@ export interface IntentOptions {
   files?: Record<string, FileData>;
   /** The home address, to tell which of several places of one name is meant. */
   home?: Region;
+  /** The country of the school the value is about, for a list that asks where the schooling was. */
+  schoolCountry?: string;
   /** How to answer a gender question that offers a way to decline. Without it: from the resume. */
   genderAnswer?: GenderAnswer;
   /** Optional autofill text formatting / interpolation preset. */
@@ -810,16 +813,19 @@ export function toIntent(
           ? { kind: 'multi', display, items: [{ query, match }] }
           : { kind: 'choice', display, query, match };
       }
+      // 学位 is 学士, not 本科. Below that there is none to name.
+      const asksAward = def.key === 'education.degree' && locale === 'zh-CN' && /学位/.test(opts.askedAs ?? '') && !/学历/.test(opts.askedAs ?? '');
+      const award = asksAward ? DEGREE_AWARD_ZH[raw] : undefined;
       if (hasPickList(control)) {
+        const named = award ?? label;
+        const match: OptionMatcher =
+          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schoolCountry ?? '') : (o) => matchOption(domain, raw, o);
         return control.multiple
-          ? { kind: 'multi', display: label, items: [{ query: label, match: (o) => matchOption(domain, raw, o) }] }
-          : { kind: 'choice', display: label, query: label, match: (o) => matchOption(domain, raw, o) };
+          ? { kind: 'multi', display: named, items: [{ query: named, match }] }
+          : { kind: 'choice', display: named, query: named, match };
       }
-      if (def.key === 'education.degree' && isTextLike(control) && locale === 'zh-CN' && /学位/.test(opts.askedAs ?? '') && !/学历/.test(opts.askedAs ?? '')) {
-        // 学位 typed out is 学士, not 本科. Below that there is none to name, and none is made up.
-        const award = DEGREE_AWARD_ZH[raw];
-        return award ? { kind: 'text', text: award } : null;
-      }
+      // Typed out, a degree there is no name for is not made up.
+      if (asksAward && isTextLike(control)) return award ? { kind: 'text', text: award } : null;
       return isTextLike(control) ? { kind: 'text', text: label } : null;
     }
     case 'list': {
@@ -881,6 +887,9 @@ export function toIntent(
           return hits.length > 1 ? { status: 'ambiguous', candidates: hits } : { status: 'none' };
         };
         return { kind: 'choice', display: `${text}届`, query: text, match };
+      }
+      if (def.key === 'education.ranking' && hasPickList(control) && !control.multiple) {
+        return { kind: 'choice', display: text, query: text, match: rankMatcher(text) };
       }
       if (def.key === 'contact.phone' && opts.dialCode && isTextLike(control)) {
         const shown = dialCodeShown(control.el);

@@ -1,7 +1,7 @@
 // Lists about schooling that do not say things the way a resume does. Many are written for the mainland's own system:
 // 统招 or 国内 is a statement about the school, which only the resume's country can back. An option that says more than the
-// resume does is never picked for it.
-import { matchOption } from '../dictionary';
+// resume does is never picked for it (../dictionary/sameAnswer.ts); here is what else the resume may say.
+import { matchOption, sameWords, withoutShortForm } from '../dictionary';
 import { livesInCountry, withoutCountry } from '../dictionary/places';
 import type { OptionMatch, OptionMatcher } from '../drivers/types';
 import type { Resume } from '../schema';
@@ -10,16 +10,34 @@ import type { OptionInfo } from './types';
 const NONE: OptionMatch = { status: 'none' };
 const taken = (index: number): OptionMatch => ({ status: 'matched', index, confidence: 1 });
 
-// ---- where the school was -------------------------------------------------------------------------------------------
+/** What the resume says of the school an answer is about, beside the answer itself. */
+export interface Schooling {
+  country: string;
+  /** full_time or part_time; empty when the resume does not say. */
+  mode: string;
+  /** The school under each of its names. */
+  names: string[];
+}
+
+const UNSAID: Schooling = { country: '', mode: '', names: [] };
+
+/** The school a resume path is about: education[1].educationType. */
+export function schoolingAt(resume: Resume, source: string): Schooling {
+  const e = resume.education[Number(/^education\[(\d+)\]/.exec(source)?.[1] ?? -1)];
+  return e ? { country: e.country, mode: e.educationType ?? '', names: [e.school, e.schoolEn].filter((n) => n.trim()) } : UNSAID;
+}
+
+// ---- where and how it was studied ----------------------------------------------------------------------------------
 
 /** 海外留学生, 留学, 境外院校: schooling outside the mainland. */
-const ABROAD = /留学|海外|境外|国外|国[（(]境[）)]外|overseas/i;
-/** 统招, 全国普通高等院校, 国内, 重点: a place in the mainland's own system. */
-const MAINLAND = /统招|统分|普招|普通|国内|大陆|重点|双一流|985|211|[一二三]本/;
-/** 自考, 函授, 在职, 双学位: ways of studying that a level or 非全日制 alone does not say. */
-const SAYS_MORE = /自考|自学考试|成人|成教|成考|函授|夜大|电大|网络|网教|远程|党校|专升本|双学/;
-/** 全国普通高等院校全日制, whole: the mainland's ordinary schooling, by how it was studied. */
-const ORDINARY = /^(?:全国)?普通高(?:等院校|等学校|等教育|校)(非)?全日制(?:教育)?$/;
+const ABROAD = /海外留学|留学|海外|境外|国外|国[（(]境[）)]外|overseas/gi;
+/** In the mainland, and no more than that. */
+const IN_CHINA = /国内|中国大陆|大陆|(?:全国)?普通高(?:等院校|等学校|等教育|校)/g;
+/** Full-time in the mainland is what these name. 重点, 一本 and 985 rank the school, which no resume here says. */
+const ORDINARY = /统招|统分|普招|普通(?!高中)/g;
+const FULL_TIME = /(?<!非)全日制|full[- ]time/gi;
+const PART_TIME = /非全日制|part[- ]time/gi;
+
 /** Neither the mainland nor plainly 留学: forms count these either way. */
 const EITHER_WAY = /香港|澳门|澳門|台湾|台灣|hong ?kong|maca[ou]|taiwan/i;
 
@@ -31,56 +49,89 @@ function whereStudied(country: string): Where {
   return livesInCountry(country, 'China') ? 'mainland' : 'abroad';
 }
 
-/** The match, unless its option says where the school was and the resume says otherwise, or does not say. */
-function backed(m: OptionMatch, options: OptionInfo[], where: Where): OptionMatch {
-  if (m.status !== 'matched') return m;
-  const label = options[m.index]!.label;
-  const says: Where = ABROAD.test(label) ? 'abroad' : MAINLAND.test(label) ? 'mainland' : null;
-  if (says === null || says === where) return m;
-  return where === null ? { status: 'ambiguous', candidates: [m.index] } : NONE;
+interface AddedWords {
+  /** The resume says so too. */
+  backed: RegExp[];
+  /** Those, and the ones it does not speak against. */
+  possible: RegExp[];
 }
 
-// ---- 学历 and 学位 ----------------------------------------------------------------------------------------------------
-
-/** The option for a degree from a school in `country`: 本科, or 统招本科 only where the resume backs it. */
-export function degreeMatcher(degree: string, country: string): OptionMatcher {
+/** The words a list may add to an answer. How it was studied is one only where that is not the answer itself. */
+function addedWords({ country, mode }: Schooling, asksMode = false): AddedWords {
   const where = whereStudied(country);
+  const is = (yes: boolean, unsaid: boolean): 'backed' | 'possible' | null => (yes ? 'backed' : unsaid ? 'possible' : null);
+  const home = is(where === 'mainland', where === null);
+  const full = is(mode === 'full_time', !mode);
+  const said: [RegExp, 'backed' | 'possible' | null][] = [
+    [IN_CHINA, home],
+    [ORDINARY, home && full && (home === 'backed' && full === 'backed' ? 'backed' : 'possible')],
+    [ABROAD, is(where === 'abroad', where === null)],
+    [FULL_TIME, asksMode ? null : full],
+    [PART_TIME, asksMode ? null : is(mode === 'part_time', !mode)],
+  ];
+  const of = (...kinds: string[]) => said.filter(([, kind]) => kind && kinds.includes(kind)).map(([words]) => words);
+  return { backed: of('backed'), possible: of('backed', 'possible') };
+}
+
+/**
+ * The option for `code` as the list words it, or with only such words beside it as the resume backs: 统招本科 for a
+ * full-time mainland degree. Where the resume leaves the matter open, the option is shown to the applicant and not taken.
+ */
+function withBacking(domain: string, code: string, { backed, possible }: AddedWords, alone = ''): OptionMatcher {
+  const without = (options: OptionInfo[], words: RegExp[]): OptionInfo[] =>
+    options.map((o) => {
+      const left = words.reduce((label, w) => label.replace(w, ''), o.label.normalize('NFKC'));
+      // 统招 by itself, on a list of study modes, is the mode.
+      return { ...o, label: /[\p{L}\p{N}]/u.test(left) || left === o.label ? left : alone };
+    });
   return (options) => {
-    const m = matchOption('degree', degree, options);
-    if (m.status === 'matched' && (SAYS_MORE.test(options[m.index]!.label) || /在职/.test(options[m.index]!.label))) return NONE;
-    return backed(m, options, where);
+    const said = matchOption(domain, code, options);
+    if (said.status !== 'none') return said;
+    const m = matchOption(domain, code, without(options, backed));
+    if (m.status !== 'none') return m;
+    const open = matchOption(domain, code, without(options, possible));
+    return open.status === 'matched' ? { status: 'ambiguous', candidates: [open.index] } : open;
   };
 }
 
-// ---- 学习形式 --------------------------------------------------------------------------------------------------------
+/** The option for a degree: 本科, or 统招本科 only where the resume backs it. */
+export const degreeMatcher = (degree: string, about: Schooling = UNSAID): OptionMatcher => withBacking('degree', degree, addedWords(about));
 
-/** The option for how a school in `country` was attended. */
-export function studyModeMatcher(mode: string, country: string): OptionMatcher {
-  const where = whereStudied(country);
+/** The option for how a school was attended. */
+export function studyModeMatcher(mode: string, about: Schooling = UNSAID): OptionMatcher {
+  const match = withBacking('educationType', mode, addedWords({ ...about, mode }, true), mode === 'full_time' ? '全日制' : '');
   return (options) => {
-    const labels = options.map((o) => o.label.replace(/\s+/g, ''));
-    const abroad = labels.flatMap((label, i) => (ABROAD.test(label) ? [i] : []));
-    if (where === 'abroad' && abroad.length > 0) return abroad.length === 1 ? taken(abroad[0]!) : { status: 'ambiguous', candidates: abroad };
-
-    const kept = labels.flatMap((label, i) => (ABROAD.test(label) || SAYS_MORE.test(label) ? [] : [i]));
-    const m = matchOption('educationType', mode, kept.map((i) => options[i]!));
-    if (m.status === 'matched') return backed({ ...m, index: kept[m.index]! }, options, where);
-    if (m.status === 'ambiguous') return { ...m, candidates: m.candidates.map((i) => kept[i]!) };
-    const ordinary = labels.findIndex((label) => {
-      const said = ORDINARY.exec(label);
-      return said !== null && (said[1] ? 'part_time' : 'full_time') === mode;
-    });
-    return ordinary >= 0 ? backed(taken(ordinary), options, where) : NONE;
+    if (whereStudied(about.country) === 'abroad') {
+      const abroad = options.flatMap((o, i) => (o.label.search(ABROAD) >= 0 ? [i] : []));
+      if (abroad.length > 0) return abroad.length === 1 ? taken(abroad[0]!) : { status: 'ambiguous', candidates: abroad };
+    }
+    return match(options);
   };
 }
 
 // ---- the school ----------------------------------------------------------------------------------------------------
 
-/** The school by its name, also where the list puts the school's own country beside it. */
-export function schoolMatcher(name: string, country: string): OptionMatcher {
+/**
+ * The school by one of its names in the resume, or by both, and with its own country or short form beside it. Any other name, however
+ * near, is another school.
+ */
+export function schoolMatcher(name: string, about: Schooling = UNSAID): OptionMatcher {
+  const names = [name, ...about.names.filter((n) => n !== name)];
+  const inBoth = names.flatMap((a) => names.flatMap((b) => (a === b ? [] : [`${a} ${b}`])));
   return (options) => {
-    const said = matchOption(null, name, options);
-    return said.status !== 'none' || !country.trim() ? said : matchOption(null, name, options.map((o) => ({ ...o, label: withoutCountry(o.label, country) })));
+    const plain = options.map((o) => {
+      const label = withoutShortForm(o.label, names);
+      return { ...o, label: about.country.trim() ? withoutCountry(label, about.country) : label };
+    });
+    for (const list of [options, plain]) {
+      for (const n of names) {
+        const m = matchOption(null, n, list);
+        if (m.status !== 'none') return m;
+      }
+      const both = list.flatMap((o, i) => (!o.disabled && inBoth.some((n) => sameWords(n, o.label)) ? [i] : []));
+      if (both.length > 0) return both.length === 1 ? taken(both[0]!) : { status: 'ambiguous', candidates: both };
+    }
+    return NONE;
   };
 }
 
@@ -122,7 +173,3 @@ export function rankMatcher(ranking: string): OptionMatcher {
     return said.status === 'matched' && said.confidence < SAID_OUTRIGHT ? NONE : said;
   };
 }
-
-/** The country of the school a resume path is about: education[1].educationType. */
-export const schoolCountryAt = (resume: Resume, source: string): string =>
-  resume.education[Number(/^education\[(\d+)\]/.exec(source)?.[1] ?? -1)]?.country ?? '';

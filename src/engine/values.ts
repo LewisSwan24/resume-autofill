@@ -1,6 +1,6 @@
 // Values: resume data for a field key (resolveValue) and its translation into a driver intent (toIntent).
 import { formatByPattern, isDatePattern } from './dateFormat';
-import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isPlaceholderOption, matchNumber, matchOption, namesOtherState, namesPlace, placeOptions, placeSpellings } from '../dictionary';
+import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isOnlyOf, isPlaceholderOption, matchNumber, matchOption, namesOtherState, namesPlace, placeOptions, placeSpellings } from '../dictionary';
 import { asksBesidesEnglish, asksPartScore, bestEnglish, isEnglishTest, languageNamed, languageOf, testOf, testsNamed } from './languageAsked';
 import type { FileData, FillIntent, OptionMatch, OptionMatcher } from '../drivers/types';
 import type { GenderAnswer, LanguageEntry, Locale, Region, Resume } from '../schema';
@@ -8,7 +8,7 @@ import { LANGUAGE_TEST_LABELS, isLanguageTestCode } from '../schema/languageTest
 import { getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
-import { degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher } from './schoolingOptions';
+import { degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher, type Schooling } from './schoolingOptions';
 import type { Control, FieldKey, OptionInfo, SectionKey } from './types';
 
 
@@ -565,8 +565,8 @@ export interface IntentOptions {
   files?: Record<string, FileData>;
   /** The home address, to tell which of several places of one name is meant. */
   home?: Region;
-  /** The country of the school the value is about, for a list that asks where the schooling was. */
-  schoolCountry?: string;
+  /** What the resume says of the school the value is about, for a list that says more than the value. */
+  schooling?: Schooling;
   /** How to answer a gender question that offers a way to decline. Without it: from the resume. */
   genderAnswer?: GenderAnswer;
   /** Optional autofill text formatting / interpolation preset. */
@@ -672,16 +672,27 @@ function otherPlace(options: OptionInfo[]): OptionMatch {
   return hits.length === 1 ? { status: 'matched', index: hits[0]!, confidence: 0.8 } : { status: 'none' };
 }
 
+/** 江苏省南京市 and 江苏/南京 without the wider places of the same address. Another province in front stays: it is another place. */
+function withoutWider(label: string, level: PlaceLevel, region: Region): string {
+  const wider = [region.country, region.province, level === 'district' ? region.city : ''].flatMap((p) => (p?.trim() ? [p.trim()] : []));
+  let left = label.trim();
+  for (const place of wider) {
+    const bare = place.replace(PLACE_WORD, '');
+    if (!bare || !left.startsWith(bare)) continue;
+    left = left.slice(bare.length).replace(/^(?:特别行政区|(?:壮族|回族|维吾尔)?自治区|省|市)?[/,，\s·-]*/, '');
+  }
+  return left;
+}
+
 /** On a list, the place itself comes first. A longer label has to end in it: 成都市第一中学 is a school. */
 function matchPlaceName(name: string, level: PlaceLevel, region: Region, options: OptionInfo[]): OptionMatch {
   const usable = options.flatMap((o, i) => (o.disabled || isPlaceholderOption(o) ? [] : [i]));
   const only = (hits: number[], confidence: number): OptionMatch | null =>
     hits.length === 1 ? { status: 'matched', index: hits[0]!, confidence } : null;
-  const lastPart = (label: string) => label.trim().split(/[/,，\s·-]+/).pop() ?? '';
   const found =
     only(usable.filter((i) => options[i]!.label.trim() === name.trim()), 0.95) ??
     only(usable.filter((i) => isSamePlace(name, options[i]!.label, level)), 0.92) ??
-    (hasCjk(name) ? only(usable.filter((i) => isSamePlace(name, lastPart(options[i]!.label), level)), 0.85) : null);
+    (hasCjk(name) ? only(usable.filter((i) => isSamePlace(name, withoutWider(options[i]!.label, level, region), level)), 0.85) : null);
   if (found) return found;
   const m = matchPlace(name, region, options);
   if (m.status !== 'matched' || !hasCjk(name)) return m;
@@ -741,12 +752,13 @@ function regionTextAsked(region: Region, locale: Locale, askedAs: string | undef
   return parts.length > 0 ? parts.join('') : regionText(region, locale);
 }
 
+const NAMES_A_LEVEL = /专科|大专|本科|学士|硕士|博士|研究生|bachelor|master|ph\.?d|doctor|postgraduate/i;
+const DEGREE_AWARD_ZH: Record<string, string> = { bachelor: '学士', master: '硕士', phd: '博士' };
+
 /**
  * Translate a resolved value into what a driver should do with `control`; null when the control cannot
  * take this kind of value (e.g. a file for a text box).
  */
-const DEGREE_AWARD_ZH: Record<string, string> = { bachelor: '学士', master: '硕士', phd: '博士' };
-
 export function toIntent(
   def: FieldKeyDef,
   raw: RawValue,
@@ -819,8 +831,8 @@ export function toIntent(
       if (hasPickList(control)) {
         const named = award ?? label;
         const match: OptionMatcher =
-          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schoolCountry ?? '')
-          : def.key === 'education.degree' ? degreeMatcher(raw, opts.schoolCountry ?? '')
+          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schooling)
+          : def.key === 'education.degree' ? degreeMatcher(raw, opts.schooling)
           : (o) => matchOption(domain, raw, o);
         return control.multiple
           ? { kind: 'multi', display: named, items: [{ query: named, match }] }
@@ -885,13 +897,14 @@ export function toIntent(
         if (!hasPickList(control)) return isTextLike(control) ? { kind: 'text', text: locale === 'zh-CN' ? `${text}届` : text } : null;
         const match: OptionMatcher = (options) => {
           const hits = options.flatMap((o, index) => (year.test(o.label) ? [index] : []));
-          if (hits.length === 1) return { status: 'matched', index: hits[0]!, confidence: 1 };
-          return hits.length > 1 ? { status: 'ambiguous', candidates: hits } : { status: 'none' };
+          // 2024届硕士 says a level as well, which may not be the applicant's.
+          if (hits.length === 1 && !NAMES_A_LEVEL.test(options[hits[0]!]!.label)) return { status: 'matched', index: hits[0]!, confidence: 1 };
+          return hits.length > 0 ? { status: 'ambiguous', candidates: hits } : { status: 'none' };
         };
         return { kind: 'choice', display: `${text}届`, query: text, match };
       }
       if ((def.key === 'education.school' || def.key === 'education.schoolEn') && hasPickList(control) && !control.multiple) {
-        return { kind: 'choice', display: text, query: text, match: schoolMatcher(text, opts.schoolCountry ?? '') };
+        return { kind: 'choice', display: text, query: text, match: schoolMatcher(text, opts.schooling) };
       }
       if (def.key === 'education.ranking' && hasPickList(control) && !control.multiple) {
         return { kind: 'choice', display: text, query: text, match: rankMatcher(text) };
@@ -919,6 +932,8 @@ export function toIntent(
       if (def.key === 'contact.addressProvince' && hasPickList(control) && !control.multiple) {
         const spellings = placeSpellings(text, opts.home?.country ?? '');
         const match: OptionMatcher = (options) => {
+          const both = options.flatMap((o, i) => (!o.disabled && isOnlyOf(o.label, spellings) ? [i] : []));
+          if (both.length === 1) return { status: 'matched', index: both[0]!, confidence: 1 };
           for (const spelling of spellings) {
             const m = matchOption(null, spelling, options);
             if (m.status !== 'none') return m;

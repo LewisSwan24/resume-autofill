@@ -3,6 +3,8 @@
 
 import { toSimplified } from './normalize';
 
+const HAN = /\p{Script=Han}/u;
+
 const COUNTRIES: readonly (readonly string[])[] = [
   ['Australia', 'AUS', 'AU', '澳大利亚', '澳洲'],
   ['New Zealand', 'NZL', 'NZ', '新西兰'],
@@ -11,7 +13,7 @@ const COUNTRIES: readonly (readonly string[])[] = [
   ['Canada', 'CAN', '加拿大'],
   ['China', 'CHN', 'PRC', 'P.R. China', "People's Republic of China", '中国', '中华人民共和国', '中国大陆'],
   ['Singapore', 'SGP', '新加坡'],
-  ['Hong Kong', 'HKG', '香港'],
+  ['Hong Kong', 'HKG', 'Hong Kong SAR', '香港', '中国香港'],
   ['India', 'IND', '印度'],
 ];
 
@@ -61,6 +63,37 @@ export function placeSpellings(name: string, homeCountry = ''): string[] {
   return [name, ...group.filter((n) => !same(n, name))];
 }
 
+const CAPITALS: Record<string, string> = {
+  sydney: 'NSW', melbourne: 'VIC', brisbane: 'QLD', perth: 'WA', adelaide: 'SA', hobart: 'TAS', darwin: 'NT', canberra: 'ACT',
+};
+
+/** "Sydney, NSW" and "Sydney NSW, Australia" for Sydney. Other cities share a name across states and countries. */
+export function capitalWithState(city: string, label: string): boolean {
+  const state = CAPITALS[city.trim().toLowerCase()];
+  if (!state || !label.trim().toLowerCase().startsWith(city.trim().toLowerCase())) return false;
+  const rest = label.trim().slice(city.trim().length).split(/[,()]+/).map((p) => p.trim()).filter(Boolean);
+  return rest.length > 0 && rest.every((p) => groupOf(STATES, p)?.[0] === state || groupOf(COUNTRIES, p)?.[0] === 'Australia');
+}
+
+/** Whether a label is nothing but these names of one place: 中国 (China), "SA - South Australia". */
+export function isOnlyOf(label: string, spellings: readonly string[]): boolean {
+  let left = toSimplified(label.normalize('NFKC'));
+  let found = false;
+  for (const name of [...spellings].sort((a, b) => b.length - a.length)) {
+    const named = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(HAN.test(name) ? named : `(?<!\\p{L})${named}(?!\\p{L})`, 'giu');
+    if (left.search(re) >= 0) found = true;
+    left = left.replace(re, ' ');
+  }
+  return found && !/[\p{L}\p{N}]/u.test(left);
+}
+
+/** The same for a country, by all its names. 中国大陆 says more than 中国 on a list that goes on to 中国香港. */
+export const isOnlyCountry = (name: string, label: string): boolean => {
+  const names = groupOf(COUNTRIES, name)?.filter((n) => !n.endsWith('大陆') || same(n, name));
+  return !!names && isOnlyOf(label, names);
+};
+
 /**
  * A school's label without the country beside its name: 诺丁汉大学（英国）, 英国-诺丁汉大学. Only the country given; with none
  * given, any known one but China, where the same name may be a joint school.
@@ -74,8 +107,6 @@ export function withoutCountry(label: string, country = ''): string {
     .replace(new RegExp(`^[([]?(?:${any})[)\\]]?\\s*[\\-–—·:/]\\s*`, 'i'), '')
     .replace(new RegExp(`\\s*(?:[([]\\s*(?:${any})\\s*[)\\]]|[,\\-–—·/]\\s*(?:${any}))$`, 'i'), '');
 }
-
-const HAN = /\p{Script=Han}/u;
 
 /**
  * Whether `text` names a place spelled `spelling`, as a word of its own. Chinese runs its words together

@@ -14,7 +14,7 @@ import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitiv
 import type { MappingPresetId } from '../templates/presets';
 import { everySkill } from './allSkills';
 import { FILL_THRESHOLD, REVIEW_THRESHOLD } from './classify';
-import { schoolCountryAt } from './schoolingOptions';
+import { schoolingAt } from './schoolingOptions';
 import type { Classification, FieldContext, FieldKey, FieldReport, SectionKey } from './types';
 import { classYearOf, entryCount, everyEnglishTest, resolveValue, toIntent } from './values';
 
@@ -228,7 +228,7 @@ export function planFill(
       dialCode: resume.contact.phoneCountryCode.trim(),
       genderAnswer: resume.diversity.genderAnswer,
       askedAs: report.label,
-      schoolCountry: schoolCountryAt(resume, resolved.source),
+      schooling: schoolingAt(resume, resolved.source),
       ...(opts.presetId ? { presetId: opts.presetId } : {}),
       presetCtx: { resume, ...(opts.pageTitle ? { pageTitle: opts.pageTitle } : {}), ...(opts.pageUrl ? { pageUrl: opts.pageUrl } : {}) },
     });

@@ -1,6 +1,6 @@
 // Whether a page and a resume mean the same school, company, project or award. One of them often writes the name in two
 // languages in one box (星河理工大学 Xinghe Institute of Technology) and the other in one.
-import { matchOption } from '../dictionary/options';
+import { isNearName } from '../dictionary/options';
 import { withoutCountry } from '../dictionary/places';
 
 interface Name {
@@ -48,13 +48,16 @@ export function sameInOneLanguage(a: string, b: string): boolean {
 
 /** Words that make a longer English name another school: Xinghe University College is not Xinghe University. */
 const ANOTHER_SCHOOL = /^(?:of|for|at|college|school|institute|academy|hospital|affiliated)\b/;
+/** After a Chinese name: 浙江大学城市学院, 诺丁汉大学（宁波）. 本部 is the school itself. */
+const SAME_SCHOOL_ZH = /^(?:\d*|本部|主校区|[a-z]{2,6}|\p{Script=Han}大)$/u;
 
 /** One name inside the other, with what is left over naming another school: 南星河大学, Xinghe University of Technology. */
 function namesAnotherSchool(a: string, b: string): boolean {
   const [short, long] = [plain(a), plain(b)].sort((x, y) => x.length - y.length) as [string, string];
   const at = long.indexOf(short);
   if (at < 0 || short === long) return false;
-  return at > 0 || (!HAN.test(long) && ANOTHER_SCHOOL.test(long.slice(short.length).trim()));
+  const rest = long.slice(short.length).trim();
+  return at > 0 || (HAN.test(long) ? /(?:大学|学院)$/.test(short) && !SAME_SCHOOL_ZH.test(rest) : ANOTHER_SCHOOL.test(rest));
 }
 
 /**
@@ -63,7 +66,7 @@ function namesAnotherSchool(a: string, b: string): boolean {
  */
 export function showsEntry(shown: string, names: readonly string[], module: string): boolean {
   const picked = (n: string): boolean =>
-    matchOption(null, n, [{ label: shown, value: shown }]).status === 'matched' && !(module === 'education' && namesAnotherSchool(n, shown));
+    isNearName(n, shown) && !(module === 'education' && namesAnotherSchool(n, shown));
   const page = inEachLanguage(shown);
   const alone = module === 'education' ? withoutCountry(shown) : shown;
   return names.some((n) => {

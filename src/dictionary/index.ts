@@ -6,3 +6,4 @@ export * from './options';
 export * from './addButtons';
 export * from './places';
 export * from './asked';
+export { sameWords, withoutShortForm } from './sameAnswer';

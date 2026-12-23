@@ -43,6 +43,14 @@ describe.each(['学历', '学位', '最高学历'])('%s', (label) => {
     expect(pick(HOME, label, '国（境）外本科', '硕士')).toBe('none');
   });
 
+  it('never ranks a mainland school, nor calls a part-time degree 统招 or 全日制', () => {
+    for (const ranked of ['重点本科', '一本', '985本科', '双一流本科']) expect(pick(HOME, label, ranked, '硕士'), ranked).toBe('none');
+    const partTime = { ...HOME, degree: 'master', educationType: 'part_time' };
+    expect(pick(partTime, label, '统招硕士', '全日制硕士')).toBe('none');
+    expect(pick(partTime, label, '全日制硕士', '非全日制硕士')).toBe('非全日制硕士');
+    expect(pick({ ...HOME, degree: 'master' }, label, '全日制硕士', '非全日制硕士')).toBe('全日制硕士');
+  });
+
   it('takes 统招 for a mainland school, and asks when the resume does not say where the school is', () => {
     expect(pick(HOME, label, '统招本科', '统招硕士')).toBe('统招本科');
     expect(pick(HOME, label, '海外本科', '统招硕士')).toBe('none');
@@ -84,6 +92,16 @@ describe.each(['学历类型', '培养方式', '学习形式'])('%s', (label) =>
 describe('学校名称', () => {
   const school = (name: string, country: string, ...options: string[]) => pick({ school: name, country }, '学校名称', ...options);
 
+  it('may be on the list under its other name in the resume, under both, or with its own short form', () => {
+    const named = { school: '星河大学', schoolEn: 'Xinghe University', country: '英国' };
+    for (const label of ['Xinghe University', '星河大学（Xinghe University）', 'Xinghe University 星河大学', '星河大学（XHU）', '星河大学（星大）']) {
+      expect(pick(named, '学校名称', '南星河大学', label), label).toBe(label);
+    }
+    for (const label of ['南星河大学', '星河大学（宁波）', '星河大学（NB）', '星河大学（Xinghe University Ningbo）', 'University of Xinghe', '星河大学医学院', '星河学院']) {
+      expect(pick(named, '学校名称', label), label).toBe('none');
+    }
+  });
+
   it('is not a joint school in China that carries the name', () => {
     expect(school('诺丁汉大学', '英国', '宁波诺丁汉大学', '宁波大学')).toBe('none');
     expect(school('诺丁汉大学', '英国', '宁波诺丁汉大学', '诺丁汉大学')).toBe('诺丁汉大学');
@@ -103,7 +121,7 @@ describe('学校名称', () => {
 });
 
 it('a page that asks for the school or the degree is sent the country with it', () => {
-  for (const key of ['education.school', 'education.degree']) {
+  for (const key of ['education.school', 'education.degree', 'education.educationType']) {
     const sent = buildResumeSubset(resumeWith(ABROAD), { fieldKeys: [key], repeatSections: [], attachmentKeys: [] }).education[0]!;
     expect(sent.country, key).toBe('英国');
   }

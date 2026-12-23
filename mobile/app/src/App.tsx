@@ -66,6 +66,7 @@ import { sweepFiles, type FileStore } from './store/fileStore';
 import type { ProfileStore } from './store/profileStore';
 import type { Wiper } from './store/wipe';
 import { TabBar, useKeyboardOpen } from './TabBar';
+import { useTapKeepsScroll } from './tapScroll';
 import { BackStackContext, Toast, createBackStack, type ToastMessage } from './ui';
 import { useAppState } from './useAppState';
 import { useProfileEditor } from './useProfileEditor';
@@ -227,6 +228,7 @@ function AppContent({
   const { profile, edit } = editor;
   const [nav, dispatch] = useReducer(shellReduce, INITIAL_NAV);
   const keyboard = useKeyboardOpen();
+  useTapKeepsScroll();
 
   // App state starts once the profile has loaded: a phone that already has resumes (an earlier build) skips
   // onboarding; a profile that cannot be read is not a first run either. Fixed at the first answer.

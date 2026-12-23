@@ -1610,9 +1610,10 @@ async function whyNotSent(upload: Page): Promise<string> {
 async function sendForm(upload: Page, which: string): Promise<SentFile[]> {
   const before = sentForms.length;
   await clearLogcat();
-  await realTap(upload, '#send');
+  // A form that cannot be sent takes the page away, and the answer to the tap may then never come: what counts is the form.
+  const tap = await Promise.race([realTap(upload, '#send').then(() => 'done', String), sleep(10_000).then(() => 'no answer')]);
   for (const until = Date.now() + 60_000; sentForms.length === before && Date.now() < until; ) await sleep(250);
-  if (sentForms.length === before) throw new Error(`the ${which} form never reached the server\n${await whyNotSent(upload)}`);
+  if (sentForms.length === before) throw new Error(`the ${which} form never reached the server\nThe tap on 提交: ${tap}\n${await whyNotSent(upload)}`);
   expect(sentForms.length, `the ${which} form arrives once`).toBe(before + 1);
   return sentForms[before]!;
 }
@@ -2940,7 +2941,8 @@ test('signed release: a stored file chosen by hand arrives whole when the form i
     hostAdb('install', apk!);
     const installed = await dumpsys(`package ${PKG}`);
     expect(/^\s*(?:pkgFlags|flags)=\[.*\]/m.exec(installed)?.[0], 'a release build, not a debug one').not.toContain('DEBUGGABLE');
-    console.log(`the app under test: ${path.basename(apk!)}, version ${/versionName=(\S+)/.exec(installed)?.[1]}`);
+    // Every candidate for a release has the release's own version: its sum, which the notes list too, tells them apart.
+    console.log(`the app under test: version ${/versionName=(\S+)/.exec(installed)?.[1]}, SHA-256 ${sha256(readFileSync(apk!))}`);
     await startServer();
     const page = await freshResume();
     const expected = await storeTwoPdfs(page, 'RAF-SIGNED');

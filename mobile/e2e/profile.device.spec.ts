@@ -1886,9 +1886,19 @@ async function previousIme(): Promise<string> {
   return (await device.shell('settings get secure default_input_method')).toString().trim();
 }
 
+/**
+ * Make the resume keyboard the current one. Android drops a keyboard when it hears that its package was stopped, and
+ * launch() stops the package. A phone that has just started heard of it 13 seconds later, and put its own keyboard back
+ * in the middle of the test: let it hear everything sent so far first.
+ */
+async function chooseKeyboard() {
+  await device.shell('timeout 60 am wait-for-broadcast-barrier --flush-broadcast-loopers');
+  await device.shell(`ime set ${KB_ID}`);
+}
+
 async function enableKeyboard() {
   await device.shell(`ime enable ${KB_ID}`);
-  await device.shell(`ime set ${KB_ID}`);
+  await chooseKeyboard();
 }
 
 /** Back to the keyboard the emulator had, and the resume keyboard disabled again, as the suite found it. */
@@ -2297,7 +2307,7 @@ test('resume keyboard: fits at 200% font, in landscape and in dark; screenshots 
       for (const command of look.setup) await device.shell(command);
       // launch() force-stops the package, and Android then drops it as the current input method: choose it again.
       const page = await launch();
-      await device.shell(`ime set ${KB_ID}`);
+      await chooseKeyboard();
       // Playwright emulates a light colour scheme on the pages it attaches to; let the page follow the system, as the
       // review test does, and wait for the WebView to report it, so the app and the keyboard match in the screenshot.
       await page.emulateMedia({ colorScheme: null });

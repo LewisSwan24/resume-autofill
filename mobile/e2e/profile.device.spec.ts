@@ -434,8 +434,10 @@ test('with the keyboard open, scrolling stays where the finger left it, and the 
   await openModule(page, EDITABLE.find((m) => m.module === 'basics')!);
   const low = page.getByLabel('现居地 – 区 / 县', { exact: true });
   const high = page.getByLabel('姓', { exact: true });
-  await high.fill('张');
-  await low.fill('示例区');
+  await high.fill('Zhang');
+  // Latin letters: the emulator's keyboard holds such a word as still being edited, and ending that is what makes an older
+  // WebView scroll. With Chinese in the field it did not.
+  await low.fill('example-district');
   const tall = await page.evaluate(() => window.innerHeight);
   const cdp = await page.context().newCDPSession(page);
   // Real touches on what is on screen: a Playwright click would scroll the page itself first.

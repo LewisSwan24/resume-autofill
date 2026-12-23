@@ -34,6 +34,7 @@ const SAME_AS: Readonly<Record<string, string>> = {
   'contact.inNamedCountry': 'address.country',
   'education.classYear': 'endDate',
   'projects.duties': 'description',
+  'projects.outcomes': 'description',
 };
 
 /** Field keys worked out from another module's entries: the module and the input there. */

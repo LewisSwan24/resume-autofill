@@ -2,16 +2,18 @@ package app.raf.dev;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
-import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
+import android.os.ProxyFileDescriptorCallback;
+import android.os.storage.StorageManager;
 import android.provider.OpenableColumns;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.security.SecureRandom;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -21,8 +23,12 @@ import java.util.Map;
 /**
  * Answers a page's file input with a file from the app's own (encrypted) attachments. The decrypted bytes stay in
  * memory under a random token until the browser closes or its page crashes (at most MAX_ENTRIES files and MAX_BYTES,
- * oldest first out), and each open streams them to the WebView through a pipe. Nothing is ever written to disk. Not
- * exported: only this app's WebView, which runs in this process, can read it.
+ * oldest first out), and each open reads them from there through a proxy file descriptor. Nothing is ever written to
+ * disk. Not exported: only this app's WebView, which runs in this process, can read it.
+ *
+ * Why not a pipe: Chromium goes back to the start of a file before it sends it, which a pipe cannot do, so a chosen file
+ * showed its name on the page and then failed to send. Why no openAssetFile: up to version 126 Chromium opens the file
+ * with ContentResolver.openFileDescriptor, which refuses one handed over with a length.
  *
  * A token is not single-use: measured on the emulator, Chromium opens a chosen content:// file once
  * when it is picked and again whenever the page reads or submits it, which can be minutes later.
@@ -45,6 +51,14 @@ public class ChooserStreamProvider extends ContentProvider {
 
         int size() {
             return bytes.length;
+        }
+
+        /** Copies up to `length` bytes from `offset` into the start of `into`; returns how many, 0 at the end. */
+        int read(long offset, int length, byte[] into) {
+            if (offset >= bytes.length) return 0;
+            int count = Math.min(length, bytes.length - (int) offset);
+            System.arraycopy(bytes, (int) offset, into, 0, count);
+            return count;
         }
     }
 
@@ -138,14 +152,50 @@ public class ChooserStreamProvider extends ContentProvider {
     }
 
     @Override
-    public AssetFileDescriptor openAssetFile(Uri uri, String mode) throws FileNotFoundException {
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         Entry entry = open(uri, mode);
-        return new AssetFileDescriptor(pipe(entry), 0, entry.size());
+        try {
+            return getContext().getSystemService(StorageManager.class)
+                    .openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, new EntryReader(entry), readHandler());
+        } catch (IOException e) {
+            throw new FileNotFoundException("open_failed");
+        }
     }
 
-    @Override
-    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return pipe(open(uri, mode));
+    /** Answers the system's reads of one open file from memory. */
+    private static final class EntryReader extends ProxyFileDescriptorCallback {
+        private final Entry entry;
+
+        EntryReader(Entry entry) {
+            this.entry = entry;
+        }
+
+        @Override
+        public long onGetSize() {
+            return entry.size();
+        }
+
+        @Override
+        public int onRead(long offset, int size, byte[] data) {
+            return entry.read(offset, size, data);
+        }
+
+        @Override
+        public void onRelease() {
+            // The bytes belong to the token table.
+        }
+    }
+
+    private static Handler readHandler;
+
+    /** Reads are answered on a thread of their own: the thread that waits for a read must not be the one to answer it. */
+    private static synchronized Handler readHandler() {
+        if (readHandler == null) {
+            HandlerThread thread = new HandlerThread("raf-chooser-read");
+            thread.start();
+            readHandler = new Handler(thread.getLooper());
+        }
+        return readHandler;
     }
 
     private static Entry open(Uri uri, String mode) throws FileNotFoundException {
@@ -153,32 +203,6 @@ public class ChooserStreamProvider extends ContentProvider {
         Entry entry = TOKENS.open(token(uri));
         if (entry == null) throw new FileNotFoundException("not_found");
         return entry;
-    }
-
-    private static ParcelFileDescriptor pipe(Entry entry) throws FileNotFoundException {
-        final ParcelFileDescriptor[] pair;
-        try {
-            pair = ParcelFileDescriptor.createReliablePipe();
-        } catch (IOException e) {
-            throw new FileNotFoundException("pipe_failed");
-        }
-        final ParcelFileDescriptor writeSide = pair[1];
-        Thread writer = new Thread(() -> {
-            OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(writeSide);
-            try {
-                out.write(entry.bytes);
-                out.close();
-            } catch (IOException | RuntimeException e) {
-                try {
-                    writeSide.closeWithError("write_failed");
-                } catch (IOException | RuntimeException ignored) {
-                    // The reader has gone; nothing left to tell it.
-                }
-            }
-        }, "raf-chooser-pipe");
-        writer.setDaemon(true);
-        writer.start();
-        return pair[0];
     }
 
     @Override

@@ -1,5 +1,5 @@
 // Which field keys are long-text answers, and the kind each one is.
-export type LongTextKind = 'coverLetter' | 'whyUs' | 'strengths' | 'careerPlan' | 'projectDuties' | 'selfEvaluation';
+export type LongTextKind = 'coverLetter' | 'whyUs' | 'strengths' | 'careerPlan' | 'projectDuties' | 'projectOutcomes' | 'selfEvaluation';
 
 export const LONG_TEXT_KEYS: Readonly<Record<string, LongTextKind>> = {
   'answers.coverLetter': 'coverLetter',
@@ -7,6 +7,7 @@ export const LONG_TEXT_KEYS: Readonly<Record<string, LongTextKind>> = {
   'answers.strengths': 'strengths',
   'answers.careerPlan': 'careerPlan',
   'projects.duties': 'projectDuties',
+  'projects.outcomes': 'projectOutcomes',
   'misc.selfIntroduction': 'selfEvaluation',
 };
 

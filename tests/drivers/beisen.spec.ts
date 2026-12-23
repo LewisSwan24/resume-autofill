@@ -3,7 +3,7 @@
 // dates typed into a day calendar or picked a month at a time, places walked down and then confirmed, and radio
 // answers with no input behind them. The real page is still the real proof.
 import { expect, test, type Page } from '@playwright/test';
-import { BEISEN_ENTRY_FORM, BEISEN_FORM } from '../shared/beisenForm';
+import { BEISEN_ENTRY_FORM, BEISEN_ENTRY_ITEMS, BEISEN_FORM } from '../shared/beisenForm';
 import { fillEntries } from './cnEntries';
 import { execIntent, injectHarness } from './helpers';
 
@@ -309,6 +309,37 @@ test.describe('Beisen lists', () => {
     await expect(layers()).toHaveCount(0);
   });
 
+  // The list says it in its own words, which the search for the resume's words does not find.
+  test('an answer in the list’s own words is taken when the search finds nothing better', async () => {
+    await mountBeisen({ lists: { 学位: ['博士', '硕士', '学士', '无'] } });
+    const r = await page.evaluate(async () => {
+      const found = window.__raf.locate('学位');
+      const control = window.__raf.discover(document).find((c) => c.id === found.id)!;
+      return window.__raf.executeStep(
+        {
+          fieldId: found.id,
+          fieldKey: 'test.field',
+          confidence: 1,
+          label: found.label,
+          intent: {
+            kind: 'choice',
+            display: '本科',
+            query: '本科',
+            match: (options) => {
+              const index = options.findIndex((o) => o.label === '学士');
+              return index >= 0 ? { status: 'matched', index, confidence: 0.95 } : { status: 'none' };
+            },
+          },
+        },
+        control,
+        document,
+      );
+    });
+    expect(r).toMatchObject({ outcome: 'filled', observed: '学士' });
+    await expect(box('学位')).toHaveValue('学士');
+    await expect(layers()).toHaveCount(0);
+  });
+
   test('nothing fitting picks nothing and shuts the list', async () => {
     await mountBeisen({ lists: { 政治面貌: ['群众', '中共党员'] } });
     const r = await execIntent(page, '政治面貌', choice('共青团员'));
@@ -497,6 +528,18 @@ test.describe('Beisen entries', () => {
     await fillEntries(page, 1, { school: ['示例大学 Example University', '示例研究院 Example Research Institute'] });
     const schools = await beisenEntries('教育经历');
     expect(schools.map((s) => [s['学校名称'], s['学历']])).toEqual([['示例研究院', '硕士'], ['示例大学 Example University', '本科']]);
+  });
+
+  // The search keeps what has the name in it, so a school that only sounds like it can be the one row left.
+  test('a school list whose search leaves one school of a longer name is left empty, and one with the school is not', async () => {
+    const [name, , , , degree] = BEISEN_ENTRY_ITEMS.education as [string, string, string, string, string];
+    const form = BEISEN_ENTRY_FORM.split(name).join(degree.replace('学历', '学校名称'));
+    const others = ['第一大学', '第二大学', '第三大学', '第四大学', '第五大学'];
+    await mountBeisen({ lists: { ...ENTRY_SETUP.lists, 学校名称: [...others, '南示例大学', '示例研究院附属学院', '示例研究院'] }, months: ENTRY_SETUP.months! }, form);
+    const rows = await fillEntries(page);
+    expect((await beisenEntries('教育经历')).map((s) => s['学校名称'])).toEqual(['', '示例研究院']);
+    expect(rows.filter((r) => r.fieldKey === 'education.school').map((r) => r.outcome)).toEqual(['no_option', 'filled']);
+    await expect(layers()).toHaveCount(0);
   });
 
   test('a graduation known to the month is left empty on a day calendar, and the applicant is asked', async () => {

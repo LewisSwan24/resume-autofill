@@ -296,16 +296,18 @@ describe('matchOption: free text values', () => {
 });
 
 describe('matchOption: ambiguity, none, placeholders', () => {
-  it('ambiguous containment: two options contain the value', () => {
-    const r = matchOption(null, '计算机', opts('计算机科学', '计算机技术', '软件工程'));
+  it('two options that say the value are ambiguous, and two that say more are neither', () => {
+    const r = matchOption(null, '计算机', opts('计算机专业', '1. 计算机', '软件工程'));
     expect(r.status).toBe('ambiguous');
     if (r.status === 'ambiguous') expect(r.candidates).toEqual([0, 1]);
+    expect(pick(null, '计算机', opts('计算机科学', '计算机技术', '软件工程'))).toBe('none');
   });
   it('containment below length ratio 0.5 is not accepted', () => {
     expect(pick(null, '计算机', opts('计算机科学与技术专业', '软件工程'))).toBe('none');
   });
-  it('containment works in the other direction (option inside value)', () => {
-    expect(pick(null, '悉尼大学计算机学院', opts('墨尔本大学', '悉尼大学计算机'))).toBe('悉尼大学计算机');
+  it('a shorter name is another name too, unless it only leaves off what kind of name it is', () => {
+    expect(pick(null, '悉尼大学计算机学院', opts('墨尔本大学', '悉尼大学计算机'))).toBe('none');
+    expect(pick(null, '上海市', opts('北京', '上海'))).toBe('上海');
   });
   it('duplicate exact labels are ambiguous', () => {
     expect(matchOption(null, 'Other', opts('Other', 'Other')).status).toBe('ambiguous');
@@ -397,6 +399,32 @@ describe('matchOption: a school and a part of it are two schools', () => {
     ['浙江大学城市学院', '浙江大学'],
     ['四川大学锦城学院', '四川大学'],
     ['北京大学医学部', '北京大学'],
+    // A joint school in China carries the whole name of the one abroad.
+    ['诺丁汉大学', '宁波诺丁汉大学'],
+    ['利物浦大学', '西交利物浦大学'],
+    ['纽约大学', '上海纽约大学'],
+    ['香港中文大学', '香港中文大学（深圳）'],
+    ['University of Nottingham', 'University of Nottingham Ningbo China'],
+    ['New York University', 'New York University Shanghai'],
+    ['York University', 'New York University'],
+    ['宁波诺丁汉大学', '诺丁汉大学'],
+    ['New York University Shanghai', 'New York University'],
+    // A place in brackets is a school of its own.
+    ['中国矿业大学', '中国矿业大学（北京）'],
+    ['悉尼大学', '西悉尼大学'],
+    ['星河大学', '南星河大学'],
+    ['University of Newcastle', 'Newcastle University'],
+    ['Newcastle University', 'University of Newcastle'],
+    ['University of Washington', 'Washington University'],
+    ['University of Sydney', 'Western University of Sydney'],
+    // Two letters in brackets are as likely a place.
+    ['香港科技大学', '香港科技大学（广州）'],
+    ['Hong Kong University of Science and Technology', 'Hong Kong University of Science and Technology (GZ)'],
+    // Nor is a shorter or a longer way of writing it known to be the same school.
+    ['悉尼', '悉尼大学'],
+    ['农业大学', '中国农业大学'],
+    ['浙江大学', '浙江大学（本部）'],
+    ['计算机学院', '示例大学计算机学院'],
   ])('%s is not %s', (value, label) => {
     expect(pick(value, label).status).toBe('none');
   });
@@ -404,7 +432,8 @@ describe('matchOption: a school and a part of it are two schools', () => {
   it.each([
     ['悉尼大学', '悉尼大学（悉大）'],
     ['University of Sydney', 'The University of Sydney'],
-    ['悉尼', '悉尼大学'],
+    ['University of Sydney', 'University of Sydney (USYD)'],
+    ['示例大学', '101 示例大学'],
   ])('%s is %s', (value, label) => {
     expect(pick(value, label).status).toBe('matched');
   });
@@ -415,5 +444,106 @@ describe('matchOption: a school and a part of it are two schools', () => {
 
   it('the school itself is still found beside a part of it', () => {
     expect(pick('浙江大学', '浙江大学城市学院', '浙江大学')).toMatchObject({ status: 'matched', index: 1 });
+  });
+});
+
+describe('matchOption: an option that says more than the value is never picked', () => {
+  const alone = (domain: string | null, value: string, label: string) => pick(domain, value, opts(label));
+
+  it.each([
+    ['a major', '计算机科学与技术', ['计算机科学', '计算机科学与技术（中外合作办学）', '计算机科学与技术（师范）', '计算机科学与技术类']],
+    ['a major', '数学与应用数学', ['应用数学']],
+    ['a major', '临床医学', ['中西医临床医学', '临床医学（八年制）']],
+    ['a major', 'Computer Science', ['Computer Science and Engineering', 'Applied Computer Science', 'Computer Science (Honours)', 'Bachelor of Computer Science']],
+    ['a company', '示例科技', ['示例科技有限公司', '示例科技集团', '南示例科技', '示例科技大学']],
+    ['a company', '示例科技有限公司', ['示例科技', '示例科技有限公司北京分公司', '示例科技股份有限公司']],
+    ['a company', '示例集团第十研究所', ['示例集团第十四研究所', '示例集团第七研究所']],
+    ['a company', 'Example Pty Ltd', ['New Example Pty Ltd', 'Example Holdings Pty Ltd']],
+    ['a city', '上海', ['上海周边', '上海浦东']],
+    ['a city', 'Sydney', ['North Sydney', 'Sydney, Canada', 'Sydney Olympic Park']],
+    ['a city', 'Perth', ['Perth, TAS', 'Perth, UK']],
+    ['a city', 'Newcastle', ['Newcastle, UK', 'Newcastle NSW']],
+    ['a country', '中国', ['中国大陆', '中国（大陆）', '中国香港', '中国台湾']],
+    ['a country', 'Guinea', ['Guinea-Bissau', 'Papua New Guinea']],
+    ['a country', 'Austria', ['Australia']],
+    ['a job', '产品经理', ['高级产品经理', '产品经理助理', '产品经理（实习）']],
+    ['a job', 'Software Engineer', ['Senior Software Engineer', 'Software Engineer Intern', 'Software Engineering']],
+    ['a skill', 'Java', ['Java EE', 'JavaScript', 'Java 8']],
+    ['a skill', 'C', ['C#', 'C++', 'C/C++']],
+    ['an award', '国家奖学金', ['国家奖学金（特等）', '国家励志奖学金']],
+    ['a language', '英语', ['商务英语', '英语（精通）']],
+    ['an award', '示例奖学金', ['2023 示例奖学金', '示例奖学金（2023）']],
+    ['a course', '大学英语', ['大学英语（2）']],
+    ['a major', 'Arts', ['Art']],
+    ['a major', 'Causal Inference', ['Casual Inference']],
+    ['a company', 'Smith Partners', ['J. Smith Partners']],
+    ['a span of time', '2 weeks', ['1-2 weeks', '12 weeks', '2 weeks unpaid']],
+  ])('%s: %s', (_, value, labels) => {
+    for (const label of labels) expect(alone(null, value, label), label).toBe('none');
+  });
+
+  it.each([
+    ['计算机科学与技术', ['080901 计算机科学与技术', '计算机科学与技术（080901）', '计算机科学与技术专业']],
+    ['Business Analytics', ['3. Business Analytics', 'Business Analytic', 'Buisness Analytics']],
+    ['Science and Technology', ['Science & Technology']],
+    ['上海', ['上海市']],
+    ['蒙古族', ['蒙古']],
+    ['Sydney', ['Sydney, NSW', 'Sydney (NSW)']],
+    ['Hong Kong', ['Hong Kong SAR']],
+    ['LinkedIn', ['LinkedIn Jobs']],
+    ['1个月', ['1个月内']],
+  ])('%s is still found as the list words it', (value, labels) => {
+    for (const label of labels) expect(alone(null, value, label), label).toBe(label);
+  });
+
+  it.each([
+    ['degree', 'master', ['硕博连读', '在读硕士', '硕士在读', '硕士肄业', '硕士结业', '硕士预科', '双硕士', '专业硕士', '准硕士', '硕士（非全日制）', '硕士以下', 'Masters by research', 'Master (in progress)']],
+    ['degree', 'bachelor', ['本科在读', '本科肄业', '第二学士学位', '荣誉学士', '专升本', '重点本科', '3+1本科', '第2学士学位', 'Bachelor degree incomplete']],
+    ['degree', 'phd', ['博士后', '博士候选人', '硕博连读', 'PhD candidate']],
+    ['degree', 'high_school', ['中专', '职业高中', '高中肄业']],
+    ['workRightsStatus', 'citizen', ['New Zealand citizen', 'NZ citizen', 'Dual citizen']],
+    ['workRightsStatus', 'permanent_resident', ['Permanent resident of New Zealand', 'Provisional permanent resident', 'Lawful permanent resident']],
+    ['workRightsStatus', 'other_temporary', ['Bridging visa', 'Subclass 482']],
+    ['workRightsStatus', 'working_holiday', ['Subclass 417']],
+    ['maritalStatus', 'married', ['已婚已育']],
+    ['maritalStatus', 'other', ['丧偶', 'Separated']],
+    ['politicalStatus', 'party_member', ['前中共党员']],
+    ['politicalStatus', 'democratic_party', ['无党派人士']],
+    ['relationship', 'spouse', ['丈夫', 'Wife', '前配偶']],
+    ['relationship', 'sibling', ['哥哥', 'Sister']],
+    ['relationship', 'other', ['朋友', 'Guardian']],
+    ['idType', 'passport', ['中国护照', '外国护照']],
+    ['idType', 'id_card', ['临时身份证']],
+    ['employmentType', 'internship', ['暑期实习', 'Cadetship']],
+    ['awardLevel', 'provincial', ['副省级', '省级以上']],
+    ['languageCert', 'ielts', ['IELTS General Training']],
+    ['diversity', 'yes', ['Yes, Aboriginal']],
+    ['yesNo', 'yes', ['Yes, with conditions', '同意部分调剂']],
+    ['yesNo', 'no', ['不能确定', '没有意见']],
+  ])('%s %s', (domain, code, labels) => {
+    for (const label of labels) expect(alone(domain, code, label), label).toBe('none');
+  });
+
+  it.each([
+    ['degree', 'master', ['硕士学历', '硕士 Master', "Master's degree or above"]],
+    ['degree', 'bachelor', ['本科（学士）', '1【本科\\Undergraduate】', '大学本科学历', "Bachelor's degree or equivalent"]],
+    ['workRightsStatus', 'student_visa', ['I am on a student visa', 'Student visa holder']],
+    ['awardLevel', 'national', ['国家级奖项']],
+    ['yesNo', 'yes', ['愿意出差']],
+  ])('%s %s is still found as the list words it', (domain, code, labels) => {
+    for (const label of labels) expect(alone(domain, code, label), label).toBe(label);
+  });
+
+  it('the plain word is taken beside one that says more, and the resume’s own word always is', () => {
+    expect(pick('degree', 'master', opts('在读硕士', '硕士'))).toBe('硕士');
+    expect(pick('relationship', 'other', opts('朋友', '其他'))).toBe('其他');
+    expect(alone('relationship', '丈夫', '丈夫')).toBe('丈夫');
+  });
+
+  it('a list with nothing but near names is left alone, however few of them there are', () => {
+    // What a search box leaves on its list: one wrong school is no better than two.
+    expect(pick(null, '星河大学', opts('南星河大学'))).toBe('none');
+    expect(pick(null, '星河大学', opts('南星河大学', '星河大学城市学院'))).toBe('none');
+    expect(pick(null, '星河大学', opts('南星河大学', '星河大学城市学院', '星河大学'))).toBe('星河大学');
   });
 });

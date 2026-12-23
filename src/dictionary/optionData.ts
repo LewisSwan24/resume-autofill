@@ -185,3 +185,43 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     prefer_not_to_say: 'Prefer not to say|Prefer not to disclose|Not specified|不愿透露',
   }),
 };
+
+/**
+ * Synonyms that say more than their code. A resume or a page that says one is understood, but it is not picked for a
+ * resume that holds only the code: a spouse is not known to be a husband, nor a master's degree to be still going on.
+ */
+export const SAYS_MORE: Record<string, Record<string, string[]>> = {
+  gender: g({ nonbinary: 'Genderqueer' }),
+  idType: g({ hk_macau_permit: '港澳居民居住证', passport: '中国护照' }),
+  maritalStatus: g({ other: '丧偶|Widowed|Separated|De facto' }),
+  politicalStatus: g({ democratic_party: '无党派人士' }),
+  workRightsStatus: g({
+    permanent_resident: 'Lawful permanent resident',
+    graduate_visa: 'OPT',
+    working_holiday: 'Subclass 417|Subclass 462',
+    other_temporary: '工作签证|Temporary work visa|Skilled work visa|Subclass 482|TSS visa|Employer sponsored visa|Bridging visa',
+  }),
+  employmentType: g({
+    internship: '暑期实习|日常实习|Summer internship|Vacation program|Vacation placement|Cadetship',
+    contract: '外包|劳务派遣|项目制|Freelance',
+    graduate_program: '管培生|管理培训生',
+  }),
+  degree: g({
+    high_school: '中专|普通高中|高中毕业',
+    bachelor: 'Bachelor (Honours)|Bachelor with honours',
+    master: '全日制硕士|在读硕士|Coursework masters|Masters by research',
+  }),
+  educationType: g({
+    full_time: '全日制统招|统招全日制|统招',
+    part_time: '在职|业余|业余学习|函授|夜大|自考|成人教育',
+  }),
+  relationship: g({
+    spouse: '丈夫|妻子|老公|老婆|Husband|Wife|De facto partner',
+    sibling: '兄弟|姐妹|哥哥|姐姐|弟弟|妹妹|兄|姐|Brother|Sister',
+    other: '亲属|朋友|Friend|Relative|Other relative|Guardian',
+  }),
+  diversity: g({ yes: 'Yes, Aboriginal|Yes, Torres Strait Islander|Yes, Aboriginal and Torres Strait Islander|Yes, both' }),
+  workArrangement: g({ onsite: '驻场', hybrid: 'Flexible' }),
+  graduateStatus: g({ fresh_graduate: '今年毕业|Graduating this year|Class of this year', past_graduate: '社会人士|Experienced' }),
+  languageCert: g({ ielts: 'IELTS Academic|IELTS General Training', toefl: 'TOEFL ITP' }),
+};

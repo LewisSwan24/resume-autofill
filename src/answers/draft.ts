@@ -16,7 +16,7 @@ export interface LongTextDraft {
 
 export interface DraftOptions {
   job?: JobContext;
-  /** The card's entry, for project duties. */
+  /** The card's entry, for project duties and outcomes. */
   entryIndex?: number;
   limit?: LengthLimit | null;
   /** The applicant's own templates in the resume's language; a kind left out uses the default. */
@@ -129,6 +129,24 @@ function projectDuties(resume: Resume, index: number, lang: TemplateLang): { tex
   return { text: asSentence(text, lang), source: `projects[${index}].description` };
 }
 
+/** Words and counts that tell of a result, not of the work: 上线后, 缩短了 40%, 200 人, "reduced", "won". */
+const RESULT_ZH =
+  /成果|成效|结果|最终|上线后|发布后|投入使用|提升|提高|增长|增加了|缩短|降低|减少|节省|节约|获得|获奖|荣获|达到|超过|被采用|\d+(?:\.\d+)?\s*[%％]|\d+\s*(?:多|余)?\s*(?:万|千|百)?\s*(?:人|名|位|次|倍|用户|家|份|星)/;
+const RESULT_EN =
+  /\b(?:result(?:s|ed)?|outcomes?|increas(?:ed|ing)|improv(?:ed|ing)|reduc(?:ed|ing)|cut|sav(?:ed|ing)|grew|won|awarded|achiev(?:ed|ing)|reached|adopted|launched)\b|\d+(?:\.\d+)?\s*%|\b\d[\d,]*\+?\s+(?:users|people|downloads|customers|teams|stars|times)\b/i;
+const SENTENCE = /[^。！？!?.\n]+(?:\.(?=\S)[^。！？!?.\n]+)*(?:[。！？!?.]+|$)/g;
+
+/** The sentences of a project's description that say what came of it, in its order. Null when none does. */
+function projectOutcomes(resume: Resume, index: number, lang: TemplateLang): { text: string; source: string } | null {
+  const told = (resume.projects[index]?.description ?? '')
+    .split('\n')
+    .flatMap((line) => line.replace(/^\s*[-•·*]\s*/, '').match(SENTENCE) ?? [])
+    .map((s) => s.trim())
+    .filter((s) => (lang === 'zh' ? RESULT_ZH : RESULT_EN).test(s));
+  if (told.length === 0) return null;
+  return { text: told.map((s) => asSentence(s, lang)).join(lang === 'zh' ? '' : ' '), source: `projects[${index}].description` };
+}
+
 export function draftLongText(kind: LongTextKind, resume: Resume, opts: DraftOptions = {}): LongTextDraft | null {
   const lang = langOf(resume);
   let made: { text: string; source: string } | null;
@@ -136,6 +154,8 @@ export function draftLongText(kind: LongTextKind, resume: Resume, opts: DraftOpt
     made = resume.selfIntroduction.trim() ? { text: resume.selfIntroduction.trim(), source: 'selfIntroduction' } : null;
   } else if (kind === 'projectDuties') {
     made = projectDuties(resume, opts.entryIndex ?? 0, lang);
+  } else if (kind === 'projectOutcomes') {
+    made = projectOutcomes(resume, opts.entryIndex ?? 0, lang);
   } else {
     const template = opts.templates?.[kind as TemplateKind]?.trim() || DEFAULT_TEMPLATES[lang][kind];
     const { text, resolved } = fill(template, valuesOf(resume, lang, opts.job ?? {}), lang);

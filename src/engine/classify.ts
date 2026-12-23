@@ -15,7 +15,7 @@ import {
 } from '../dictionary';
 import { ABOUT_SOMEONE_ELSE } from '../dictionary/sections';
 import { FIELD_KEYS, getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
-import { assign } from './assign';
+import { assign, scopeKey } from './assign';
 import type { Classification, Control, FieldContext, FieldKey, SectionKey } from './types';
 
 export const FILL_THRESHOLD = 0.75;
@@ -393,6 +393,19 @@ function settleBareLabels(contexts: FieldContext[], scores: FieldScores[], secti
   }
 }
 
+/**
+ * The resume keeps one rank, the one in the major. An entry that asks for 专业排名 as well as 班级排名 or 年级排名 gets it
+ * there, whichever comes first; the others are left to the applicant.
+ */
+function settleRanks(contexts: FieldContext[], scores: FieldScores[], sections: SectionResult[]): void {
+  const label = (i: number) => contexts[i]!.evidence[0]?.text ?? '';
+  const ranks = contexts.flatMap((ctx, i) => (scores[i]!.candidates[0]?.fieldKey === 'education.ranking' ? [{ i, scope: scopeKey(ctx, sections[i]!.section) }] : []));
+  const inMajor = new Set(ranks.filter(({ i }) => /专业/.test(label(i))).map((r) => r.scope));
+  for (const { i, scope } of ranks) {
+    if (inMajor.has(scope) && !/专业/.test(label(i))) scores[i]!.candidates = scores[i]!.candidates.filter((c) => c.fieldKey !== 'education.ranking');
+  }
+}
+
 /** The widget always takes the number with its code, and any other box that says so by example or in words. */
 function takesDialCode(el: HTMLElement): boolean {
   if (el.closest('.PhoneInput')) return true;
@@ -409,6 +422,7 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   // An inferred section is reported but never fed back into scoring (it would confirm its own guess).
   const scores = contexts.map((ctx, i) => scoreField(ctx, sections[i]!.inferred ? null : sections[i]!.section));
   settleBareLabels(contexts, scores, sections);
+  settleRanks(contexts, scores, sections);
   const assigned = assign(
     contexts,
     scores,
@@ -419,8 +433,12 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   // "Visa type" over a list of kinds of visa (Student, Temporary Graduate…) is answered by the work-rights status,
   // unless another question on the page asks for that.
   const statusAsked = assigned.some((cls) => cls.fieldKey === 'workRights.status');
+  // 项目成果 asks for the results only beside a box for the description. As a project's one long box it takes all of it.
+  const scopes = contexts.map((ctx, i) => scopeKey(ctx, assigned[i]!.section));
+  const described = new Set(scopes.filter((_, i) => assigned[i]!.fieldKey === 'projects.description'));
   return assigned.map((cls, i) => {
     const control = contexts[i]!.control;
+    if (cls.fieldKey === 'projects.outcomes' && !described.has(scopes[i]!)) return { ...cls, fieldKey: 'projects.description' as const };
     if (cls.fieldKey === 'contact.phone' && !hasCodeBox && takesDialCode(control.el)) return { ...cls, fieldKey: 'contact.phoneFull' as const };
     if (cls.fieldKey === 'workRights.visaType' && !statusAsked && listsChoices(control)) return { ...cls, fieldKey: 'workRights.status' as const };
     return cls;

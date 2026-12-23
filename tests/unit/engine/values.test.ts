@@ -413,6 +413,7 @@ describe('toIntent', () => {
     it('lets the country of the address settle a code several places share', () => {
       expect(code('+61', 'Australia', ...shared)).toBe('Australia +61');
       expect(code('+1', 'Canada', 'United States +1', 'Canada +1')).toBe('Canada +1');
+      expect(code('+61', 'Australia', '+61 (Christmas Island)', '+61 (Australia)', '+64 (New Zealand)')).toBe('+61 (Australia)');
     });
 
     it('asks when the address says nothing about those places', () => {

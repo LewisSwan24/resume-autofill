@@ -15,10 +15,11 @@
 // at 200%, in landscape and in dark (screenshots for a human look). The cross-origin iframe tests answer the
 // 「资料也要交给其他网站吗？」 sheet both ways.
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Frame, type Page } from '@playwright/test';
+import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Frame, type Locator, type Page } from '@playwright/test';
 import { MODULES, enumOptions, exportProfile, parseProfileJson, type FieldMeta, type ModuleMeta } from '../../src/editor';
 import { translate } from '../../src/i18n';
 // The export pieces, not transfer.ts's buildExport: that one pulls in the page's icons (svg?raw), which Node cannot load.
@@ -26,7 +27,8 @@ import { encryptExport } from '../app/src/data/exportCrypto';
 import { mt } from '../app/src/i18n';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
 import { ProfileSchema, ResumeSchema, type Resume } from '../../src/schema';
-import { PORTS, startServers, type TestServers } from './fixtures/server';
+import { PORTS, sentForms, sha256, startServers, type SentFile, type TestServers } from './fixtures/server';
+import { endedWithAnother, lockScreenUp, wordsInLog } from './phoneState';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The dev flavour's debug build (gradlew assembleDevDebug), or the APK that RAF_APK names.
@@ -56,6 +58,9 @@ test.beforeAll(async () => {
   if (!found) throw new Error(`adb device ${serial} not found`);
   device = found;
   await device.installApk(APK);
+  // A phone that has just started tells apps and itself things up to 40 seconds late, and only the first test of a run
+  // met that. Let it catch up; a phone that never falls quiet is used as it is.
+  await device.shell('timeout 120 am wait-for-broadcast-idle');
   mkdirSync(RESULTS, { recursive: true });
 });
 
@@ -63,27 +68,83 @@ test.afterAll(async () => {
   await device?.close();
 });
 
+/** The phone's own clock when the test began, as logcat writes it. */
+let began = '';
+test.beforeEach(async () => {
+  began = (await device.shell("date '+%m-%d %H:%M:%S.000'")).toString().trim();
+});
+
 /** What the phone showed when a test failed: the page snapshot Playwright keeps knows nothing of Android's own screens. */
 test.afterEach(async ({}, info) => {
   if (info.status === info.expectedStatus) return;
   const shot = await device.screenshot().catch(() => null);
   if (shot) writeFileSync(path.join(RESULTS, `failed-${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70)}.png`), shot);
+  // The test's own error is then only "closed" or a missing button: name what really ended the app beside it.
+  const why = endedWithAnother((await device.shell(`logcat -d -b system -T '${began}'`)).toString('utf8'));
+  if (why) throw new Error(why);
 });
 
 /**
+ * The app's own page. `page()` has no time limit of its own: given the WebView of a process that has just been stopped,
+ * it waited until the test's ten minutes were over, with the restarted app on Home all the while.
+ */
+async function appPage(timeout = 30_000): Promise<Page> {
+  const attached = (await device.webView({ pkg: PKG }, { timeout })).page();
+  attached.catch(() => undefined);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the app's WebView did not answer in ${timeout / 1000} s`)), timeout);
+  });
+  try {
+    return await Promise.race([attached, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Delete the app's data. About a second later Android ends the processes of the task that went with it, and finds them
+ * by package name: an app started again before that is ended too, at once or the next time it leaves the screen.
+ */
+async function clearApp() {
+  await device.shell(`pm clear ${PKG}`);
+  await sleep(2000);
+}
+
+/** What the page says of itself, for a launch that found no heading. */
+async function pageState(page: Page): Promise<string> {
+  const state = page.evaluate(async () => ({
+    url: location.href,
+    ready: document.readyState,
+    visible: document.visibilityState,
+    heading: document.querySelector('h1')?.textContent ?? null,
+    draws: await Promise.race([
+      new Promise<boolean>((resolve) => requestAnimationFrame(() => resolve(true))),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000)),
+    ]),
+  }));
+  return Promise.race([state.then((s) => JSON.stringify(s), String), sleep(5000).then(() => 'no answer')]);
+}
+
+/**
  * Start the app; it shows onboarding on a first run, Home otherwise. Playwright can miss a new process's WebView, or
- * hand out the killed one's (its page then reports "closed"): start the app again and ask for the new one.
+ * hand out the killed one's (its page then reports "closed", or never answers): start the app again and ask for the
+ * new one.
  */
 async function launch(): Promise<Page> {
   for (let attempt = 0; ; attempt++) {
     await device.shell(`am force-stop ${PKG}`);
     await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
     try {
-      const page = await (await device.webView({ pkg: PKG }, { timeout: 15_000 })).page();
-      await page.getByRole('heading', { level: 1 }).first().waitFor();
+      const page = await appPage(15_000);
+      try {
+        await page.getByRole('heading', { level: 1 }).first().waitFor();
+      } catch (error) {
+        throw new Error(`${String(error)}\nThe page itself: ${await pageState(page)}`);
+      }
       return page;
     } catch (error) {
-      if (attempt >= 3 || !/closed|waiting for event "webview"/i.test(String(error))) throw error;
+      if (attempt >= 3 || !/closed|waiting for event "webview"|did not answer/i.test(String(error))) throw error;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
@@ -93,7 +154,7 @@ const WELCOME = '你好，先说三件事';
 
 /** Fresh app data, Chinese interface, through onboarding to one Chinese resume on the 简历 tab. */
 async function freshResume(): Promise<Page> {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await expect(page.getByRole('heading', { level: 1, name: /^(你好，先说三件事|Hi! Three things first)$/ })).toBeVisible();
   await page.getByRole('radio', { name: '中' }).click();
@@ -368,6 +429,65 @@ test('the keyboard does not cover the field being typed in', async () => {
   expect(second.bottom, `second tap ${JSON.stringify(second)}`).toBeLessThanOrEqual(second.viewBottom);
 });
 
+test('with the keyboard open, scrolling stays where the finger left it, and the first tap on another field or on 返回 counts', async () => {
+  const page = await freshResume();
+  await openModule(page, EDITABLE.find((m) => m.module === 'basics')!);
+  const low = page.getByLabel('现居地 – 区 / 县', { exact: true });
+  const high = page.getByLabel('姓', { exact: true });
+  const tall = await page.evaluate(() => window.innerHeight);
+  await high.fill('Zhang');
+  // Latin letters: the emulator's keyboard holds such a word as still being edited, and ending that is what makes an older
+  // WebView scroll. With Chinese in the field it did not.
+  await low.fill('example-district');
+  const cdp = await page.context().newCDPSession(page);
+  // Real touches on what is on screen: a Playwright click would scroll the page itself first.
+  const touch = async (target: Locator) => {
+    const box = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await cdp.send('Input.synthesizeTapGesture', { ...box, gestureSourceType: 'touch' });
+  };
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  /** The keyboard slides in, and the page moves with it: wait until nothing has moved for two seconds. */
+  const settled = async () => {
+    let last = '';
+    let since = Date.now();
+    for (const until = since + 20_000; Date.now() < until && Date.now() - since < 2000; await sleep(250)) {
+      const now = await page.evaluate(() => `${window.innerHeight} ${window.scrollY}`);
+      if (now !== last) [last, since] = [now, Date.now()];
+    }
+  };
+  const typeLowThenScrollUp = async () => {
+    await settled();
+    await low.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await touch(low);
+    await expect(low).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.innerHeight), { timeout: 10_000, message: 'the keyboard is up' }).toBeLessThan(tall * 0.8);
+    await settled();
+    expect(await scrollY(), 'the field is far down the page').toBeGreaterThan(300);
+    for (let i = 0; i < 20 && (await scrollY()) > 0; i++) {
+      await device.shell('input swipe 60 700 60 1300 120');
+      await sleep(300);
+    }
+    await sleep(1500);
+    expect(await scrollY(), 'the page stays at the top').toBe(0);
+    await expect(low).toBeFocused();
+  };
+
+  await typeLowThenScrollUp();
+  await touch(high);
+  await expect(high, 'one tap moves to the field').toBeFocused();
+  await sleep(1000);
+  const seen = await high.evaluate((el) => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, height: window.innerHeight }));
+  expect(seen.top, JSON.stringify(seen)).toBeGreaterThanOrEqual(0);
+  expect(seen.bottom, JSON.stringify(seen)).toBeLessThanOrEqual(seen.height);
+
+  await typeLowThenScrollUp();
+  await touch(page.getByRole('button', { name: '返回' }));
+  await expect(page.getByRole('list', { name: '简历模块' }), 'one tap goes back').toBeVisible();
+});
+
 // ------------------------------------------------------------------ shell, onboarding, data
 
 const RESULTS = path.join(HERE, 'results');
@@ -504,7 +624,7 @@ async function exportThroughPicker(page: Page, password?: string): Promise<{ nam
 }
 
 test('first run: onboarding once, start blank lands on the resume page, and a restart opens Home', async () => {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   let page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -553,7 +673,7 @@ test('import round trip with files built in Node (no system picker), plain and w
   const plain = { name: 'resume-autofill-profile-node.json', text: exportProfile(profile) };
   const locked = { name: 'resume-autofill-profile-node-encrypted.json', text: await encryptExport(plain.text, 'example-pass-123') };
 
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   let page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await importDuringOnboarding(page, { name: plain.name, buffer: Buffer.from(plain.text) });
@@ -666,7 +786,7 @@ async function expectFits(page: Page, where: string) {
 test('at 200% font scale nothing is cut off; light and dark screenshots for a human look', async () => {
   mkdirSync(RESULTS, { recursive: true });
   try {
-    await device.shell(`pm clear ${PKG}`);
+    await clearApp();
     await device.shell('settings put system font_scale 2.0');
     let page = await launch();
     await page.getByRole('radio', { name: '中' }).click();
@@ -749,7 +869,7 @@ const primaryAction = (page: Page, verb: '导入' | '合并') =>
 
 /** Fresh data, the interface switched to Chinese on onboarding's first step, and the app stopped there. */
 async function chineseOnboardingStopped() {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -765,7 +885,7 @@ test('open with: a Chinese PDF opened from another app, cold start in airplane m
     const uri = await pushToAppCache(path.join(IMPORT_FIXTURES, 'zh-zhangsan-3pages.pdf'), 'zh-zhangsan-3pages.pdf');
     const started = Date.now();
     await openWith(uri, MIME_PDF);
-    let page = await (await device.webView({ pkg: PKG })).page();
+    let page = await appPage();
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     const workers = new Set(page.workers().map((w) => w.url()));
@@ -904,7 +1024,7 @@ test('attachment: 从这份 PDF 读取简历内容 reads the stored PDF and fill
 });
 
 test('files the app cannot read: a scan, a locked PDF, an 11 MB file and a non-PDF each explain why and store nothing', async () => {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -942,7 +1062,7 @@ test('files the app cannot read: a scan, a locked PDF, an 11 MB file and a non-P
 test('the review at 200% font scale and in dark mode: nothing cut off; screenshots for a human look', async () => {
   mkdirSync(RESULTS, { recursive: true });
   try {
-    await device.shell(`pm clear ${PKG}`);
+    await clearApp();
     await device.shell('settings put system font_scale 2.0');
     const page = await launch();
     await page.getByRole('radio', { name: '中' }).click();
@@ -1007,7 +1127,7 @@ test.afterAll(async () => {
 
 /** Fresh app data, onboarding skipped, Chinese interface, on Home. */
 async function freshHome(): Promise<Page> {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -1437,7 +1557,7 @@ test('fill browser: a stored PDF goes into the page through the file chooser, an
   await chooser.getByRole('button', { name: /示例简历\.pdf/ }).click();
   await expect(chooser).toHaveCount(0);
 
-  // Chromium reads the file through the app's one-time content:// stream: the page gets the whole file.
+  // Chromium reads the file from the app's memory through a content:// address: the page gets the whole file.
   await expect
     .poll(() => upload.evaluate(() => (document.querySelector('#cv') as HTMLInputElement).files?.length ?? 0), { timeout: 15_000 })
     .toBe(1);
@@ -1449,10 +1569,77 @@ test('fill browser: a stored PDF goes into the page through the file chooser, an
   expect(got.size).toBe(pdf.length);
   expect(got.text).toContain(marker);
 
-  // The decrypted bytes went through a pipe, never a file: nothing in the app's private folders holds them.
+  // The decrypted bytes were read from memory, never a file: nothing in the app's private folders holds them.
   const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
   expect(hits).toBe('');
   await expectCleanLogcat();
+});
+
+const UPLOAD = `http://127.0.0.1:${PORTS.outer}/upload.html`;
+/** The most a stored file may hold (MAX_FILE_BYTES in the app). */
+const LARGEST_FILE = 10 * 1024 * 1024;
+
+/** A small resume PDF and a portfolio PDF of the largest size, stored in the app; what the form must send for them. */
+async function storeTwoPdfs(page: Page, marker: string): Promise<SentFile[]> {
+  const small = Buffer.from(`%PDF-1.4\n% ${marker}\n%%EOF\n`);
+  const large = Buffer.concat([small, randomBytes(LARGEST_FILE - small.length)]);
+  await openModule(page, ATTACHMENTS);
+  const files = [
+    { box: 'cv', slot: zh('options.attach.resume'), name: '示例简历.pdf', bytes: small },
+    { box: 'portfolio', slot: zh('options.attach.portfolio'), name: '示例作品集.pdf', bytes: large },
+  ];
+  for (const { slot, name, bytes } of files) {
+    await page.getByLabel(`${slot} – 选择文件`).setInputFiles({ name, mimeType: 'application/pdf', buffer: bytes });
+    await expect(page.getByText(name)).toBeVisible({ timeout: 60_000 });
+  }
+  await expect(page.getByText(zh('options.allSaved'))).toBeVisible({ timeout: 60_000 });
+  await backToList(page);
+  return files.map(({ box, name, bytes }) => ({ box, name, type: 'application/pdf', size: bytes.length, sha256: sha256(bytes) }));
+}
+
+/** Taps the page's own 提交 twice, one after the other, and reads what reached the server each time. */
+async function expectSentTwice(upload: Page, expected: SentFile[]) {
+  for (const time of ['first', 'second']) {
+    const before = sentForms.length;
+    await realTap(upload, '#send');
+    await expect.poll(() => sentForms.length, { timeout: 60_000, message: `the ${time} form reaches the server` }).toBe(before + 1);
+    expect(sentForms[before], `the ${time} form's files`).toEqual(expected);
+  }
+}
+
+test('fill browser: stored files chosen by hand arrive whole when the form is sent, twice in a row', async () => {
+  await startServer();
+  const page = await freshResume();
+  const marker = `RAF-UPLOAD-${Date.now()}`;
+  const expected = await storeTwoPdfs(page, marker);
+  await openLink(page, UPLOAD);
+  const upload = await contentPage(page, UPLOAD);
+  await upload.locator('#cv').waitFor();
+  const chooser = page.getByRole('dialog', { name: '选择要上传的文件' });
+  for (const { box, name } of expected) {
+    await realTap(upload, `#${box}`);
+    await expect(chooser).toBeVisible({ timeout: 15_000 });
+    await chooser.getByRole('button', { name: new RegExp(esc(name)) }).click();
+    await expect.poll(() => filledControls(upload).then((held) => held[box]), { timeout: 60_000 }).toBe(name);
+  }
+  await expectSentTwice(upload, expected);
+  // Both files start with the marker: sending them left no plain copy in the app's private folders.
+  const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
+  expect(hits).toBe('');
+});
+
+test('fill browser: the files one-tap fill puts in arrive whole when the form is sent, twice in a row', async () => {
+  await startServer();
+  const page = await freshResume();
+  const expected = await storeTwoPdfs(page, `RAF-UPLOAD-${Date.now()}`);
+  await openLink(page, UPLOAD);
+  const upload = await contentPage(page, UPLOAD);
+  await upload.locator('#cv').waitFor();
+  await waitForFab(/可以填 2 项/, 60_000);
+  await tapFab();
+  await expect(page.getByRole('dialog', { name: '填写报告' })).toBeVisible({ timeout: 120_000 });
+  expect(await filledControls(upload)).toEqual(Object.fromEntries(expected.map(({ box, name }) => [box, name])));
+  await expectSentTwice(upload, expected);
 });
 
 // ---- Ways in and the application tracker ----
@@ -1857,9 +2044,19 @@ async function previousIme(): Promise<string> {
   return (await device.shell('settings get secure default_input_method')).toString().trim();
 }
 
+/**
+ * Make the resume keyboard the current one. Android drops a keyboard when it hears that its package was stopped, and
+ * launch() stops the package. A phone that has just started heard of it 13 seconds later, and put its own keyboard back
+ * in the middle of the test: let it hear everything sent so far first.
+ */
+async function chooseKeyboard() {
+  await device.shell('timeout 60 am wait-for-broadcast-barrier --flush-broadcast-loopers');
+  await device.shell(`ime set ${KB_ID}`);
+}
+
 async function enableKeyboard() {
   await device.shell(`ime enable ${KB_ID}`);
-  await device.shell(`ime set ${KB_ID}`);
+  await chooseKeyboard();
 }
 
 /** Back to the keyboard the emulator had, and the resume keyboard disabled again, as the suite found it. */
@@ -2006,7 +2203,7 @@ async function fileBytes(name: string): Promise<Buffer> {
 /** Nothing of the sample resume anywhere in the device log: every tag, the keyboard's own process included. */
 async function expectCleanWholeLogcat() {
   const log = (await device.shell('logcat -d')).toString('utf8');
-  for (const word of KB_WORDS) expect(log.includes(word), `logcat holds ${word}`).toBe(false);
+  expect(wordsInLog(log, KB_WORDS), 'the device log holds the resume').toEqual([]);
 }
 
 /** Settings › 简历输入法. */
@@ -2063,7 +2260,7 @@ test('resume keyboard: the setup screen reads the state back: off, on, in use', 
     await comeBack(page);
     await expect(kbStatus(page)).toContainText('已启用，还没切换过去', { timeout: 15_000 });
 
-    await device.shell(`ime set ${KB_ID}`);
+    await chooseKeyboard();
     await comeBack(page);
     await expect(kbStatus(page)).toContainText('正在使用简历输入法', { timeout: 15_000 });
 
@@ -2268,7 +2465,7 @@ test('resume keyboard: fits at 200% font, in landscape and in dark; screenshots 
       for (const command of look.setup) await device.shell(command);
       // launch() force-stops the package, and Android then drops it as the current input method: choose it again.
       const page = await launch();
-      await device.shell(`ime set ${KB_ID}`);
+      await chooseKeyboard();
       // Playwright emulates a light colour scheme on the pages it attaches to; let the page follow the system, as the
       // review test does, and wait for the WebView to report it, so the app and the keyboard match in the screenshot.
       await page.emulateMedia({ colorScheme: null });
@@ -2368,7 +2565,7 @@ const EN_PROFILE = () =>
 
 test('checklist: the English questions are answered from the resume, a work sends its own file, and the traps stay empty', async () => {
   await startServer();
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await importDuringOnboarding(page, { name: 'resume-autofill-profile-en.json', buffer: Buffer.from(EN_PROFILE()) });
@@ -2410,7 +2607,7 @@ test('checklist: a PDF with dates in a side column goes to the top of the list, 
   await freshResume();
   const uri = await pushToAppCache(path.join(IMPORT_FIXTURES, 'zh-courses.pdf'), 'zh-courses.pdf');
   await openWith(uri, MIME_PDF);
-  const page = await (await device.webView({ pkg: PKG })).page();
+  const page = await appPage();
   const review = importDialog(page);
   await expect(review.getByRole('heading', { level: 1, name: REVIEW_TITLE })).toBeVisible({ timeout: 60_000 });
   await review.getByRole('radio', { name: '新建一份简历' }).click();
@@ -2434,26 +2631,64 @@ test('checklist: a PDF with dates in a side column goes to the top of the list, 
   expect(JSON.stringify(resumes[0]!.education[0]!.courses)).toContain('信息可视化');
 });
 
-/** Lock the phone with a PIN, screen on, at the lock screen. Undone by `unlockForGood`. */
+/** What the system itself says: `locked` as the phone's trust state, `lockScreen` as whether that screen is still up. */
+async function lockState(): Promise<{ locked: boolean | null; lockScreen: boolean | null }> {
+  const locked = (await dumpsys('trust')).match(/deviceLocked=(\d)/)?.[1];
+  return { locked: locked === undefined ? null : locked === '1', lockScreen: lockScreenUp(await dumpsys('window policy')) };
+}
+
+/** Lock the phone with a PIN, screen on, at the lock screen. The hook below `unlockForGood` undoes it after the test. */
 const PIN = '1379';
+let lockedByTest = false;
 async function lockPhone() {
+  lockedByTest = true;
   await device.shell(`locksettings set-pin ${PIN}`);
   await device.shell('input keyevent KEYCODE_SLEEP');
   await sleep(1500);
   await device.shell('input keyevent KEYCODE_WAKEUP');
-  await expect.poll(async () => (await dumpsys('window')).match(/mDreamingLockscreen=(\w+)|isKeyguardShowing=(\w+)/)?.slice(1).find(Boolean), { timeout: 10_000 }).toBe('true');
+  // What the system itself calls locked. The window dump's mDreamingLockscreen has stayed false for ten seconds on
+  // Android 14 with the lock screen up.
+  await expect.poll(lockState, { timeout: 20_000, message: 'the phone is locked' }).toEqual({ locked: true, lockScreen: true });
 }
+
+/**
+ * Clear the PIN and wait until the lock screen is gone. It takes about a second to go, and Home or an app opened in that
+ * second keeps it up: on Android 14 the phone then stayed locked, and the keyboard was right to hide the resume.
+ */
 async function unlockForGood() {
   await device.shell(`locksettings clear --old ${PIN}`);
-  await device.shell('input keyevent KEYCODE_WAKEUP');
-  await device.shell('wm dismiss-keyguard');
+  let state = await lockState();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await device.shell('input keyevent KEYCODE_WAKEUP');
+    await device.shell('wm dismiss-keyguard');
+    for (const until = Date.now() + 6000; Date.now() < until; await sleep(300)) {
+      state = await lockState();
+      if (state.locked === false && state.lockScreen === false) {
+        lockedByTest = false;
+        return;
+      }
+    }
+  }
+  throw new Error(`the phone did not unlock: ${JSON.stringify(state)}`);
 }
+// A hook, not the tests' own `finally`: a phone that stays locked is then reported beside the test's error, not in its place.
+test.afterEach(async () => {
+  if (!lockedByTest) return;
+  await unlockForGood();
+  await device.shell('input keyevent KEYCODE_HOME');
+});
 
 test('checklist: on the lock screen the resume keyboard shows no resume, and shows it again once unlocked', { tag: '@core' }, async () => {
   const previous = await previousIme();
   const locked = /^(解锁手机后才显示简历|Unlock your phone to see your resume.*)$/;
   try {
     await keyboardWithData();
+    // A newly started emulator that is still taking in the install goes back to its own keyboard.
+    await expect.poll(async () => {
+      if ((await previousIme()) !== KB_ID) await enableKeyboard();
+      await sleep(2000);
+      return previousIme();
+    }, { timeout: 30_000, message: 'the resume keyboard stays chosen' }).toBe(KB_ID);
     await lockPhone();
     // Debug builds only: a text field over the lock screen, standing in for a quick reply.
     await device.shell(`am start -n ${PKG}/app.raf.dev.DebugLockedFieldActivity`);
@@ -2468,7 +2703,6 @@ test('checklist: on the lock screen the resume keyboard shows no resume, and sho
     await kbWait((n) => /基本信息/.test(n.desc || n.text), 'the resume once unlocked');
     await expectCleanWholeLogcat();
   } finally {
-    await unlockForGood();
     await restoreIme(previous);
     await device.shell('input keyevent KEYCODE_HOME');
   }
@@ -2501,7 +2735,6 @@ test('checklist: on the lock screen a deadline reminder names no company', async
     expect((await systemUiNodes()).filter((n) => n.text.includes('示例科技'))).toEqual([]);
   } finally {
     await device.shell('cmd statusbar collapse');
-    await unlockForGood();
     await device.shell('settings put secure lock_screen_allow_private_notifications 1');
   }
 });

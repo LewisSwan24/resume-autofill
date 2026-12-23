@@ -61,6 +61,20 @@ export function placeSpellings(name: string, homeCountry = ''): string[] {
   return [name, ...group.filter((n) => !same(n, name))];
 }
 
+/**
+ * A school's label without the country beside its name: 诺丁汉大学（英国）, 英国-诺丁汉大学. Only the country given; with none
+ * given, any known one but China, where the same name may be a joint school.
+ */
+export function withoutCountry(label: string, country = ''): string {
+  const names = country.trim() ? placeSpellings(country) : COUNTRIES.filter((g) => g[0] !== 'China').flat();
+  const any = [...names].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return label
+    .normalize('NFKC')
+    .trim()
+    .replace(new RegExp(`^[([]?(?:${any})[)\\]]?\\s*[\\-–—·:/]\\s*`, 'i'), '')
+    .replace(new RegExp(`\\s*(?:[([]\\s*(?:${any})\\s*[)\\]]|[,\\-–—·/]\\s*(?:${any}))$`, 'i'), '');
+}
+
 const HAN = /\p{Script=Han}/u;
 
 /**

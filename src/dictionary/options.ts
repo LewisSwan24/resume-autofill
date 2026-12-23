@@ -157,6 +157,37 @@ export function placeOptions(name: string, options: OptionInfo[]): number[] {
 
 const DIAL_CODE = /^\+?(\d{1,4})$/;
 
+/** A school's whole name: 示例大学, 示例学院, Example University, University of Example. */
+const A_SCHOOL = /.(?:大学|学院)$|\b(?:university|college)$|\b(?:university|college|institute) of\b/i;
+/** Before the name: an article, a number on the list, or 中国 for a school that is as often named without it. */
+const BESIDE_BEFORE = /^(?:the|中国|[\d\s.·:：\-–—]*)\s*$/i;
+/** After it: a number, 本部, or the name in capitals (USYD). */
+const BESIDE_AFTER = /^(?:\d*|本部|主校区|[A-Z]{2,6})$/;
+
+/** 悉大 for 悉尼大学: characters of the name, in its order. */
+function isShortFor(short: string, name: string): boolean {
+  if (!hasCjk(short) || short.length < 2) return false;
+  let at = 0;
+  for (const c of name) if (c === short[at]) at += 1;
+  return at === short.length;
+}
+
+/**
+ * One school's name inside another's: 浙江大学 in 浙江大学城市学院, 诺丁汉大学 in 宁波诺丁汉大学, a joint school in China. They
+ * are two schools, however much of the name they share, unless what stands beside it names no other.
+ */
+function twoSchools(a: string, b: string): boolean {
+  const [short, long] = [a, b].map((s) => s.normalize('NFKC').trim()).sort((x, y) => x.length - y.length) as [string, string];
+  if (!A_SCHOOL.test(short)) return false;
+  const at = long.toLowerCase().indexOf(short.toLowerCase());
+  if (at < 0 || long.length === short.length) return false;
+  const before = long.slice(0, at);
+  const after = long.slice(at + short.length).replace(/[\s()[\]{}【】,·:\-–—]+/g, ' ').trim();
+  // 示例大学计算机学院 is the 计算机学院 asked for, with its university in front.
+  const inFront = BESIDE_BEFORE.test(before) || (short.endsWith('学院') && /大学\s*$/.test(before));
+  return !(inFront && (BESIDE_AFTER.test(after) || isShortFor(after, short)));
+}
+
 /**
  * Pick the option that best represents `value`.
  *
@@ -167,14 +198,6 @@ const DIAL_CODE = /^\+?(\d{1,4})$/;
  * - Several equally good options yield `ambiguous`; the first option is never used as a fallback.
  * - Placeholders (`请选择`, `Select…`, empty value) and disabled options are never chosen.
  */
-const NAMES_A_SCHOOL = /大学|学院|university|college/;
-const ENDS_AS_A_SCHOOL = /(?:大学|学院|university|college)$/;
-const A_PART_OF_ONE = /学院|分校|校区|医学部|附|college|campus|school|institute/;
-/** 浙江大学 and 浙江大学城市学院 are two schools, however much of the name they share. */
-function isAPartOf(option: string, school: string): boolean {
-  return NAMES_A_SCHOOL.test(school) && option.length > school.length && option.includes(school) && A_PART_OF_ONE.test(option.replace(school, ''));
-}
-
 export function matchOption(
   domain: string | null,
   value: string | string[] | boolean,
@@ -221,8 +244,8 @@ export function matchOption(
 
   // (c) unique containment, length ratio ≥ 0.5
   const norm = normalizeLabel(text);
-  const contained = cands
-    .filter((c) => !isAPartOf(c.norm, norm) && !(ENDS_AS_A_SCHOOL.test(c.norm) && isAPartOf(norm, c.norm)))
+  const others = cands.filter((c) => !twoSchools(text, options[c.index]!.label));
+  const contained = others
     .map((c) => ({ c, ratio: containmentRatio(c.norm, norm) }))
     .filter((x) => x.ratio > 0);
   if (contained.length > 0) {
@@ -232,7 +255,7 @@ export function matchOption(
 
   // (d) fuzzy: ≥ 0.85 and clear of the runner-up by 0.1
   if (norm.length >= MIN_FUZZY_LENGTH) {
-    const scored = cands.map((c) => ({ c, s: labelSimilarity(text, options[c.index]!.label) }));
+    const scored = others.map((c) => ({ c, s: labelSimilarity(text, options[c.index]!.label) }));
     const best = Math.max(...scored.map((x) => x.s));
     if (best >= MIN_FUZZY) {
       const near = scored.filter((x) => best - x.s < FUZZY_MARGIN);

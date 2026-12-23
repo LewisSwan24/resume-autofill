@@ -1,6 +1,7 @@
 // Whether a page and a resume mean the same school, company, project or award. One of them often writes the name in two
 // languages in one box (星河理工大学 Xinghe Institute of Technology) and the other in one.
 import { matchOption } from '../dictionary/options';
+import { withoutCountry } from '../dictionary/places';
 
 interface Name {
   zh?: string;
@@ -64,8 +65,9 @@ export function showsEntry(shown: string, names: readonly string[], module: stri
   const picked = (n: string): boolean =>
     matchOption(null, n, [{ label: shown, value: shown }]).status === 'matched' && !(module === 'education' && namesAnotherSchool(n, shown));
   const page = inEachLanguage(shown);
+  const alone = module === 'education' ? withoutCountry(shown) : shown;
   return names.some((n) => {
-    if (sameInOneLanguage(n, shown) || picked(n)) return true;
+    if (sameInOneLanguage(n, shown) || picked(n) || (alone !== shown && plain(alone) === plain(n))) return true;
     const mine = inEachLanguage(n);
     // A page in one language is held against that half of a name in two.
     const half = page.zh && page.en ? undefined : page.zh ? mine.zh : page.en ? mine.en : undefined;

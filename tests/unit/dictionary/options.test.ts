@@ -397,6 +397,19 @@ describe('matchOption: a school and a part of it are two schools', () => {
     ['浙江大学城市学院', '浙江大学'],
     ['四川大学锦城学院', '四川大学'],
     ['北京大学医学部', '北京大学'],
+    // A joint school in China carries the whole name of the one abroad.
+    ['诺丁汉大学', '宁波诺丁汉大学'],
+    ['利物浦大学', '西交利物浦大学'],
+    ['纽约大学', '上海纽约大学'],
+    ['香港中文大学', '香港中文大学（深圳）'],
+    ['University of Nottingham', 'University of Nottingham Ningbo China'],
+    ['New York University', 'New York University Shanghai'],
+    ['York University', 'New York University'],
+    ['宁波诺丁汉大学', '诺丁汉大学'],
+    ['New York University Shanghai', 'New York University'],
+    // A place in brackets is a school of its own.
+    ['中国矿业大学', '中国矿业大学（北京）'],
+    ['悉尼大学', '西悉尼大学'],
   ])('%s is not %s', (value, label) => {
     expect(pick(value, label).status).toBe('none');
   });
@@ -405,6 +418,11 @@ describe('matchOption: a school and a part of it are two schools', () => {
     ['悉尼大学', '悉尼大学（悉大）'],
     ['University of Sydney', 'The University of Sydney'],
     ['悉尼', '悉尼大学'],
+    ['浙江大学', '浙江大学（本部）'],
+    ['University of Sydney', 'University of Sydney (USYD)'],
+    ['人民大学', '中国人民大学'],
+    ['计算机学院', '示例大学计算机学院'],
+    ['大学物理', '大学物理实验'],
   ])('%s is %s', (value, label) => {
     expect(pick(value, label).status).toBe('matched');
   });

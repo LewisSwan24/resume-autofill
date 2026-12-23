@@ -8,7 +8,7 @@ import { LANGUAGE_TEST_LABELS, isLanguageTestCode } from '../schema/languageTest
 import { getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
-import { rankMatcher, studyModeMatcher } from './schoolingOptions';
+import { degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher } from './schoolingOptions';
 import type { Control, FieldKey, OptionInfo, SectionKey } from './types';
 
 
@@ -819,7 +819,9 @@ export function toIntent(
       if (hasPickList(control)) {
         const named = award ?? label;
         const match: OptionMatcher =
-          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schoolCountry ?? '') : (o) => matchOption(domain, raw, o);
+          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schoolCountry ?? '')
+          : def.key === 'education.degree' ? degreeMatcher(raw, opts.schoolCountry ?? '')
+          : (o) => matchOption(domain, raw, o);
         return control.multiple
           ? { kind: 'multi', display: named, items: [{ query: named, match }] }
           : { kind: 'choice', display: named, query: named, match };
@@ -887,6 +889,9 @@ export function toIntent(
           return hits.length > 1 ? { status: 'ambiguous', candidates: hits } : { status: 'none' };
         };
         return { kind: 'choice', display: `${text}届`, query: text, match };
+      }
+      if ((def.key === 'education.school' || def.key === 'education.schoolEn') && hasPickList(control) && !control.multiple) {
+        return { kind: 'choice', display: text, query: text, match: schoolMatcher(text, opts.schoolCountry ?? '') };
       }
       if (def.key === 'education.ranking' && hasPickList(control) && !control.multiple) {
         return { kind: 'choice', display: text, query: text, match: rankMatcher(text) };

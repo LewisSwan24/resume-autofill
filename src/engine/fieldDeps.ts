@@ -118,6 +118,8 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'basics.age': ['basics.birthDate'],
   'basics.isAdult': ['basics.birthDate'],
   'education.fullTimeStudent': ['education.startDate', 'education.endDate', 'education.current', 'education.educationType'],
+  // A list of study modes may ask where the school was (schoolingOptions.ts).
+  'education.educationType': ['education.country'],
   'education.isHighest': ['education.degree', 'education.endDate', 'education.current'],
   'workRights.citizenOrResident': ['workRights.status', 'basics.nationality'],
   'workRights.citizen': ['workRights.status'],

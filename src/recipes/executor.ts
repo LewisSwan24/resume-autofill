@@ -1,5 +1,6 @@
 // SiteRecipe rule matching and strictly-whitelisted value transform presets.
 import type { FileData, FillIntent } from '../drivers/types';
+import { schoolCountryAt } from '../engine/schoolingOptions';
 import type { FieldContext, FieldKey, SectionKey } from '../engine/types';
 import { resolveValue, toIntent } from '../engine/values';
 import type { Locale, Resume, SiteRecipe, SiteRecipeRule, TransformPreset } from '../schema';
@@ -125,6 +126,7 @@ export function resolveRecipeForControl(
       home: resume.contact.address,
       dialCode: resume.contact.phoneCountryCode.trim(),
       genderAnswer: resume.diversity.genderAnswer,
+      schoolCountry: schoolCountryAt(resume, resolved.source),
       ...(opts.askedAs ? { askedAs: opts.askedAs } : {}),
       ...(opts.presetId ? { presetId: opts.presetId } : {}),
       presetCtx: {

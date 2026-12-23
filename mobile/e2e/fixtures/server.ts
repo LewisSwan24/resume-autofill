@@ -4,8 +4,9 @@
 // and apply-en.html, the English questions of 0.5.0) and 4181
 // (inner.html, a different origin for the cross-origin iframe), and https on 4443 with a self-signed certificate (the
 // SSL error test; the app must refuse it). The emulator reaches them through `adb reverse`. Serves only the files
-// listed here.
+// listed here, and writes down the files of each form a page sends to /up on 4180.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -22,8 +23,43 @@ const PAGES: Record<number, Record<string, string>> = {
   [PORTS.tls]: { '/': 'outer.html' },
 };
 
+/** A file as it arrived in a form. */
+export interface SentFile {
+  box: string;
+  name: string;
+  type: string;
+  size: number;
+  sha256: string;
+}
+
+export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+/** The files of every form sent to /up, one entry per form, in the order they arrived. */
+export const sentForms: SentFile[][] = [];
+
+async function takeForm(req: http.IncomingMessage): Promise<void> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] ?? '' } }).formData();
+  const files: SentFile[] = [];
+  for (const [box, value] of form) {
+    if (typeof value === 'string') continue;
+    const bytes = new Uint8Array(await value.arrayBuffer());
+    files.push({ box, name: value.name, type: value.type, size: bytes.length, sha256: sha256(bytes) });
+  }
+  sentForms.push(files);
+}
+
 function handler(port: number): http.RequestListener {
   return (req, res) => {
+    if (port === PORTS.outer && req.method === 'POST' && req.url === '/up') {
+      // 204: the browser stays on the page, so the same form can be sent again.
+      takeForm(req).then(
+        () => res.writeHead(204).end(),
+        () => res.writeHead(400).end(),
+      );
+      return;
+    }
     const file = PAGES[port]?.[(req.url ?? '/').split('?')[0]!];
     if (req.method !== 'GET' || !file) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');

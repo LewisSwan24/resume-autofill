@@ -15,10 +15,11 @@
 // at 200%, in landscape and in dark (screenshots for a human look). The cross-origin iframe tests answer the
 // 「资料也要交给其他网站吗？」 sheet both ways.
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Frame, type Page } from '@playwright/test';
+import { _android, chromium, expect, test, type AndroidDevice, type Browser, type Frame, type Locator, type Page } from '@playwright/test';
 import { MODULES, enumOptions, exportProfile, parseProfileJson, type FieldMeta, type ModuleMeta } from '../../src/editor';
 import { translate } from '../../src/i18n';
 // The export pieces, not transfer.ts's buildExport: that one pulls in the page's icons (svg?raw), which Node cannot load.
@@ -26,7 +27,7 @@ import { encryptExport } from '../app/src/data/exportCrypto';
 import { mt } from '../app/src/i18n';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
 import { ProfileSchema, ResumeSchema, type Resume } from '../../src/schema';
-import { PORTS, startServers, type TestServers } from './fixtures/server';
+import { PORTS, sentForms, sha256, startServers, type SentFile, type TestServers } from './fixtures/server';
 import { endedWithAnother, lockScreenUp, wordsInLog } from './phoneState';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -426,6 +427,53 @@ test('the keyboard does not cover the field being typed in', async () => {
   });
   expect(second.top, `second tap ${JSON.stringify(second)}`).toBeGreaterThanOrEqual(0);
   expect(second.bottom, `second tap ${JSON.stringify(second)}`).toBeLessThanOrEqual(second.viewBottom);
+});
+
+test('with the keyboard open, scrolling stays where the finger left it, and the first tap on another field or on 返回 counts', async () => {
+  const page = await freshResume();
+  await openModule(page, EDITABLE.find((m) => m.module === 'basics')!);
+  const low = page.getByLabel('现居地 – 区 / 县', { exact: true });
+  const high = page.getByLabel('姓', { exact: true });
+  await high.fill('张');
+  await low.fill('示例区');
+  const tall = await page.evaluate(() => window.innerHeight);
+  const cdp = await page.context().newCDPSession(page);
+  // Real touches on what is on screen: a Playwright click would scroll the page itself first.
+  const touch = async (target: Locator) => {
+    const box = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await cdp.send('Input.synthesizeTapGesture', { ...box, gestureSourceType: 'touch' });
+  };
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  const typeLowThenScrollUp = async () => {
+    await low.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await touch(low);
+    await expect(low).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.innerHeight), { timeout: 10_000, message: 'the keyboard is up' }).toBeLessThan(tall * 0.8);
+    await sleep(1000);
+    expect(await scrollY(), 'the field is far down the page').toBeGreaterThan(300);
+    for (let i = 0; i < 20 && (await scrollY()) > 0; i++) {
+      await device.shell('input swipe 60 700 60 1300 120');
+      await sleep(300);
+    }
+    await sleep(1500);
+    expect(await scrollY(), 'the page stays at the top').toBe(0);
+    await expect(low).toBeFocused();
+  };
+
+  await typeLowThenScrollUp();
+  await touch(high);
+  await expect(high, 'one tap moves to the field').toBeFocused();
+  await sleep(1000);
+  const seen = await high.evaluate((el) => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, height: window.innerHeight }));
+  expect(seen.top, JSON.stringify(seen)).toBeGreaterThanOrEqual(0);
+  expect(seen.bottom, JSON.stringify(seen)).toBeLessThanOrEqual(seen.height);
+
+  await typeLowThenScrollUp();
+  await touch(page.getByRole('button', { name: '返回' }));
+  await expect(page.getByRole('list', { name: '简历模块' }), 'one tap goes back').toBeVisible();
 });
 
 // ------------------------------------------------------------------ shell, onboarding, data
@@ -1513,6 +1561,73 @@ test('fill browser: a stored PDF goes into the page through the file chooser, an
   const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
   expect(hits).toBe('');
   await expectCleanLogcat();
+});
+
+const UPLOAD = `http://127.0.0.1:${PORTS.outer}/upload.html`;
+/** The most a stored file may hold (MAX_FILE_BYTES in the app). */
+const LARGEST_FILE = 10 * 1024 * 1024;
+
+/** A small resume PDF and a portfolio PDF of the largest size, stored in the app; what the form must send for them. */
+async function storeTwoPdfs(page: Page, marker: string): Promise<SentFile[]> {
+  const small = Buffer.from(`%PDF-1.4\n% ${marker}\n%%EOF\n`);
+  const large = Buffer.concat([small, randomBytes(LARGEST_FILE - small.length)]);
+  await openModule(page, ATTACHMENTS);
+  const files = [
+    { box: 'cv', slot: zh('options.attach.resume'), name: '示例简历.pdf', bytes: small },
+    { box: 'portfolio', slot: zh('options.attach.portfolio'), name: '示例作品集.pdf', bytes: large },
+  ];
+  for (const { slot, name, bytes } of files) {
+    await page.getByLabel(`${slot} – 选择文件`).setInputFiles({ name, mimeType: 'application/pdf', buffer: bytes });
+    await expect(page.getByText(name)).toBeVisible({ timeout: 60_000 });
+  }
+  await expect(page.getByText(zh('options.allSaved'))).toBeVisible({ timeout: 60_000 });
+  await backToList(page);
+  return files.map(({ box, name, bytes }) => ({ box, name, type: 'application/pdf', size: bytes.length, sha256: sha256(bytes) }));
+}
+
+/** Taps the page's own 提交 twice, one after the other, and reads what reached the server each time. */
+async function expectSentTwice(upload: Page, expected: SentFile[]) {
+  for (const time of ['first', 'second']) {
+    const before = sentForms.length;
+    await realTap(upload, '#send');
+    await expect.poll(() => sentForms.length, { timeout: 60_000, message: `the ${time} form reaches the server` }).toBe(before + 1);
+    expect(sentForms[before], `the ${time} form's files`).toEqual(expected);
+  }
+}
+
+test('fill browser: stored files chosen by hand arrive whole when the form is sent, twice in a row', async () => {
+  await startServer();
+  const page = await freshResume();
+  const marker = `RAF-UPLOAD-${Date.now()}`;
+  const expected = await storeTwoPdfs(page, marker);
+  await openLink(page, UPLOAD);
+  const upload = await contentPage(page, UPLOAD);
+  await upload.locator('#cv').waitFor();
+  const chooser = page.getByRole('dialog', { name: '选择要上传的文件' });
+  for (const { box, name } of expected) {
+    await realTap(upload, `#${box}`);
+    await expect(chooser).toBeVisible({ timeout: 15_000 });
+    await chooser.getByRole('button', { name: new RegExp(esc(name)) }).click();
+    await expect.poll(() => filledControls(upload).then((held) => held[box]), { timeout: 60_000 }).toBe(name);
+  }
+  await expectSentTwice(upload, expected);
+  // Both files start with the marker: sending them left no plain copy in the app's private folders.
+  const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
+  expect(hits).toBe('');
+});
+
+test('fill browser: the files one-tap fill puts in arrive whole when the form is sent, twice in a row', async () => {
+  await startServer();
+  const page = await freshResume();
+  const expected = await storeTwoPdfs(page, `RAF-UPLOAD-${Date.now()}`);
+  await openLink(page, UPLOAD);
+  const upload = await contentPage(page, UPLOAD);
+  await upload.locator('#cv').waitFor();
+  await waitForFab(/可以填 2 项/, 60_000);
+  await tapFab();
+  await expect(page.getByRole('dialog', { name: '填写报告' })).toBeVisible({ timeout: 120_000 });
+  expect(await filledControls(upload)).toEqual(Object.fromEntries(expected.map(({ box, name }) => [box, name])));
+  await expectSentTwice(upload, expected);
 });
 
 // ---- Ways in and the application tracker ----

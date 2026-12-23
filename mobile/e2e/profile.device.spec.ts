@@ -27,6 +27,7 @@ import { mt } from '../app/src/i18n';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS } from '../app/src/browser/model/constants';
 import { ProfileSchema, ResumeSchema, type Resume } from '../../src/schema';
 import { PORTS, startServers, type TestServers } from './fixtures/server';
+import { endedWithAnother, lockScreenUp } from './phoneState';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The dev flavour's debug build (gradlew assembleDevDebug), or the APK that RAF_APK names.
@@ -63,11 +64,20 @@ test.afterAll(async () => {
   await device?.close();
 });
 
+/** The phone's own clock when the test began, as logcat writes it. */
+let began = '';
+test.beforeEach(async () => {
+  began = (await device.shell("date '+%m-%d %H:%M:%S.000'")).toString().trim();
+});
+
 /** What the phone showed when a test failed: the page snapshot Playwright keeps knows nothing of Android's own screens. */
 test.afterEach(async ({}, info) => {
   if (info.status === info.expectedStatus) return;
   const shot = await device.screenshot().catch(() => null);
   if (shot) writeFileSync(path.join(RESULTS, `failed-${info.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70)}.png`), shot);
+  // The test's own error is then only "closed" or a missing button: name what really ended the app beside it.
+  const why = endedWithAnother((await device.shell(`logcat -d -b system -T '${began}'`)).toString('utf8'));
+  if (why) throw new Error(why);
 });
 
 /**
@@ -2434,22 +2444,52 @@ test('checklist: a PDF with dates in a side column goes to the top of the list, 
   expect(JSON.stringify(resumes[0]!.education[0]!.courses)).toContain('信息可视化');
 });
 
-/** Lock the phone with a PIN, screen on, at the lock screen. Undone by `unlockForGood`. */
+/** What the system itself says: `locked` as the phone's trust state, `lockScreen` as whether that screen is still up. */
+async function lockState(): Promise<{ locked: boolean | null; lockScreen: boolean | null }> {
+  const locked = (await dumpsys('trust')).match(/deviceLocked=(\d)/)?.[1];
+  return { locked: locked === undefined ? null : locked === '1', lockScreen: lockScreenUp(await dumpsys('window policy')) };
+}
+
+/** Lock the phone with a PIN, screen on, at the lock screen. The hook below `unlockForGood` undoes it after the test. */
 const PIN = '1379';
+let lockedByTest = false;
 async function lockPhone() {
+  lockedByTest = true;
   await device.shell(`locksettings set-pin ${PIN}`);
   await device.shell('input keyevent KEYCODE_SLEEP');
   await sleep(1500);
   await device.shell('input keyevent KEYCODE_WAKEUP');
   // What the system itself calls locked. The window dump's mDreamingLockscreen has stayed false for ten seconds on
   // Android 14 with the lock screen up.
-  await expect.poll(async () => (await dumpsys('trust')).match(/deviceLocked=(\d)/)?.[1], { timeout: 20_000, message: 'the phone is locked' }).toBe('1');
+  await expect.poll(lockState, { timeout: 20_000, message: 'the phone is locked' }).toEqual({ locked: true, lockScreen: true });
 }
+
+/**
+ * Clear the PIN and wait until the lock screen is gone. It takes about a second to go, and Home or an app opened in that
+ * second keeps it up: on Android 14 the phone then stayed locked, and the keyboard was right to hide the resume.
+ */
 async function unlockForGood() {
   await device.shell(`locksettings clear --old ${PIN}`);
-  await device.shell('input keyevent KEYCODE_WAKEUP');
-  await device.shell('wm dismiss-keyguard');
+  let state = await lockState();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await device.shell('input keyevent KEYCODE_WAKEUP');
+    await device.shell('wm dismiss-keyguard');
+    for (const until = Date.now() + 6000; Date.now() < until; await sleep(300)) {
+      state = await lockState();
+      if (state.locked === false && state.lockScreen === false) {
+        lockedByTest = false;
+        return;
+      }
+    }
+  }
+  throw new Error(`the phone did not unlock: ${JSON.stringify(state)}`);
 }
+// A hook, not the tests' own `finally`: a phone that stays locked is then reported beside the test's error, not in its place.
+test.afterEach(async () => {
+  if (!lockedByTest) return;
+  await unlockForGood();
+  await device.shell('input keyevent KEYCODE_HOME');
+});
 
 test('checklist: on the lock screen the resume keyboard shows no resume, and shows it again once unlocked', { tag: '@core' }, async () => {
   const previous = await previousIme();
@@ -2476,7 +2516,6 @@ test('checklist: on the lock screen the resume keyboard shows no resume, and sho
     await kbWait((n) => /基本信息/.test(n.desc || n.text), 'the resume once unlocked');
     await expectCleanWholeLogcat();
   } finally {
-    await unlockForGood();
     await restoreIme(previous);
     await device.shell('input keyevent KEYCODE_HOME');
   }
@@ -2509,7 +2548,6 @@ test('checklist: on the lock screen a deadline reminder names no company', async
     expect((await systemUiNodes()).filter((n) => n.text.includes('示例科技'))).toEqual([]);
   } finally {
     await device.shell('cmd statusbar collapse');
-    await unlockForGood();
     await device.shell('settings put secure lock_screen_allow_private_notifications 1');
   }
 });

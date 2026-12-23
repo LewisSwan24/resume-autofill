@@ -752,6 +752,7 @@ function regionTextAsked(region: Region, locale: Locale, askedAs: string | undef
   return parts.length > 0 ? parts.join('') : regionText(region, locale);
 }
 
+const MAY_DECLINE = /不愿|不想|不便|不方便|不公开|不透露|不告知|拒绝|保密|隐私|prefer not|rather|decline|disclos|not to (?:say|answer|share)|wish not|wish to|private|confidential/i;
 const NAMES_A_LEVEL = /专科|大专|本科|学士|硕士|博士|研究生|bachelor|master|ph\.?d|doctor|postgraduate/i;
 const DEGREE_AWARD_ZH: Record<string, string> = { bachelor: '学士', master: '硕士', phd: '博士' };
 
@@ -815,7 +816,10 @@ export function toIntent(
         // Only the question itself can say that declining is allowed, and a list may not be open yet.
         const match: OptionMatcher = (options) => {
           const decline = matchOption(domain, 'undisclosed', options);
-          return decline.status === 'none' ? matchOption(domain, raw, options) : decline;
+          if (decline.status !== 'none') return decline;
+          // A way of declining that is not known here is still one: the answer kept back is not given in its place.
+          const unread = options.flatMap((o, i) => (!o.disabled && !isPlaceholderOption(o) && MAY_DECLINE.test(o.label) ? [i] : []));
+          return unread.length > 0 ? { status: 'ambiguous', candidates: unread } : matchOption(domain, raw, options);
         };
         const known = control.options ? match(control.options) : null;
         const display = known?.status === 'matched' ? control.options![known.index]!.label : label;

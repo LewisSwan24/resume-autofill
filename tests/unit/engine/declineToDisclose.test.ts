@@ -40,13 +40,13 @@ describe('a gender the applicant keeps back', () => {
   const answer = (...labels: string[]) =>
     picked(toIntent(getFieldKeyDef('basics.gender')!, 'male', control(false), 'zh-CN', { genderAnswer: 'prefer_not_to_say' }), labels.map((label) => ({ label })));
 
-  it.each(['不愿透露', '不愿透露性别', '不便透露性别', 'Prefer not to disclose my gender', 'Prefer not to say (gender)'])(
+  it.each(['不愿透露', '不愿透露性别', '不便透露性别', 'Prefer not to disclose my gender', 'Prefer not to say (gender)', '其他（不愿透露请选此项）'])(
     'is declined where the list says %s',
     (decline) => expect(answer('男', '女', decline)).toBe(decline),
   );
 
   // Another way of declining than the ones known here must not end in the answer being given away.
-  it.each(['暂不方便告知', '我不想公开性别', "I'd rather keep this private", 'I would rather not disclose this here', '拒绝提供该信息', '不願公開性別', '不回答', '不作答', "I don't want to answer this one", 'No answer'])(
+  it.each(['暂不方便告知', '我不想公开性别', "I'd rather keep this private", 'I would rather not disclose this here', '拒绝提供该信息', '不願公開性別', '不回答', '不作答', "I don't want to answer this one", 'I don’t want to answer', 'No answer', '其他（如有不便可選此項）'])(
     'is left to the applicant, not given, where the list says %s',
     (decline) => expect(answer('男', '女', decline)).toBe('ambiguous'),
   );

@@ -1,6 +1,6 @@
 // Values: resume data for a field key (resolveValue) and its translation into a driver intent (toIntent).
 import { formatByPattern, isDatePattern } from './dateFormat';
-import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isOnlyOf, isPlaceholderOption, matchNumber, matchOption, namesOtherState, namesPlace, placeOptions, placeSpellings } from '../dictionary';
+import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isOnlyOf, isPlaceholderOption, matchNumber, matchOption, namesOtherState, namesPlace, normalizeLabel, placeOptions, placeSpellings } from '../dictionary';
 import { asksBesidesEnglish, asksPartScore, bestEnglish, isEnglishTest, languageNamed, languageOf, testOf, testsNamed } from './languageAsked';
 import type { FileData, FillIntent, OptionMatch, OptionMatcher } from '../drivers/types';
 import type { GenderAnswer, LanguageEntry, Locale, Region, Resume } from '../schema';
@@ -752,7 +752,8 @@ function regionTextAsked(region: Region, locale: Locale, askedAs: string | undef
   return parts.length > 0 ? parts.join('') : regionText(region, locale);
 }
 
-const MAY_DECLINE = /不愿|不想|不便|不方便|不公开|不透露|不告知|拒绝|保密|隐私|prefer not|rather|decline|disclos|not to (?:say|answer|share)|wish not|wish to|private|confidential/i;
+const MAY_DECLINE =
+  /不愿|不想|不便|不方便|不公开|不透露|不告知|不回答|不作答|不说|拒绝|保密|隐私|prefer not|rather|decline|disclos|not to (?:say|answer|share)|wish|(?:don't|do not) want|no answer|private|confidential/;
 const NAMES_A_LEVEL = /专科|大专|本科|学士|硕士|博士|研究生|bachelor|master|ph\.?d|doctor|postgraduate/i;
 const DEGREE_AWARD_ZH: Record<string, string> = { bachelor: '学士', master: '硕士', phd: '博士' };
 
@@ -818,7 +819,7 @@ export function toIntent(
           const decline = matchOption(domain, 'undisclosed', options);
           if (decline.status !== 'none') return decline;
           // A way of declining that is not known here is still one: the answer kept back is not given in its place.
-          const unread = options.flatMap((o, i) => (!o.disabled && !isPlaceholderOption(o) && MAY_DECLINE.test(o.label) ? [i] : []));
+          const unread = options.flatMap((o, i) => (!o.disabled && !isPlaceholderOption(o) && MAY_DECLINE.test(normalizeLabel(o.label)) ? [i] : []));
           return unread.length > 0 ? { status: 'ambiguous', candidates: unread } : matchOption(domain, raw, options);
         };
         const known = control.options ? match(control.options) : null;

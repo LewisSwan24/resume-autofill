@@ -123,6 +123,8 @@ const NONE: OptionMatch = { status: 'none' };
 const REPEATS_THE_QUESTION: ReadonlySet<string> = new Set(['yesNo', 'diversity']);
 /** 不愿透露性别, "Prefer not to disclose my gender": declining says nothing, whatever it goes on to name. */
 const DECLINES: ReadonlySet<string> = new Set(['undisclosed', 'prefer_not_to_say']);
+/** 是，但不愿透露: it has answered already. */
+const ANSWERS_FIRST = /^(?:是|有|否|无|男|女|(?:yes|no|male|female)(?![a-z]))|但|(?<![a-z])but(?![a-z])/;
 
 /** Tier (a): options equal to a synonym of `code`, then synonym containment guarded against other codes. */
 function matchSynonymGroup(domain: string, code: string, text: string, cands: Cand[]): OptionMatch | null {
@@ -141,7 +143,7 @@ function matchSynonymGroup(domain: string, code: string, text: string, cands: Ca
     const owners = idx.owners.get(c.key);
     if (owners && !owners.has(code)) return false; // the option is another code's label
     if (!long.some((syn) => containmentRatio(c.norm, syn) > 0 && hasNegation(c.norm) === hasNegation(syn))) return false;
-    if (DECLINES.has(code)) return true;
+    if (DECLINES.has(code)) return !ANSWERS_FIRST.test(c.norm);
     return REPEATS_THE_QUESTION.has(domain) ? !HEDGES.test(c.norm) : isOnlyThisCode(c.norm, synNorms);
   });
   return result(hits, CONF_SYNONYM_CONTAINMENT);

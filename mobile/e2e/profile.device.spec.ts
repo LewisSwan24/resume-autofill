@@ -99,6 +99,30 @@ async function appPage(timeout = 30_000): Promise<Page> {
 }
 
 /**
+ * Delete the app's data. About a second later Android ends the processes of the task that went with it, and finds them
+ * by package name: an app started again before that is ended too, at once or the next time it leaves the screen.
+ */
+async function clearApp() {
+  await device.shell(`pm clear ${PKG}`);
+  await sleep(2000);
+}
+
+/** What the page says of itself, for a launch that found no heading. */
+async function pageState(page: Page): Promise<string> {
+  const state = page.evaluate(async () => ({
+    url: location.href,
+    ready: document.readyState,
+    visible: document.visibilityState,
+    heading: document.querySelector('h1')?.textContent ?? null,
+    draws: await Promise.race([
+      new Promise<boolean>((resolve) => requestAnimationFrame(() => resolve(true))),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000)),
+    ]),
+  }));
+  return Promise.race([state.then((s) => JSON.stringify(s), String), sleep(5000).then(() => 'no answer')]);
+}
+
+/**
  * Start the app; it shows onboarding on a first run, Home otherwise. Playwright can miss a new process's WebView, or
  * hand out the killed one's (its page then reports "closed", or never answers): start the app again and ask for the
  * new one.
@@ -109,7 +133,11 @@ async function launch(): Promise<Page> {
     await device.shell(`am start -n ${PKG}/app.raf.dev.MainActivity`);
     try {
       const page = await appPage(15_000);
-      await page.getByRole('heading', { level: 1 }).first().waitFor();
+      try {
+        await page.getByRole('heading', { level: 1 }).first().waitFor();
+      } catch (error) {
+        throw new Error(`${String(error)}\nThe page itself: ${await pageState(page)}`);
+      }
       return page;
     } catch (error) {
       if (attempt >= 3 || !/closed|waiting for event "webview"|did not answer/i.test(String(error))) throw error;
@@ -122,7 +150,7 @@ const WELCOME = '你好，先说三件事';
 
 /** Fresh app data, Chinese interface, through onboarding to one Chinese resume on the 简历 tab. */
 async function freshResume(): Promise<Page> {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await expect(page.getByRole('heading', { level: 1, name: /^(你好，先说三件事|Hi! Three things first)$/ })).toBeVisible();
   await page.getByRole('radio', { name: '中' }).click();
@@ -533,7 +561,7 @@ async function exportThroughPicker(page: Page, password?: string): Promise<{ nam
 }
 
 test('first run: onboarding once, start blank lands on the resume page, and a restart opens Home', async () => {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   let page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -582,7 +610,7 @@ test('import round trip with files built in Node (no system picker), plain and w
   const plain = { name: 'resume-autofill-profile-node.json', text: exportProfile(profile) };
   const locked = { name: 'resume-autofill-profile-node-encrypted.json', text: await encryptExport(plain.text, 'example-pass-123') };
 
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   let page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await importDuringOnboarding(page, { name: plain.name, buffer: Buffer.from(plain.text) });
@@ -695,7 +723,7 @@ async function expectFits(page: Page, where: string) {
 test('at 200% font scale nothing is cut off; light and dark screenshots for a human look', async () => {
   mkdirSync(RESULTS, { recursive: true });
   try {
-    await device.shell(`pm clear ${PKG}`);
+    await clearApp();
     await device.shell('settings put system font_scale 2.0');
     let page = await launch();
     await page.getByRole('radio', { name: '中' }).click();
@@ -778,7 +806,7 @@ const primaryAction = (page: Page, verb: '导入' | '合并') =>
 
 /** Fresh data, the interface switched to Chinese on onboarding's first step, and the app stopped there. */
 async function chineseOnboardingStopped() {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -933,7 +961,7 @@ test('attachment: 从这份 PDF 读取简历内容 reads the stored PDF and fill
 });
 
 test('files the app cannot read: a scan, a locked PDF, an 11 MB file and a non-PDF each explain why and store nothing', async () => {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -971,7 +999,7 @@ test('files the app cannot read: a scan, a locked PDF, an 11 MB file and a non-P
 test('the review at 200% font scale and in dark mode: nothing cut off; screenshots for a human look', async () => {
   mkdirSync(RESULTS, { recursive: true });
   try {
-    await device.shell(`pm clear ${PKG}`);
+    await clearApp();
     await device.shell('settings put system font_scale 2.0');
     const page = await launch();
     await page.getByRole('radio', { name: '中' }).click();
@@ -1036,7 +1064,7 @@ test.afterAll(async () => {
 
 /** Fresh app data, onboarding skipped, Chinese interface, on Home. */
 async function freshHome(): Promise<Page> {
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await expect(page.getByRole('heading', { level: 1, name: WELCOME })).toBeVisible();
@@ -2407,7 +2435,7 @@ const EN_PROFILE = () =>
 
 test('checklist: the English questions are answered from the resume, a work sends its own file, and the traps stay empty', async () => {
   await startServer();
-  await device.shell(`pm clear ${PKG}`);
+  await clearApp();
   const page = await launch();
   await page.getByRole('radio', { name: '中' }).click();
   await importDuringOnboarding(page, { name: 'resume-autofill-profile-en.json', buffer: Buffer.from(EN_PROFILE()) });

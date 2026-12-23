@@ -57,6 +57,9 @@ test.beforeAll(async () => {
   if (!found) throw new Error(`adb device ${serial} not found`);
   device = found;
   await device.installApk(APK);
+  // A phone that has just started tells apps and itself things up to 40 seconds late, and only the first test of a run
+  // met that. Let it catch up; a phone that never falls quiet is used as it is.
+  await device.shell('timeout 120 am wait-for-broadcast-idle');
   mkdirSync(RESULTS, { recursive: true });
 });
 
@@ -2130,7 +2133,7 @@ test('resume keyboard: the setup screen reads the state back: off, on, in use', 
     await comeBack(page);
     await expect(kbStatus(page)).toContainText('已启用，还没切换过去', { timeout: 15_000 });
 
-    await device.shell(`ime set ${KB_ID}`);
+    await chooseKeyboard();
     await comeBack(page);
     await expect(kbStatus(page)).toContainText('正在使用简历输入法', { timeout: 15_000 });
 

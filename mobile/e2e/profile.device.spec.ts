@@ -1545,7 +1545,7 @@ test('fill browser: a stored PDF goes into the page through the file chooser, an
   await chooser.getByRole('button', { name: /示例简历\.pdf/ }).click();
   await expect(chooser).toHaveCount(0);
 
-  // Chromium reads the file through the app's one-time content:// stream: the page gets the whole file.
+  // Chromium reads the file from the app's memory through a content:// address: the page gets the whole file.
   await expect
     .poll(() => upload.evaluate(() => (document.querySelector('#cv') as HTMLInputElement).files?.length ?? 0), { timeout: 15_000 })
     .toBe(1);
@@ -1557,7 +1557,7 @@ test('fill browser: a stored PDF goes into the page through the file chooser, an
   expect(got.size).toBe(pdf.length);
   expect(got.text).toContain(marker);
 
-  // The decrypted bytes went through a pipe, never a file: nothing in the app's private folders holds them.
+  // The decrypted bytes were read from memory, never a file: nothing in the app's private folders holds them.
   const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
   expect(hits).toBe('');
   await expectCleanLogcat();

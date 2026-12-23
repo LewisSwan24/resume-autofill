@@ -413,6 +413,7 @@ export const en: Record<MessageKey, string> = {
   'panel.note.sensitiveHeld': 'Your setting is "Only remind me", so this box was left empty. Fill it yourself, choose "Fill this one", or change the setting to "Fill them".',
   'panel.note.sensitiveFilled': 'A sensitive field, filled because your setting is "Fill them".',
   'panel.note.dayMissing': 'The form wants a day, and your resume has only the month ({value}). Pick the date yourself.',
+  'panel.note.dayNotTaken': 'The form wants a day, and the day did not go in. Your resume has {value}. Pick the date yourself.',
   'panel.note.dayMissingAdd': 'To have it filled next time, add the day to the end date in your resume.',
   'panel.save': 'Save',
   'panel.locate': 'Locate this field',

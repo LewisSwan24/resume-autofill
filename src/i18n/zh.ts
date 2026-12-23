@@ -411,6 +411,7 @@ export const zh = {
   'panel.note.sensitiveHeld': '你的设置是「只提醒」，这一格没有写入。请自己填，点「填入这一格」，或在设置里改成「直接填」。',
   'panel.note.sensitiveFilled': '这是敏感字段，按你的设置「直接填」写入了。',
   'panel.note.dayMissing': '表单要填到日，简历里只有年月（{value}），请自己选日期。',
+  'panel.note.dayNotTaken': '表单要填到日，但日没有填进去。简历里是 {value}，请自己选日期。',
   'panel.note.dayMissingAdd': '想让下次直接填好，可以在简历的结束时间里补上日。',
   'panel.save': '保存',
   'panel.locate': '定位到该字段',

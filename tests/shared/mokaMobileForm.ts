@@ -2,10 +2,11 @@
 // are made up), and a stand-in for what the page does when tapped. Seen in a replay of a phone capture, Nov 2026:
 // - a list is a readonly 「请选择」 input; a tap opens a sheet inside the field with 取消, 清除 and 确认 on top. A tap
 //   on a row only marks it (several on a multi list); the input takes the marked rows, joined by '，', on 确认.
-// - a date is a box with no input; a tap opens wheels inside it: a column per part (year, month), each a list whose
+// - a date is a box with no input; a tap opens wheels inside it: a column per part (year and month, and the day for every
+//   date but a birth date and the ends of a span, as the page's own code has it), each a list whose
 //   `top` the page moves with the finger, 30px a row. The columns listen for touches only, from half a second after
 //   the panel opens (a loading cover hides them until then), and the value follows the finger as it moves. 确定 writes
-//   YYYY-MM into the box, with the age after it for a birth date. Only the part of the box showing the value
+//   YYYY-MM or YYYY-MM-DD into the box, with the age after it for a birth date. Only the part of the box showing the value
 //   listens to a tap.
 
 /** A row the page moves its wheels by, in CSS pixels. */
@@ -35,6 +36,9 @@ const dateBox = (label: string, shown: string, extra = '') =>
 
 /** One month, as a birth date is asked. */
 export const mmonth = (title: string, shown = '') => field(title, `<div class="old-style-hack">${dateBox(title, shown)}</div>`);
+
+/** A date to the day, as every date but a birth date is asked. */
+export const mday = (title: string, shown = '') => mmonth(title, shown);
 
 /** A start and an end month, each its own box. */
 export const mspan = (title: string, from = '', to = '') =>
@@ -116,16 +120,22 @@ function list(doc: Document, root: HTMLElement, page: MobilePage) {
 
 const YEARS = Array.from({ length: 100 }, (_, i) => 1932 + i);
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
-function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number, number], age: boolean) {
+/** The day a fresh wheel starts on. */
+export const TODAY = 23;
+
+function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number, number], age: boolean, withDay: boolean) {
   const wrapper = box.querySelector<HTMLElement>('.mobile-text-input__wrapper')!;
   if (wrapper.querySelector('[class*="selector-panel-"]')) return;
   page.opened.push('date');
   const shownEl = wrapper.querySelector('.mobile-text-input__input')!;
-  const was = /(\d{4})-(\d{2})/.exec(shownEl.textContent ?? '');
+  const was = /(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(shownEl.textContent ?? '');
   const value: [number, number] = was ? [Number(was[1]), Number(was[2])] : [...now];
-  const columns = [YEARS, MONTHS];
-  const index = [YEARS.indexOf(value[0]), value[1] - 1];
+  const columns = withDay ? [YEARS, MONTHS, DAYS] : [YEARS, MONTHS];
+  const index = [YEARS.indexOf(value[0]), value[1] - 1, Number(was?.[3] ?? TODAY) - 1];
+  // The day wheel is as long as the month the other two stand on, and a day the month lacks becomes its last.
+  const daysNow = () => new Date(YEARS[index[0]!]!, index[1]! + 1, 0).getDate();
   const top = 130;
   const panel = doc.createElement('div');
   panel.className = 'container-Cn1Wd6Lx3e day-info__input-Di2Xe7My4f';
@@ -141,7 +151,18 @@ function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number,
       )
       .join('')}</div></div></div>`;
   const lists = Array.from(panel.querySelectorAll<HTMLElement>('[data-list]'));
-  const paint = () =>
+  const paint = () => {
+    if (withDay) {
+      index[2] = Math.min(index[2]!, daysNow() - 1);
+      columns[2] = DAYS.slice(0, daysNow());
+      const li = Array.from(lists[2]!.children) as HTMLElement[];
+      li.forEach((item, i) => i >= daysNow() && item.remove());
+      for (let i = li.length; i < daysNow(); i++) {
+        const item = lists[2]!.appendChild(doc.createElement('li'));
+        item.dataset.index = String(i);
+        item.dataset.value = item.textContent = String(i + 1);
+      }
+    }
     lists.forEach((ul, c) => {
       ul.style.top = `${top - index[c]! * ROW}px`;
       ul.querySelectorAll('li').forEach((li, i) => {
@@ -149,6 +170,7 @@ function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number,
         li.className = `item-It4Jq9Yk6r ${i === index[c] ? 'item-active-Ia6Ls1Am8t' : 'item-normal-In5Kr0Zl7s'}`;
       });
     });
+  };
   paint();
   // The page's own touch code: the list follows the finger, and the row under the band is the value at once.
   const listen = () => {
@@ -156,11 +178,13 @@ function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number,
     panel.querySelectorAll<HTMLElement>('[data-column]').forEach((col) => {
       const c = Number(col.dataset.column);
       const ul = lists[c]!;
-      const count = columns[c]!.length;
-      const min = top - (count - 1) * ROW;
+      let count = 0;
+      let min = 0;
       let startY = 0;
       let startTop = 0;
       col.addEventListener('touchstart', (e) => {
+        count = columns[c]!.length;
+        min = top - (count - 1) * ROW;
         startY = (e as TouchEvent).touches[0]!.clientY;
         startTop = parseInt(ul.style.top, 10);
       });
@@ -178,7 +202,8 @@ function wheels(doc: Document, box: HTMLElement, page: MobilePage, now: [number,
   panel.querySelector('[class*="btn-cancel-"]')!.addEventListener('click', close);
   panel.querySelector('[class*="btn-confirm-"]')!.addEventListener('click', () => {
     const ym = `${YEARS[index[0]!]}-${String(MONTHS[index[1]!]).padStart(2, '0')}`;
-    shownEl.textContent = age ? `${ym} (${now[0] - YEARS[index[0]!]!}岁)` : ym;
+    if (withDay) shownEl.textContent = `${ym}-${String(index[2]! + 1).padStart(2, '0')}`;
+    else shownEl.textContent = age ? `${ym} (${now[0] - YEARS[index[0]!]!}岁)` : ym;
     close();
   });
   wrapper.appendChild(panel);
@@ -193,7 +218,8 @@ export function behave(doc: Document, now: [number, number] = [2026, 11]): Mobil
     if (listRoot?.dataset.options !== undefined) return list(doc, listRoot, page);
     // Only the part showing the value listens: a tap on the label or the box around it opens nothing.
     const box = t.closest('.mobile-text-input__input')?.closest<HTMLElement>('.mobile-text-input');
-    if (box) return wheels(doc, box, page, now, !box.classList.contains('date_info_select'));
+    const birth = /出生/.test(box?.querySelector('.mobile-text-input__label')?.textContent ?? '');
+    if (box) return wheels(doc, box, page, now, birth, !birth && !box.classList.contains('date_info_select'));
   };
   const page: MobilePage = { opened: [], tapped: [], stop: () => doc.removeEventListener('click', onClick, true) };
   doc.addEventListener('click', onClick, true);

@@ -40,6 +40,9 @@ export interface ReportListProps {
   onApplied?: () => void;
 }
 
+/** 2026-12-09, not 2026-12: the resume had the day a box still lacks. */
+const hasDay = (value: string | undefined): boolean => /^\d{4}-\d{2}-\d{2}/.test(value ?? '');
+
 function FieldItem({
   field,
   resume,
@@ -196,8 +199,8 @@ function FieldItem({
           {field.note === 'sensitive_filled' ? <p className="raf-help raf-field-note">{t('panel.note.sensitiveFilled')}</p> : null}
           {field.note === 'day_missing' ? (
             <p className="raf-help raf-field-note">
-              {t('panel.note.dayMissing', { value: field.value ?? '' })}
-              {field.fieldKey === 'education.endDate' ? ` ${t('panel.note.dayMissingAdd')}` : null}
+              {t(hasDay(field.value) ? 'panel.note.dayNotTaken' : 'panel.note.dayMissing', { value: field.value ?? '' })}
+              {field.fieldKey === 'education.endDate' && !hasDay(field.value) ? ` ${t('panel.note.dayMissingAdd')}` : null}
             </p>
           ) : null}
           {held ? <p className="raf-help raf-field-note">{t('panel.note.entryHeld')}</p> : null}

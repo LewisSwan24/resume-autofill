@@ -7,8 +7,8 @@ import { getDriver } from '../../../src/drivers/registry';
 import { registerAllDrivers } from '../../../src/drivers';
 import type { Control } from '../../../src/engine/types';
 import type { FillIntent } from '../../../src/drivers/types';
-import { behave, CITIES, LANGUAGES, LEVELS, mlist, mmonth, MOKA_MOBILE_FORM, mspan, YES_NO, type MobilePage } from '../../shared/mokaMobileForm';
-import { choice, ctx1, mount, multi } from './helpers';
+import { behave, CITIES, LANGUAGES, LEVELS, mday, mlist, mmonth, MOKA_MOBILE_FORM, mspan, YES_NO, type MobilePage } from '../../shared/mokaMobileForm';
+import { choice, ctx1, ctx2, mount, multi } from './helpers';
 
 registerAllDrivers();
 
@@ -199,6 +199,43 @@ describe('dates on wheels', () => {
     const result = await fill(control, { kind: 'dateFrom', display: '', start: ym(2025, 11) });
     expect(result).toMatchObject({ ok: false, outcome: 'needs_review' });
     expect(dateShown(control)).toEqual(['2025-11', '']);
+  });
+
+  it.each([[2021, 9, 12], [2024, 2, 29], [2024, 1, 31]])('turns the day too, where there is a wheel for it: %i-%i-%i', async (year, m, day) => {
+    const control = only(mday('取得日期'));
+    const want = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    expect(await fill(control, { kind: 'date', display: want, year, month: m, day })).toMatchObject({ ok: true, observed: want });
+    expect(dateShown(control)).toEqual([want]);
+    expect(openSheets()).toBe(0);
+  });
+
+  it('leaves a box with a wheel for the day blank when only the month is known: the day the wheel stands on is nobody’s', async () => {
+    const control = only(mday('取得日期'));
+    expect(await fill(control, month(2021, 9))).toMatchObject({ ok: false, outcome: 'needs_review', note: 'day_missing' });
+    expect(dateShown(control)).toEqual(['']);
+    expect(openSheets()).toBe(0);
+  });
+
+  it('does not call a day the page holds the resume’s when the resume has only the month', async () => {
+    const control = only(mday('取得日期', '2021-09-01'));
+    expect(await fill(control, month(2021, 9))).toMatchObject({ ok: false, outcome: 'needs_review', note: 'day_missing', observed: '2021-09-01' });
+    expect(dateShown(control)).toEqual(['2021-09-01']);
+  });
+
+  it('puts the right day in over another of the same month', async () => {
+    const control = only(mday('取得日期', '2021-09-01'));
+    const result = await fill(control, { kind: 'date', display: '2021-09-12', year: 2021, month: 9, day: 12 });
+    expect(result).toMatchObject({ ok: true, observed: '2021-09-12' });
+  });
+
+  it('a day not on its wheel is one to check, with the day named as missing', async () => {
+    const control = only(mday('取得日期'));
+    const intent: FillIntent = { kind: 'date', display: '2021-02-30', year: 2021, month: 2, day: 30 };
+    const driver = getDriver(control)!;
+    expect(await driver.fill(control, intent, ctx1)).toMatchObject({ ok: false });
+    expect(await driver.fill(control, intent, ctx2)).toMatchObject({ ok: false, outcome: 'needs_review', note: 'day_missing' });
+    expect(dateShown(control)).toEqual(['']);
+    expect(openSheets()).toBe(0);
   });
 
   it('says so when the year is not on the wheel, and closes it', async () => {

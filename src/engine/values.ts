@@ -801,7 +801,8 @@ export function toIntent(
     return text === null ? null : { kind: 'text', text };
   }
   if (kind === 'date') {
-    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control, DAY_MATTERS.has(def.key)) : null;
+    // Moka's boxes to the day are for certificates and the like too: none is given a day the resume does not hold.
+    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control, DAY_MATTERS.has(def.key) || control.lib === 'moka') : null;
   }
 
   // A written-out range fits only a box for words: a number box or a list of bands is left to the applicant.

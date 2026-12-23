@@ -2,10 +2,13 @@
 // a tap opens a sheet inside the field, a tap on a row only marks it (several on a multi list), and the input takes the
 // marked rows on 确认. A date is a box with no input at all: a tap opens wheels inside it, a column per part, each a
 // list the page moves with the finger, 30px a row, listening for touches only once its loading cover is gone. The
-// value follows the finger as it moves, and 确定 writes YYYY-MM into the box. A list keeps another answer it already
-// holds and asks for a look; a date is set to the resume's month whatever it shows, as the other date drivers do.
+// value follows the finger as it moves, and 确定 writes YYYY-MM into the box, or YYYY-MM-DD where a third wheel has the
+// day (every date but a birth date and the ends of a span). The wheels always stand on some day, so where the resume has
+// none they are closed again. A list keeps another answer it already holds and asks for a look; a date is set to the
+// resume's whatever it shows, as the other date drivers do.
 import type { Control, OptionInfo } from '../engine/types';
 import { simulateClick } from './events';
+import { dayMissing, toTheDay } from './moka';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult, OptionMatcher } from './types';
 import { waitFor } from './wait';
 import { touchEvent } from './wheel';
@@ -125,12 +128,14 @@ async function fillList(control: Control, intent: FillIntent, ctx: DriverContext
 const BOX = '.mobile-text-input';
 const PANEL = '[class*="selector-panel-"]';
 const COVER = '[class*="loading-cover-"]';
-const MONTH = /(\d{4})-(\d{2})/;
+const DATE = /(\d{4})-(\d{2})(?:-(\d{2}))?/;
+const NO_DAY = 'the box wants a day; the resume holds only the month';
 
-const ym = (d: DatePart) => `${d.year}-${String(d.month).padStart(2, '0')}`;
+const pad = (n: number) => String(n).padStart(2, '0');
+const ym = (d: DatePart) => `${d.year}-${pad(d.month)}`;
 const boxes = (control: Control): HTMLElement[] => Array.from(control.el.querySelectorAll<HTMLElement>(BOX));
 /** What a box shows, without the age a birth date has after it. */
-const readBox = (box: HTMLElement | undefined): string | null => MONTH.exec(box?.querySelector('.mobile-text-input__input')?.textContent ?? '')?.[0] ?? null;
+const readBox = (box: HTMLElement | undefined): string | null => DATE.exec(box?.querySelector('.mobile-text-input__input')?.textContent ?? '')?.[0] ?? null;
 
 function readDate(control: Control): string | null {
   const parts = boxes(control).map(readBox);
@@ -176,8 +181,9 @@ async function turn(column: HTMLElement, value: number, ctx: DriverContext): Pro
 }
 
 async function setBox(box: HTMLElement, when: DatePart, ctx: DriverContext): Promise<string | null> {
-  const want = ym(when);
-  if (readBox(box) === want) return null;
+  const whole = when.day === undefined ? null : `${ym(when)}-${pad(when.day)}`;
+  const shownNow = readBox(box);
+  if (shownNow !== null && shownNow === (whole ?? ym(when))) return null;
   // Only the part showing the value listens; the label beside it and the box around it open nothing.
   simulateClick(box.querySelector('.mobile-text-input__input') ?? box);
   const panel = await waitFor(() => box.querySelector<HTMLElement>(PANEL), { timeout: OPENS_MS, signal: ctx.signal, root: box });
@@ -191,9 +197,14 @@ async function setBox(box: HTMLElement, when: DatePart, ctx: DriverContext): Pro
     await close();
     return 'the wheels stayed covered';
   }
-  const [year, month] = columns(panel);
+  const [year, month, day] = columns(panel);
+  if (day && !whole) {
+    await close();
+    return NO_DAY;
+  }
+  const want = day ? whole! : ym(when);
   // The months a wheel offers can depend on the year, so the year goes first.
-  if (!year || !month || !(await turn(year, when.year, ctx)) || !(await turn(month, when.month, ctx))) {
+  if (!year || !month || !(await turn(year, when.year, ctx)) || !(await turn(month, when.month, ctx)) || (day && !(await turn(day, when.day!, ctx)))) {
     await close();
     return `the wheels would not turn to ${want}`;
   }
@@ -221,6 +232,7 @@ async function fillDate(control: Control, intent: FillIntent, ctx: DriverContext
   if (!plan) return failed(`a ${intent.kind} answer on ${boxes(control).length} date boxes`, readDate(control));
   for (const [box, when] of plan) {
     const problem = await setBox(box, when, ctx);
+    if (problem === NO_DAY) return dayMissing(readDate(control), problem);
     if (problem) return failed(problem, readDate(control));
   }
   // Still going: the wheels have no word for that, and any month put in its place would be untrue.
@@ -243,5 +255,5 @@ const isPhoneDate = (c: Control) => c.el.matches('.old-style-hack');
 
 export const mokaMobileDrivers: Driver[] = [
   { id: 'moka-m-list', lib: 'moka', kinds: ['select'], match: isPhoneList, fill: (c, i, ctx) => guarded(() => fillList(c, i, ctx), () => readList(c)), read: readList },
-  { id: 'moka-m-date', lib: 'moka', kinds: ['date'], match: isPhoneDate, fill: (c, i, ctx) => guarded(() => fillDate(c, i, ctx), () => readDate(c)), read: readDate },
+  { id: 'moka-m-date', lib: 'moka', kinds: ['date'], match: isPhoneDate, fill: async (c, i, ctx) => toTheDay(c, i, ctx, await guarded(() => fillDate(c, i, ctx), () => readDate(c))), read: readDate },
 ];

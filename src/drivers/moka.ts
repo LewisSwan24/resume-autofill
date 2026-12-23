@@ -3,6 +3,7 @@
 // selector goes by the part before it.
 import type { Control } from '../engine/types';
 import { closeDropdown, findDropdownNear, shutDropdown, visibleOptions } from './dropdown';
+import { valuesEquivalent } from './equivalence';
 import { fireInput, focusElement, setNativeValue, simulateClick, typeText } from './events';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult, OptionMatch } from './types';
 import { waitFor } from './wait';
@@ -12,7 +13,11 @@ const OPTION = '[class*="sd-Menu-container"]';
 const SHOWN = '[class*="sd-Input-display-value"]';
 const PICKER = 'label[class*="sd-Select-container"]';
 const YEAR_SHOWN = '[class*="sd-basic-selector-year"]';
+const MONTH_SHOWN = '[class*="sd-basic-selector-month"]';
 const MONTH_CELL = '[class*="sd-basic-year-item"]';
+const DAY_CELL = '[class*="sd-basic-date-item"]';
+/** A day of the month before or after, shown to fill the row, or one that cannot be picked. */
+const NOT_A_DAY = '[class*="sd-basic-fade"], [class*="sd-basic-disabled"]';
 const REGION_TAG = '[class*="sd-Tag-text"]';
 
 /** A panel that only opens once something is typed: 学校名称 and 专业名称 search as you go. */
@@ -21,6 +26,19 @@ const SEARCH_MS = 3000;
 const MONTHS_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 /** Far enough for any birth date from where the panel starts. */
 const MAX_YEAR_STEPS = 150;
+
+/** The box is left to the applicant, who is told that the day is what it lacks. */
+export const dayMissing = (observed: string | null, detail: string): FillResult => ({ ok: false, observed, outcome: 'needs_review', note: 'day_missing', detail });
+
+/**
+ * A box that asks for the day is filled when it shows the whole date, and never for less. The first try may fail for
+ * a reason that passes; after the second, whatever the reason, the day is missing.
+ */
+export function toTheDay(control: Control, intent: FillIntent, ctx: DriverContext, result: FillResult): FillResult {
+  if (intent.kind !== 'date' || control.dateGranularity !== 'day') return result;
+  if (result.ok ? /^\d{4}-\d{2}-\d{2}/.test(result.observed ?? '') : result.outcome === 'action_failed' && ctx.attempt === 1) return result;
+  return dayMissing(result.observed, result.detail ?? 'the box shows no day');
+}
 
 const failed = (detail: string, observed: string | null, outcome: FillResult['outcome'] = 'action_failed'): FillResult => ({ ok: false, observed, outcome, detail });
 const clean = (raw: string | null | undefined): string => (raw ?? '').replace(/\s+/g, ' ').trim();
@@ -197,23 +215,25 @@ async function fillParts(control: Control, intent: FillIntent, ctx: DriverContex
   return { ok: true, observed: readParts(control) };
 }
 
-// ---- a date as a panel of months -------------------------------------------------------------------------------
+// ---- a date as a panel of months or a calendar of days -----------------------------------------------------------
 
-const WANTS_DAY = /年月日/;
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** What the box shows. A company can have its dates written 12/09/2021, the day first. */
+function readDate(control: Control): string | null {
+  const text = clean(inputOf(control.el)?.value);
+  const dayFirst = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  return dayFirst ? `${dayFirst[3]}-${dayFirst[2]}-${dayFirst[1]}` : text || null;
+}
 
 const shownYear = (panel: Element): number | null => {
   const m = /(\d{4})/.exec(panel.querySelector(YEAR_SHOWN)?.textContent ?? '');
   return m ? Number(m[1]) : null;
 };
 
-async function fillMonthPanel(control: Control, intent: FillIntent, ctx: DriverContext): Promise<FillResult> {
-  const input = inputOf(control.el);
-  const read = () => clean(input?.value) || null;
+async function fillDate(control: Control, intent: FillIntent, ctx: DriverContext): Promise<FillResult> {
+  const read = () => readDate(control);
   if (intent.kind !== 'date') return failed(`a ${intent.kind} answer on one date`, read());
-  // The box says it wants the day too (日期（年月日）): a month alone would make one up.
-  if (intent.day === undefined && WANTS_DAY.test(input?.placeholder ?? '')) {
-    return { ok: false, observed: read(), outcome: 'needs_review', note: 'day_missing', detail: 'the box wants a day; the resume holds only the month' };
-  }
   const panel = await openPanel(control.el, ctx, 1500);
   if (!panel) return failed('the date panel did not open', read());
   try {
@@ -228,9 +248,26 @@ async function fillMonthPanel(control: Control, intent: FillIntent, ctx: DriverC
       if (!moved) return failed('the panel would not change year', read());
     }
     if (shownYear(panel) !== intent.year) return failed(`could not reach ${intent.year}`, read());
+    const days = panel.querySelector(DAY_CELL) !== null;
+    if (days) {
+      // A month alone would make a day up.
+      if (intent.day === undefined) return dayMissing(read(), 'the box wants a day; the resume holds only the month');
+      const months = panel.querySelector(MONTH_SHOWN);
+      if (!months) return failed('the calendar has no way to the month', read());
+      simulateClick(months);
+      if (!(await settled(() => panel.querySelector(MONTH_CELL) !== null, ctx))) return failed('the calendar did not open its months', read());
+    }
     const cell = Array.from(panel.querySelectorAll(MONTH_CELL)).find((c) => clean(c.textContent) === MONTHS_ZH[intent.month - 1]);
     if (!cell) return failed('the panel shows no month to pick', read());
     simulateClick(cell);
+    if (days) {
+      const own = () => Array.from(panel.querySelectorAll(DAY_CELL)).find((d) => clean(d.textContent) === String(intent.day) && !d.closest(NOT_A_DAY));
+      if (!(await settled(() => own() !== undefined, ctx))) return failed('the calendar shows no day to pick', read());
+      simulateClick(own()!);
+      const whole = `${intent.year}-${pad(intent.month)}-${pad(intent.day!)}`;
+      const got = await settled(() => valuesEquivalent(whole, read()), ctx);
+      return got ? { ok: true, observed: read() } : failed('the calendar did not take the day', read());
+    }
     const wanted = new RegExp(`${intent.year}\\D*0?${intent.month}(?!\\d)`);
     const taken = await settled(() => wanted.test(read() ?? ''), ctx);
     return taken ? { ok: true, observed: read() } : failed('the panel did not take the month', read());
@@ -362,8 +399,11 @@ export const mokaDrivers: Driver[] = [
     lib: 'moka',
     kinds: ['date'],
     match: () => true,
-    fill: (c, i, ctx) => guarded(() => (isPair(c) ? fillParts(c, i, ctx) : fillMonthPanel(c, i, ctx)), () => (isPair(c) ? readParts(c) : clean(inputOf(c.el)?.value) || null)),
-    read: (c) => (isPair(c) ? readParts(c) : clean(inputOf(c.el)?.value) || null),
+    fill: async (c, i, ctx) =>
+      isPair(c)
+        ? guarded(() => fillParts(c, i, ctx), () => readParts(c))
+        : toTheDay(c, i, ctx, await guarded(() => fillDate(c, i, ctx), () => readDate(c))),
+    read: (c) => (isPair(c) ? readParts(c) : readDate(c)),
   },
   {
     id: 'moka-place',

@@ -59,8 +59,12 @@ function parseStarResponse(text: string): StarOutline | null {
   };
 }
 
+/** Words that say how something turned out, for a line without a number. */
+const OUTCOME_RE = /提升|提高|降低|减少|增长|节省|缩短|上线|获得|获奖|通过验收|\b(?:increased|reduced|cut|improved|saved|grew|launched|shipped|won|achieved|delivered)\b/i;
+
 /**
- * Build a strictly grounded STAR outline directly from existing resume fields without inventing metrics.
+ * Build a strictly grounded STAR outline directly from existing resume fields. A part the resume says nothing about is
+ * left for the applicant, in brackets, and never filled with something that sounds right.
  * The target role is written into the outline, so it also counts as an original fact for Fact Guard.
  */
 export function buildDeterministicStarOutline(
@@ -70,54 +74,36 @@ export function buildDeterministicStarOutline(
   targetRole: string,
 ): { entryTitle: string; originalFacts: string; outline: StarOutline } | null {
   const isZh = resume.locale.startsWith('zh');
-  if (entryKind === 'work') {
-    const entry = resume.work[entryIndex];
-    if (!entry) return null;
-    const period = `${entry.startDate || '?'}–${entry.current ? (isZh ? '至今' : 'Present') : (entry.endDate ?? '')}`;
-    const title = [entry.company, entry.position].filter(Boolean).join(' · ') || `Work #${entryIndex + 1}`;
-    const clauses = splitClauses(entry.description);
-    const metricClause = clauses.find((c) => METRIC_CLAUSE_RE.test(c));
-    const actionClauses = clauses.filter((c) => c !== metricClause).slice(0, 2);
-
-    const situation = isZh
-      ? `在 ${entry.company || '所在团队'} 担任 ${entry.position || '核心成员'} (${period})${targetRole ? `，围绕 ${targetRole} 相关业务场景开展工作` : ''}。`
-      : `Served as ${entry.position || 'contributor'} at ${entry.company || 'the team'} (${period})${targetRole ? `, aligned with ${targetRole}` : ''}.`;
-    const task = clauses[0] ?? (isZh ? `承担 ${entry.position || '核心模块'} 交付与稳定性保障任务。` : `Owned delivery and reliability for ${entry.position || 'core scope'}.`);
-    const action = (actionClauses.length > 0 ? actionClauses.join(isZh ? '；' : '; ') : clauses.join(isZh ? '；' : '; ')) || task;
-    const result =
-      metricClause ??
-      clauses.at(-1) ??
-      (isZh ? '按期完成既定研发交付目标（建议补充具体量化指标）。' : 'Delivered assigned scope on schedule (add concrete metrics if available).');
-
-    return {
-      entryTitle: title,
-      originalFacts: `${title} ${period} ${targetRole} ${entry.description}`,
-      outline: { situation, task, action, result },
-    };
-  }
-
-  const entry = resume.projects[entryIndex];
+  const work = entryKind === 'work' ? resume.work[entryIndex] : undefined;
+  const project = entryKind === 'projects' ? resume.projects[entryIndex] : undefined;
+  const entry = work ?? project;
   if (!entry) return null;
-  const period = `${entry.startDate || '?'}–${entry.current ? (isZh ? '至今' : 'Present') : (entry.endDate ?? '')}`;
-  const title = [entry.name, entry.role].filter(Boolean).join(' · ') || `Project #${entryIndex + 1}`;
-  const clauses = splitClauses(entry.description);
-  const metricClause = clauses.find((c) => METRIC_CLAUSE_RE.test(c));
-  const actionClauses = clauses.filter((c) => c !== metricClause).slice(0, 2);
+  const place = (work?.company ?? project?.name ?? '').trim();
+  const role = (work?.position ?? project?.role ?? '').trim();
+  const end = entry.current ? (isZh ? '至今' : 'Present') : (entry.endDate ?? '');
+  const period = [entry.startDate, end].filter(Boolean).join('–');
+  const title = [place, role].filter(Boolean).join(' · ') || `${entryKind === 'work' ? 'Work' : 'Project'} #${entryIndex + 1}`;
 
-  const situation = isZh
-    ? `在「${entry.name || '核心项目'}」中担任 ${entry.role || '主要负责人'} (${period})${targetRole ? `，契合 ${targetRole} 方向` : ''}。`
-    : `Contributed as ${entry.role || 'owner'} on "${entry.name || 'project'}" (${period})${targetRole ? `, aligned with ${targetRole}` : ''}.`;
-  const task = clauses[0] ?? (isZh ? `负责项目关键架构设计与核心功能落地。` : `Owned key architecture and core implementation tasks.`);
-  const action = (actionClauses.length > 0 ? actionClauses.join(isZh ? '；' : '; ') : clauses.join(isZh ? '；' : '; ')) || task;
-  const result =
-    metricClause ??
-    clauses.at(-1) ??
-    (isZh ? '完成项目上线与阶段性验收（建议补充性能/业务指标）。' : 'Shipped project milestones reliably (add impact metrics if available).');
+  const clauses = splitClauses(entry.description);
+  const result = clauses.find((c) => METRIC_CLAUSE_RE.test(c)) ?? clauses.find((c) => OUTCOME_RE.test(c));
+  const others = clauses.filter((c) => c !== result);
+  const actions = others.length > 1 ? others.slice(1, 3) : others;
+  const where = isZh
+    ? `${place ? (work ? `在${place}` : `在“${place}”里`) : ''}${role ? `担任${role}` : ''}`
+    : [role ? `${work ? 'Worked as' : 'Took part as'} ${role}` : '', place ? `${work ? 'at' : 'in'} ${work ? place : `"${place}"`}` : ''].filter(Boolean).join(' ');
+  const when = period ? (isZh ? `（${period}）` : ` (${period})`) : '';
+  const towards = targetRole ? (isZh ? `应聘 ${targetRole} 时可以讲这段。` : `A story for ${targetRole}.`) : '';
+  const own = (what: string) => (isZh ? `【简历里没写${what}，自己补上】` : `[Your resume does not say ${what}: add it]`);
 
   return {
     entryTitle: title,
     originalFacts: `${title} ${period} ${targetRole} ${entry.description}`,
-    outline: { situation, task, action, result },
+    outline: {
+      situation: where ? `${where}${when}${isZh ? '。' : '. '}${towards}`.trim() : own(isZh ? '当时的情况' : 'what the situation was'),
+      task: others[0] ?? own(isZh ? '你负责什么' : 'what you were responsible for'),
+      action: actions.length > 0 ? actions.join(isZh ? '；' : '; ') : own(isZh ? '你做了什么' : 'what you did'),
+      result: result ?? own(isZh ? '结果怎样' : 'how it turned out'),
+    },
   };
 }
 

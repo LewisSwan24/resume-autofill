@@ -1,6 +1,6 @@
 // Pure offline Job Description (JD) keyword extractor, match scorer, and non-destructive VariantMeta recommender.
-import { tokenize } from '../ai/bm25';
 import type { Resume, VariantMeta } from '../schema';
+import { findKeywords, mentions, namesFor } from './keywords';
 
 export interface ExperienceRelevance {
   section: 'work' | 'projects';
@@ -19,43 +19,9 @@ export interface JdAnalysisResult {
   experienceRelevance: ExperienceRelevance[];
 }
 
-const STOPWORDS = new Set([
-  'with', 'that', 'this', 'from', 'have', 'will', 'your', 'about', 'into', 'more', 'other', 'such', 'what',
-  'work', 'team', 'experience', 'years', 'year', 'role', 'skills', 'ability', 'good', 'strong', 'using',
-  'related', 'plus', 'preferred', 'required', 'must', 'looking', 'seeking', 'candidate', 'including',
-  '工作', '经验', '负责', '参与', '具备', '熟悉', '掌握', '良好', '优先', '要求', '职责', '能力', '学历', '以上', '相关', '团队',
-]);
-
-const TECH_PHRASE_RE = /[A-Za-z][A-Za-z0-9+#.-]{1,24}/g;
-const CJK_TERM_RE = /[\u4e00-\u9fff]{2,6}/g;
-
-/** Extract salient technical/domain keywords (max 25) ranked by JD frequency and requirement cues. */
+/** What the job asks for (max 25), the most telling first. */
 export function extractJdKeywords(jdText: string, maxKeywords = 25): string[] {
-  const weights = new Map<string, { display: string; weight: number }>();
-
-  const bump = (raw: string, boost: number) => {
-    const clean = raw.replace(/^[.,;:()\[\]]+|[.,;:()\[\]]+$/g, '');
-    const lower = clean.toLowerCase();
-    if (clean.length < 2 || STOPWORDS.has(lower)) return;
-    const prev = weights.get(lower);
-    if (prev) prev.weight += boost;
-    else weights.set(lower, { display: clean, weight: boost });
-  };
-
-  for (const line of jdText.split(/\r?\n/)) {
-    const lineBoost = /(?:required|must|精通|熟悉|核心|必备)/i.test(line) ? 2 : 1;
-    for (const m of line.match(TECH_PHRASE_RE) ?? []) {
-      bump(m, lineBoost);
-    }
-    for (const m of line.match(CJK_TERM_RE) ?? []) {
-      if (!STOPWORDS.has(m)) bump(m, lineBoost * 0.8);
-    }
-  }
-
-  return Array.from(weights.values())
-    .sort((a, b) => b.weight - a.weight || b.display.length - a.display.length)
-    .slice(0, maxKeywords)
-    .map((x) => x.display);
+  return findKeywords(jdText, maxKeywords);
 }
 
 function resumeSearchText(resume: Resume): string {
@@ -68,16 +34,17 @@ function resumeSearchText(resume: Resume): string {
     ...resume.projects.map((p) => `${p.name} ${p.role} ${p.description}`),
     ...resume.education.map((e) => `${e.major} ${e.courses} ${e.thesis}`),
     ...resume.certificates.map((c) => c.name),
+    ...resume.training.map((x) => `${x.name} ${x.certificate} ${x.description}`),
+    ...resume.papers.map((p) => `${p.title} ${p.description}`),
     ...resume.customAnswers.map((a) => `${a.question} ${a.answer}`),
   ];
   return parts.join('\n');
 }
 
-function containsTerm(haystackLower: string, haystackTokens: ReadonlySet<string>, term: string): boolean {
-  const lower = term.toLowerCase();
-  if (haystackLower.includes(lower)) return true;
-  const termTokens = tokenize(term);
-  return termTokens.length > 0 && termTokens.every((t) => haystackTokens.has(t));
+/** Asks one resume many times whether it says a word. */
+export function saidBy(resume: Resume): (keyword: string) => boolean {
+  const text = resumeSearchText(resume);
+  return (keyword) => mentions(text, keyword);
 }
 
 export function inferTargetRoleFromJd(jdText: string): string {
@@ -90,16 +57,14 @@ export function inferTargetRoleFromJd(jdText: string): string {
 }
 
 /** Run pure offline JD keyword coverage analysis and rank experiences without external requests. */
-export function analyzeResumeAgainstJd(resume: Resume, jdText: string): JdAnalysisResult {
+export function analyzeResumeAgainstJd(resume: Resume, jdText: string, known: { role?: string } = {}): JdAnalysisResult {
   const keywords = extractJdKeywords(jdText, 24);
   const fullText = resumeSearchText(resume);
-  const fullLower = fullText.toLowerCase();
-  const fullTokens = new Set(tokenize(fullText));
 
   const matchedKeywords: string[] = [];
   const missingKeywords: string[] = [];
   for (const kw of keywords) {
-    if (containsTerm(fullLower, fullTokens, kw)) matchedKeywords.push(kw);
+    if (mentions(fullText, kw)) matchedKeywords.push(kw);
     else missingKeywords.push(kw);
   }
 
@@ -107,9 +72,8 @@ export function analyzeResumeAgainstJd(resume: Resume, jdText: string): JdAnalys
 
   const scoreItem = (title: string, body: string): { score: number; matchedTerms: string[] } => {
     if (keywords.length === 0) return { score: 0, matchedTerms: [] };
-    const lower = `${title}\n${body}`.toLowerCase();
-    const tokens = new Set(tokenize(lower));
-    const hits = keywords.filter((kw) => containsTerm(lower, tokens, kw));
+    const text = `${title}\n${body}`;
+    const hits = keywords.filter((kw) => mentions(text, kw));
     return {
       score: Number((hits.length / Math.min(keywords.length, 8)).toFixed(3)),
       matchedTerms: hits,
@@ -128,7 +92,7 @@ export function analyzeResumeAgainstJd(resume: Resume, jdText: string): JdAnalys
   ].sort((a, b) => b.score - a.score);
 
   return {
-    targetRole: inferTargetRoleFromJd(jdText),
+    targetRole: known.role?.trim().slice(0, 80) || inferTargetRoleFromJd(jdText),
     matchScore,
     totalKeywords: keywords.length,
     matchedKeywords,
@@ -139,13 +103,17 @@ export function analyzeResumeAgainstJd(resume: Resume, jdText: string): JdAnalys
 
 /** Build a non-destructive VariantMeta preset promoting covered JD skills and hiding zero-relevance overflow items. */
 export function buildVariantMetaFromJd(resume: Resume, analysis: JdAnalysisResult): VariantMeta {
-  const lowerMatched = new Set(analysis.matchedKeywords.map((k) => k.toLowerCase()));
+  // In the order the job asks for them, so the first ones shown are the first ones wanted.
+  const rankOf = (name: string) => {
+    const low = name.trim().toLowerCase();
+    if (!low) return -1;
+    return analysis.matchedKeywords.findIndex((k) => mentions(name, k) || namesFor(k).some((n) => n.toLowerCase() === low));
+  };
   const highlightedSkills = resume.skills
-    .map((s) => s.name)
-    .filter((name) => {
-      const low = name.toLowerCase();
-      return Array.from(lowerMatched).some((k) => low.includes(k) || k.includes(low));
-    });
+    .map((s) => ({ name: s.name, rank: rankOf(s.name) }))
+    .filter((s) => s.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map((s) => s.name);
 
   // Only suggest hiding excess items if there are > 2 items and at least one scores 0 while others match.
   const hiddenWork =
@@ -159,8 +127,8 @@ export function buildVariantMetaFromJd(resume: Resume, analysis: JdAnalysisResul
 
   return {
     ...(analysis.targetRole ? { targetRole: analysis.targetRole } : {}),
-    highlightedSkills: highlightedSkills.slice(0, 20),
-    jdKeywords: [...analysis.matchedKeywords, ...analysis.missingKeywords].slice(0, 30),
+    highlightedSkills: highlightedSkills.slice(0, 20).map((n) => n.slice(0, 64)),
+    jdKeywords: [...analysis.matchedKeywords, ...analysis.missingKeywords].slice(0, 30).map((k) => k.slice(0, 64)),
     ...((hiddenWork.length > 0 || hiddenProjects.length > 0)
       ? {
           hiddenIndices: {

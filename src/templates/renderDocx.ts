@@ -1,220 +1,192 @@
-// Offline Word (.docx) generator using `docx` for the 4 resume templates.
+// The same page as a Word file, made here with `docx`.
 import {
   AlignmentType,
   BorderStyle,
   Document,
-  HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
+  TabStopType,
   TextRun,
+  VerticalAlign,
   WidthType,
+  type ISectionOptions,
 } from 'docx';
-import { languageLine, type Resume } from '../schema';
-import { resumeFullName } from './presets';
-import { formatPeriod, joinContact, labelsFor, splitBullets, type Labels, type ResumeTemplateId } from './renderHtml';
+import type { Resume } from '../schema';
+import type { ResumeLayout, ResumeTemplateId } from '../schema/layout';
+import { SIDE_SECTIONS, accentOf, buildDoc, defaultLayout, type DocSection } from './document';
+import type { ResumePhoto } from './renderHtml';
 
-function heading(text: string): Paragraph {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_2,
-    spacing: { before: 180, after: 80 },
-    border: { bottom: { color: 'CBD5E1', space: 3, style: BorderStyle.SINGLE, size: 6 } },
-    children: [new TextRun({ text, bold: true, size: 22 })],
+type Block = Paragraph | Table;
+
+/** A4 in twentieths of a point, with 14 mm around. */
+const PAGE = { width: 11906, height: 16838, margin: 794 } as const;
+const WIDE = PAGE.width - PAGE.margin * 2;
+const GREY = '4A5568';
+const NONE = { style: BorderStyle.NONE, size: 0, color: 'auto' } as const;
+const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE } as const;
+/** Half points of the body text; twentieths of a point between lines and entries. */
+const SIZE = { small: 18, medium: 20, large: 22 } as const;
+const AFTER = { small: 40, medium: 90, large: 150 } as const;
+const LINE = { small: 250, medium: 280, large: 320 } as const;
+
+interface Style {
+  size: number;
+  after: number;
+  line: number;
+  accent: string;
+  template: ResumeTemplateId;
+}
+
+const run = (st: Style, text: string, more: { bold?: boolean; color?: string; scale?: number } = {}) =>
+  new TextRun({ text, size: Math.round(st.size * (more.scale ?? 1)), ...(more.bold ? { bold: true } : {}), ...(more.color ? { color: more.color } : {}) });
+
+const line = (st: Style, children: TextRun[], more: { after?: number; keepNext?: boolean; tabAt?: number; centre?: boolean } = {}) =>
+  new Paragraph({
+    spacing: { after: more.after ?? 30, line: st.line },
+    ...(more.keepNext ? { keepNext: true } : {}),
+    ...(more.centre ? { alignment: AlignmentType.CENTER } : {}),
+    ...(more.tabAt ? { tabStops: [{ type: TabStopType.RIGHT, position: more.tabAt }] } : {}),
+    children,
   });
-}
 
-function subhead(left: string, right: string): Paragraph {
-  return new Paragraph({
-    spacing: { before: 100, after: 40 },
-    children: [
-      new TextRun({ text: left, bold: true, size: 20 }),
-      ...(right ? [new TextRun({ text: `   ${right}`, color: '64748B', size: 18 })] : []),
-    ],
+const bullet = (st: Style, text: string) => new Paragraph({ bullet: { level: 0 }, spacing: { after: Math.round(st.after / 4), line: st.line }, children: [run(st, text)] });
+
+const heading = (st: Style, text: string) =>
+  new Paragraph({
+    spacing: { before: 160 + st.after, after: 70 },
+    keepNext: true,
+    border: { bottom: { color: 'CBD5E1', space: 2, style: BorderStyle.SINGLE, size: 6 } },
+    children: [run(st, text, { bold: true, color: st.accent, scale: 1.1 })],
   });
-}
 
-function bulletsOf(text: string): Paragraph[] {
-  return splitBullets(text).map(
-    (b) =>
-      new Paragraph({
-        bullet: { level: 0 },
-        spacing: { after: 30 },
-        children: [new TextRun({ text: b, size: 19 })],
-      }),
-  );
-}
-
-function sectionSummary(resume: Resume, l: Labels): Paragraph[] {
-  const out: Paragraph[] = [];
-  if (resume.selfIntroduction.trim()) {
-    out.push(heading(l.summary), new Paragraph({ children: [new TextRun({ text: resume.selfIntroduction.trim(), size: 19 })] }));
-  }
-  if (resume.jobIntention.positions.length > 0 || resume.workRights.status) {
-    const bits: string[] = [];
-    if (resume.jobIntention.positions.length > 0) bits.push(resume.jobIntention.positions.join(', '));
-    if (resume.jobIntention.cities.length > 0) bits.push(resume.jobIntention.cities.join(', '));
-    if (resume.workRights.status) bits.push(`Work rights: ${resume.workRights.status}`);
-    out.push(heading(l.workRights), new Paragraph({ children: [new TextRun({ text: bits.join(' · '), size: 19 })] }));
-  }
-  return out;
-}
-
-function sectionEducation(resume: Resume, l: Labels): Paragraph[] {
-  if (resume.education.length === 0) return [];
-  const out: Paragraph[] = [heading(l.education)];
-  for (const ed of resume.education) {
-    out.push(subhead(ed.school || '—', formatPeriod(ed.startDate, ed.endDate, ed.current, l.present)));
-    const details = [
-      ed.major.trim(),
-      ed.gpa.trim() ? `${l.gpa}: ${ed.gpa.trim()}${ed.gpaScale.trim() ? `/${ed.gpaScale.trim()}` : ''}` : '',
-      ed.ranking.trim() ? `${l.rank}: ${ed.ranking.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    if (details) out.push(new Paragraph({ children: [new TextRun({ text: details, size: 19 })] }));
-  }
-  return out;
-}
-
-function sectionWork(resume: Resume, l: Labels): Paragraph[] {
-  if (resume.work.length === 0) return [];
-  const out: Paragraph[] = [heading(l.work)];
-  for (const w of resume.work) {
-    out.push(subhead([w.company.trim(), w.position.trim()].filter(Boolean).join(' · ') || '—', formatPeriod(w.startDate, w.endDate, w.current, l.present)));
-    out.push(...bulletsOf(w.description));
-  }
-  return out;
-}
-
-function sectionProjects(resume: Resume, l: Labels): Paragraph[] {
-  if (resume.projects.length === 0) return [];
-  const out: Paragraph[] = [heading(l.projects)];
-  for (const p of resume.projects) {
-    out.push(subhead([p.name.trim(), p.role.trim()].filter(Boolean).join(' · ') || '—', formatPeriod(p.startDate, p.endDate, p.current, l.present)));
-    if (p.link.trim()) {
-      out.push(new Paragraph({ children: [new TextRun({ text: p.link.trim(), color: '475569', size: 18 })] }));
-    }
-    out.push(...bulletsOf(p.description));
-  }
-  return out;
-}
-
-function sectionCampus(resume: Resume, l: Labels): Paragraph[] {
-  if (resume.campus.length === 0) return [];
-  const out: Paragraph[] = [heading(l.campus)];
-  for (const c of resume.campus) {
-    out.push(subhead([c.organization.trim(), c.role.trim()].filter(Boolean).join(' · ') || '—', formatPeriod(c.startDate, c.endDate, c.current, l.present)));
-    out.push(...bulletsOf(c.description));
-  }
-  return out;
-}
-
-function sectionSkillsAndExtras(resume: Resume, l: Labels): Paragraph[] {
-  const out: Paragraph[] = [];
-  if (resume.skills.length > 0) {
-    out.push(
-      heading(l.skills),
-      new Paragraph({ children: [new TextRun({ text: resume.skills.map((s) => (s.level ? `${s.name} (${s.level})` : s.name)).join(' · '), size: 19 })] }),
-    );
-  }
-  if (resume.languages.length > 0) {
-    out.push(
-      heading(l.languages),
-      new Paragraph({ children: [new TextRun({ text: resume.languages.map(languageLine).join(' · '), size: 19 })] }),
-    );
-  }
-  if (resume.awards.length > 0) {
-    out.push(heading(l.awards));
-    for (const a of resume.awards) {
-      out.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun({ text: [a.name, a.level, a.date].filter(Boolean).join(' · '), size: 19 })] }));
+/** `width` is the column's, for the dates at its right edge. */
+function sectionBlocks(st: Style, s: DocSection, width: number): Block[] {
+  const out: Block[] = [heading(st, s.title)];
+  if (s.kind === 'text') out.push(...s.paragraphs.map((p) => line(st, [run(st, p)])));
+  else if (s.kind === 'inline') out.push(line(st, [run(st, s.items.join(' · '))]));
+  else if (s.kind === 'list') out.push(...s.items.map((i) => bullet(st, i)));
+  else {
+    for (const e of s.entries) {
+      const under = [
+        ...e.details.map((d) => line(st, [run(st, d, { color: GREY, scale: 0.94 })])),
+        ...(e.link ? [line(st, [run(st, e.link, { color: GREY, scale: 0.94 })])] : []),
+        ...(e.bullets.length === 1 ? [line(st, [run(st, e.bullets[0]!)])] : e.bullets.map((b) => bullet(st, b))),
+      ];
+      const who = [run(st, e.title || '—', { bold: true }), ...(e.sub ? [run(st, `   ${e.sub}`)] : [])];
+      if (st.template === 'dates_left') {
+        const dates = 1900;
+        out.push(
+          new Table({
+            width: { size: width, type: WidthType.DXA },
+            columnWidths: [dates, width - dates],
+            layout: TableLayoutType.FIXED,
+            borders: NO_BORDERS,
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({ borders: NO_BORDERS, width: { size: dates, type: WidthType.DXA }, children: [line(st, [run(st, e.period, { color: GREY, scale: 0.94 })])] }),
+                  new TableCell({ borders: NO_BORDERS, width: { size: width - dates, type: WidthType.DXA }, children: [line(st, who, { keepNext: true }), ...under] }),
+                ],
+              }),
+            ],
+          }),
+        );
+        continue;
+      }
+      out.push(line(st, [...who, ...(e.period ? [run(st, `\t${e.period}`, { color: GREY, scale: 0.94 })] : [])], { keepNext: under.length > 0, tabAt: width }), ...under);
+      out.push(new Paragraph({ spacing: { after: 0, line: Math.max(40, st.after), lineRule: 'exact' }, children: [] }));
     }
   }
   return out;
 }
 
-function sectionReferees(resume: Resume, l: Labels): Paragraph[] {
-  if (resume.referees.length === 0) return [];
-  const out: Paragraph[] = [heading(l.referees)];
-  for (const r of resume.referees) {
-    out.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun({ text: [r.name, r.title, r.company, r.email, r.phone].filter(Boolean).join(' · '), size: 19 })] }));
-  }
-  return out;
-}
+/** Generate an offline Word `.docx` binary for the chosen template or layout. */
+export async function renderResumeDocx(resume: Resume, look: ResumeTemplateId | ResumeLayout, photo?: ResumePhoto | null): Promise<Uint8Array> {
+  const layout = typeof look === 'string' ? defaultLayout(look) : look;
+  const doc = buildDoc(resume, layout);
+  const st: Style = { size: SIZE[layout.size], after: AFTER[layout.spacing], line: LINE[layout.spacing], accent: accentOf(layout), template: layout.template };
+  const banner = layout.template === 'banner';
+  const centre = layout.template === 'au_grad';
+  const onBanner = banner ? 'FFFFFF' : undefined;
 
-/** Generate an offline Word `.docx` binary for the chosen template. */
-export async function renderResumeDocx(resume: Resume, templateId: ResumeTemplateId): Promise<Uint8Array> {
-  const l = labelsFor(resume);
-  const name = resumeFullName(resume) || resume.title.trim() || 'Resume';
-  const contactLine = joinContact(resume).join('  |  ');
-
-  const headerParagraphs = [
-    new Paragraph({
-      alignment: templateId === 'au_grad' ? AlignmentType.CENTER : AlignmentType.LEFT,
-      children: [new TextRun({ text: name, bold: true, size: 34 })],
-    }),
-    ...(contactLine
+  const id = [
+    line(st, [run(st, doc.name, { bold: true, scale: 1.7, color: onBanner ?? (layout.template === 'campus_cn' ? st.accent : '1F2328') })], { centre, after: 50 }),
+    ...(banner && doc.headline ? [line(st, [run(st, doc.headline, { bold: true, color: 'FFFFFF' })], { after: 50 })] : []),
+    ...(doc.contact.length > 0 ? [line(st, [run(st, doc.contact.join('  |  '), { color: onBanner ?? GREY, scale: 0.92 })], { centre, after: 80 })] : []),
+  ];
+  const picture = layout.photo && photo ? photo : null;
+  const pictureWidth = 1700;
+  const shade = banner ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: st.accent } } : {};
+  const pad = banner ? { margins: { top: 200, bottom: 160, left: 260, right: 260 } } : {};
+  const header: Block[] =
+    picture || banner
       ? [
-          new Paragraph({
-            alignment: templateId === 'au_grad' ? AlignmentType.CENTER : AlignmentType.LEFT,
-            spacing: { after: 140 },
-            children: [new TextRun({ text: contactLine, color: '475569', size: 18 })],
+          new Table({
+            width: { size: WIDE, type: WidthType.DXA },
+            columnWidths: picture ? [WIDE - pictureWidth, pictureWidth] : [WIDE],
+            layout: TableLayoutType.FIXED,
+            borders: NO_BORDERS,
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({ borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, width: { size: picture ? WIDE - pictureWidth : WIDE, type: WidthType.DXA }, ...shade, ...pad, children: id }),
+                  ...(picture
+                    ? [
+                        new TableCell({
+                          borders: NO_BORDERS,
+                          width: { size: pictureWidth, type: WidthType.DXA },
+                          ...shade,
+                          ...(banner ? { margins: { top: 120, bottom: 120, left: 60, right: 160 } } : {}),
+                          children: [
+                            new Paragraph({
+                              alignment: AlignmentType.RIGHT,
+                              // 26 mm wide, as on the printed page.
+                              children: [new ImageRun({ type: 'jpg', data: picture.bytes, transformation: { width: 98, height: Math.round((98 * picture.height) / picture.width) } })],
+                            }),
+                          ],
+                        }),
+                      ]
+                    : []),
+                ],
+              }),
+            ],
           }),
         ]
-      : []),
-  ];
+      : id;
 
-  let children: Array<Paragraph | Table>;
-  if (templateId === 'compact_two_col') {
-    const left = [...sectionSummary(resume, l), ...sectionSkillsAndExtras(resume, l)];
-    const right = [...sectionEducation(resume, l), ...sectionWork(resume, l), ...sectionProjects(resume, l), ...sectionCampus(resume, l)];
-    const table = new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({ width: { size: 34, type: WidthType.PERCENTAGE }, children: left.length > 0 ? left : [new Paragraph('')] }),
-            new TableCell({ width: { size: 66, type: WidthType.PERCENTAGE }, children: right.length > 0 ? right : [new Paragraph('')] }),
-          ],
-        }),
-      ],
-    });
-    children = [...headerParagraphs, table];
-  } else if (templateId === 'campus_cn') {
-    children = [
-      ...headerParagraphs,
-      ...sectionEducation(resume, l),
-      ...sectionWork(resume, l),
-      ...sectionProjects(resume, l),
-      ...sectionCampus(resume, l),
-      ...sectionSkillsAndExtras(resume, l),
-      ...sectionSummary(resume, l),
-    ];
-  } else if (templateId === 'au_grad') {
-    children = [
-      ...headerParagraphs,
-      ...sectionSummary(resume, l),
-      ...sectionEducation(resume, l),
-      ...sectionWork(resume, l),
-      ...sectionProjects(resume, l),
-      ...sectionSkillsAndExtras(resume, l),
-      ...sectionReferees(resume, l),
+  let body: Block[];
+  if (layout.template === 'compact_two_col') {
+    const left = Math.round(WIDE * 0.32);
+    const cell = (width: number, sections: DocSection[]) => {
+      const children = sections.flatMap((s) => sectionBlocks(st, s, width - 240));
+      // A cell has to end with a paragraph.
+      return new TableCell({ borders: NO_BORDERS, width: { size: width, type: WidthType.DXA }, margins: { left: 0, right: 240 }, children: [...children, new Paragraph({ children: [] })] });
+    };
+    body = [
+      new Table({
+        width: { size: WIDE, type: WidthType.DXA },
+        columnWidths: [left, WIDE - left],
+        layout: TableLayoutType.FIXED,
+        borders: NO_BORDERS,
+        rows: [new TableRow({ children: [cell(left, doc.sections.filter((s) => SIDE_SECTIONS.has(s.id))), cell(WIDE - left, doc.sections.filter((s) => !SIDE_SECTIONS.has(s.id)))] })],
+      }),
     ];
   } else {
-    children = [
-      ...headerParagraphs,
-      ...sectionSummary(resume, l),
-      ...sectionWork(resume, l),
-      ...sectionEducation(resume, l),
-      ...sectionProjects(resume, l),
-      ...sectionCampus(resume, l),
-      ...sectionSkillsAndExtras(resume, l),
-    ];
+    body = doc.sections.flatMap((s) => sectionBlocks(st, s, WIDE));
   }
 
-  const doc = new Document({
-    sections: [{ children }],
-  });
-  return new Uint8Array(await Packer.toArrayBuffer(doc));
+  const serif = layout.template === 'au_grad';
+  const font = { ascii: serif ? 'Georgia' : 'Calibri', hAnsi: serif ? 'Georgia' : 'Calibri', eastAsia: 'Microsoft YaHei', cs: 'Calibri' };
+  const section: ISectionOptions = {
+    properties: { page: { size: { width: PAGE.width, height: PAGE.height }, margin: { top: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin, right: PAGE.margin } } },
+    children: [...header, ...body],
+  };
+  const file = new Document({ title: doc.name, creator: doc.name, styles: { default: { document: { run: { font } } } }, sections: [section] });
+  return new Uint8Array(await Packer.toArrayBuffer(file));
 }

@@ -46,7 +46,7 @@ export function buildTemplateVars(ctx: InterpolationContext): Record<'company' |
       host = '';
     }
   }
-  const guessedCompany = ctx.company?.trim() || (host || ctx.pageTitle ? guessCompany(ctx.pageTitle, host) : '');
+  const guessedCompany = ctx.company?.trim() || (host || ctx.pageTitle ? guessCompany(ctx.pageTitle, host ? ctx.pageUrl! : '') : '');
   const resume = ctx.resume;
   return {
     company: guessedCompany || (resume?.locale === 'zh-CN' ? '贵司' : 'your team'),

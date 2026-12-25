@@ -14,6 +14,8 @@ import {
   RefereeSchema,
   SkillSchema,
   WorkEntrySchema,
+  PaperSchema,
+  TrainingSchema,
   WorkSampleSchema,
   APPLICATION_QUESTIONS,
   type QuestionType,
@@ -32,18 +34,20 @@ export interface FieldMeta {
   enumDomain?: string;
   /** On an end-date field: the boolean key (`current`) that the "至今 / Present" checkbox toggles. */
   currentKey?: string;
+  /** Asked by few forms: the editor folds these away until one is filled. */
+  rare?: true;
   /** On a month field: a day may be given too. Some forms ask for the day of a graduation. */
   optionalDay?: true;
 }
 
 export type ModuleName =
-  | 'basics' | 'contact' | 'workRights' | 'jobIntention' | 'questions' | 'education' | 'work' | 'projects' | 'works' | 'campus'
+  | 'basics' | 'contact' | 'workRights' | 'jobIntention' | 'questions' | 'education' | 'work' | 'projects' | 'works' | 'papers' | 'training' | 'campus'
   | 'awards' | 'languages' | 'certificates' | 'skills' | 'family' | 'emergencyContact' | 'referees'
   | 'diversity' | 'about' | 'customAnswers' | 'attachments';
 
 /** Modules stored as arrays of entries on the resume. */
 export type ArrayModuleName =
-  | 'education' | 'work' | 'projects' | 'works' | 'campus' | 'awards' | 'languages' | 'certificates' | 'skills'
+  | 'education' | 'work' | 'projects' | 'works' | 'papers' | 'training' | 'campus' | 'awards' | 'languages' | 'certificates' | 'skills'
   | 'family' | 'referees' | 'customAnswers';
 
 /** A list inside each entry of a module: the tests of a language entry. Only the extension's editor shows it so far. */
@@ -81,9 +85,17 @@ const text = (key: string, labelName = key) => f(key, labelName, 'text');
 const area = (key: string, labelName = key) => f(key, labelName, 'textarea');
 const select = (key: string, enumDomain: string, labelName = key) => f(key, labelName, 'select', { enumDomain });
 const month = (key: string, labelName = key) => f(key, labelName, 'month');
+/** Marks fields that few forms ask. */
+const rare = (...fields: FieldMeta[]): FieldMeta[] => fields.map((field) => ({ ...field, rare: true }));
 const endMonth = (key = 'endDate') => f(key, 'endDate', 'month', { currentKey: 'current' });
 
-const QUESTION_INPUT: Record<QuestionType, InputKind> = { bool: 'bool', number: 'number', text: 'text', enum: 'select' };
+const QUESTION_INPUT: Record<QuestionType, InputKind> = { bool: 'bool', number: 'number', text: 'text', enum: 'select', list: 'list' };
+
+/** The fields of a form in two parts: those most forms ask, and those few do. */
+export const byUse = (fields: readonly FieldMeta[]): { usual: FieldMeta[]; seldom: FieldMeta[] } => ({
+  usual: fields.filter((field) => !field.rare),
+  seldom: fields.filter((field) => field.rare),
+});
 
 const mod = (
   module: ModuleName,
@@ -100,7 +112,7 @@ const mod = (
 export const MODULES: readonly ModuleMeta[] = [
   mod('basics', 'object', [
     select('salutation', 'salutation'), text('familyName'), text('givenName'), text('middleName'),
-    text('preferredName'), text('englishName'), text('pronouns'),
+    text('preferredName'), text('englishName'), text('familyNamePinyin'), text('givenNamePinyin'), text('pronouns'),
     select('gender', 'gender'),
     f('birthDate', 'birthDate', 'date'),
     text('nationality'), text('ethnicity'),
@@ -110,12 +122,13 @@ export const MODULES: readonly ModuleMeta[] = [
     f('partyJoinDate', 'partyJoinDate', 'date'),
     f('height', 'height', 'number'), f('weight', 'weight', 'number'),
     f('nativePlace', 'nativePlace', 'region'),
-    f('studentOrigin', 'studentOrigin', 'region'),
+    f('birthPlace', 'birthPlace', 'region'), f('studentOrigin', 'studentOrigin', 'region'),
     f('household', 'household', 'region'),
     f('currentLocation', 'currentLocation', 'region'),
   ]),
   mod('contact', 'object', [
     text('email'), text('phoneCountryCode'), text('phone'), text('wechat'), text('qq'),
+    ...rare(text('altPhone'), text('altEmail')),
     text('address.country', 'country'), text('address.province', 'province'),
     text('address.city', 'city'), text('address.district', 'district'),
     text('address.street', 'street'), text('address.postcode', 'postcode'),
@@ -148,26 +161,43 @@ export const MODULES: readonly ModuleMeta[] = [
     select('degree', 'degree'), select('educationType', 'educationType'),
     text('major'), text('minor'), text('department'),
     month('startDate'), { ...endMonth(), optionalDay: true },
-    text('gpa'), text('gpaScale'), text('ranking'),
+    text('gpa'), text('gpaScale'), text('averageMark'), text('ranking'),
     area('courses'), text('thesis'), area('honors'),
+    ...rare(text('researchArea'), select('schoolType', 'schoolType'), text('diplomaNumber'), text('degreeNumber')),
   ]),
   mod('work', 'array', [
     select('kind', 'workKind', 'workKind'),
     text('company'), text('position'), text('department', 'workDepartment'), text('city'),
     month('startDate'), endMonth(),
     area('description'),
+    ...rare(
+      text('companyIndustry'), select('companyType', 'companyType'), text('companySize'),
+      text('reportsTo'), f('teamSize', 'directReports', 'number'), text('salary', 'jobSalary'), text('reasonForLeaving'),
+      text('referenceName'), text('referencePhone'), f('mayContact', 'mayContact', 'bool'),
+    ),
   ]),
   mod('projects', 'array', [
     text('name', 'projectName'), text('role'),
     month('startDate'), endMonth(),
     area('description'), text('link'),
+    ...rare(text('company', 'projectCompany'), f('teamSize', 'teamSize', 'number'), text('tools', 'projectTools')),
   ]),
   // A work's file is the portfolio file from the attachments unless the entry has one of its own.
   mod('works', 'array', [text('title', 'workTitle'), text('link'), area('description'), f('fileId', 'workFile', 'file')]),
+  mod('papers', 'array', [
+    text('title', 'paperTitle'), select('kind', 'paperKind', 'paperKind'), text('venue', 'paperVenue'), month('date', 'paperDate'),
+    text('authorship'), text('number', 'paperNumber'), text('link'), area('description'),
+  ]),
+  mod('training', 'array', [
+    text('name', 'trainingName'), text('organization', 'trainingProvider'), text('city'),
+    month('startDate'), endMonth(),
+    text('certificate', 'trainingCertificate'), area('description'),
+  ]),
   mod('campus', 'array', [
     text('organization'), text('role'),
     month('startDate'), endMonth(),
     area('description'),
+    ...rare(select('level', 'awardLevel', 'campusLevel')),
   ]),
   mod('awards', 'array', [
     text('name', 'awardName'), month('date'),
@@ -192,19 +222,23 @@ export const MODULES: readonly ModuleMeta[] = [
   },
   mod('certificates', 'array', [
     text('name', 'certName'), month('date'), text('issuer'), text('number', 'certNumber'),
+    ...rare(month('expiryDate', 'certExpiry')),
   ]),
-  mod('skills', 'array', [text('name', 'skillName'), text('level', 'skillLevel')]),
+  mod('skills', 'array', [text('name', 'skillName'), text('level', 'skillLevel'), ...rare(f('years', 'skillYears', 'number'))]),
   mod('family', 'array', [
     text('name', 'personName'), select('relationship', 'relationship'),
     text('employer'), text('position'), text('phone'),
     select('politicalStatus', 'politicalStatus'),
+    ...rare(month('birthDate', 'memberBirthDate'), select('education', 'degree', 'memberEducation'), text('address', 'memberAddress')),
   ]),
   mod('emergencyContact', 'object', [
     text('name', 'personName'), select('relationship', 'relationship'), text('phone'),
+    ...rare(text('email'), text('address', 'memberAddress')),
   ]),
   mod('referees', 'array', [
     text('name', 'personName'), text('title'), text('company'),
     text('email'), text('phone'), text('relationship'),
+    ...rare(text('yearsKnown')),
   ]),
   mod('diversity', 'object', [
     select('indigenous', 'diversity'), select('disability', 'diversity'),
@@ -232,6 +266,8 @@ const ENTRY_SCHEMAS: Record<ArrayModuleName, z.ZodType> = {
   work: WorkEntrySchema,
   projects: ProjectSchema,
   works: WorkSampleSchema,
+  papers: PaperSchema,
+  training: TrainingSchema,
   campus: CampusEntrySchema,
   awards: AwardSchema,
   languages: LanguageEntrySchema,

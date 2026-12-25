@@ -65,6 +65,16 @@ describe('native two-input dateRange control', () => {
         endDate: null,
         current: true,
         description: 'Backend',
+        companyIndustry: '',
+        companyType: null,
+        companySize: '',
+        reportsTo: '',
+        teamSize: null,
+        salary: '',
+        reasonForLeaving: '',
+        referenceName: '',
+        referencePhone: '',
+        mayContact: null,
       },
     ];
     await runFill(document, { resume, files: {} });

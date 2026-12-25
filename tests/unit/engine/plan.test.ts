@@ -242,7 +242,10 @@ describe('a question about English or about one test', () => {
   it('keeps English out of a question about the other languages, as Beisen asks beside 英语水平', () => {
     const englishFirst = withLanguages([{ language: '英语', certificate: 'CET-6' }, { language: '日语', certificate: 'JLPT N1' }]);
     const p = plan(`<h3>语言能力</h3>${select('英语水平', 'a', ['一般', '良好', '熟练', '精通'])}${text('其他外语', 'b')}`, englishFirst);
-    expect(stepOf(p, '其他外语')).toMatchObject({ fieldKey: 'languages.language', source: 'languages[1].language' });
+    const other = stepOf(p, '其他外语')!;
+    expect(other.fieldKey).toBe('languages.others');
+    expect(other.intent).toMatchObject({ kind: 'text', text: expect.stringContaining('日语') });
+    expect(JSON.stringify(other.intent)).not.toContain('英语');
   });
 
   it('keeps English out of a Moka phone block whose advice, under its title, asks for the other languages', () => {
@@ -522,7 +525,7 @@ describe('one box for all the skills', () => {
 describe('fieldKeyLabel', () => {
   it('uses the first synonym of the resume language', () => {
     expect(fieldKeyLabel('education.school', 'zh-CN')).toBe('学校');
-    expect(fieldKeyLabel('education.school', 'en-AU')).toBe('Institution');
+    expect(fieldKeyLabel('education.school', 'en-AU')).toBe('University you attend');
     expect(fieldKeyLabel('nope.nothing', 'en-AU')).toBe('nope.nothing');
   });
 });
@@ -535,7 +538,7 @@ describe('a supervisor is asked only on a school card', () => {
     <h3>实习经历</h3>${text('公司名称', 'ic')}${text('导师', 'im')}`;
   const withSupervisorAt = (school: string) => {
     const r = structuredClone(zh);
-    r.referees = [{ name: '示例导师', title: '教授', company: school, email: '', phone: '', relationship: '导师' }];
+    r.referees = [{ name: '示例导师', title: '教授', company: school, email: '', phone: '', relationship: '导师', yearsKnown: '' }];
     return r;
   };
   const at = (p: ReturnType<typeof plan>, id: string) => {

@@ -19,7 +19,8 @@ describe('sensitive fields', () => {
   });
 
   it('leaves no key the dictionary asks an identity document number for outside the list', () => {
-    const ID_NUMBER = /身份证号|证件号|护照号|ID number|Passport number|Identity number/i;
+    // A "student ID number" is the school's, not the state's.
+    const ID_NUMBER = /身份证号|证件号|护照号|(?<!student )ID number|Passport number|Identity number/i;
     const asked = Object.entries(FIELD_SYNONYMS)
       .filter(([, syn]) => [...syn.zh, ...syn.en].some((label) => ID_NUMBER.test(label)))
       .map(([key]) => key);

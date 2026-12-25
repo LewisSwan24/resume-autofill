@@ -34,6 +34,144 @@ export const DeadlineSchema = z.object({
   time: z.string().regex(HHMM).optional(),
 });
 
+export const EVENTS_MAX = 30;
+/** What an application has on the calendar: 笔试 or 测评, 面试, a reply an offer waits for, anything else. */
+export const EVENT_KINDS = ['test', 'interview', 'offer', 'other'] as const;
+export const EVENT_RESULTS = ['waiting', 'passed', 'failed'] as const;
+
+export const ASKED_MAX = 30;
+/** A question an interviewer asked, and what the applicant said or would say next time. */
+export const AskedSchema = z.object({ question: z.string().min(1).max(300), note: z.string().max(4000).default('') });
+
+export const ApplicationEventSchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(EVENT_KINDS),
+  /** Local wall clock, as a deadline is. No time: the whole day. */
+  date: z.string().regex(YMD).refine(isRealDate),
+  time: z.string().regex(HHMM).optional(),
+  minutes: z.number().int().min(5).max(1440).optional(),
+  /** 一面, HR 面, 在线测评. */
+  title: z.string().max(80).default(''),
+  /** An address, a meeting link or a meeting number. */
+  place: z.string().max(500).default(''),
+  notes: z.string().max(4000).default(''),
+  done: z.boolean().default(false),
+  result: z.enum(EVENT_RESULTS).optional(),
+  /** The phone tells the applicant the day before and on the day. */
+  remind: z.boolean().optional(),
+  asked: z.array(AskedSchema).max(ASKED_MAX).optional(),
+  /** The time as it was given, on another place's clock. `date` and `time` are always this device's. */
+  there: z.object({ zone: z.string().min(1).max(64), date: z.string().regex(YMD).refine(isRealDate), time: z.string().regex(HHMM) }).optional(),
+});
+
+export const JOB_TEXT_MAX = 8000;
+/** What the job page said, kept because the page is often gone by the interview. */
+export const JobInfoSchema = z.object({
+  text: z.string().max(JOB_TEXT_MAX).default(''),
+  city: z.string().max(80).default(''),
+  salary: z.string().max(80).default(''),
+  savedAt: z.number().int().nonnegative(),
+});
+
+export const LETTER_MAX = 12_000;
+export const LetterSchema = z.object({
+  text: z.string().max(LETTER_MAX),
+  /** The person it is addressed to. */
+  to: z.string().max(80).default(''),
+  resumeId: z.string().max(64).optional(),
+  updatedAt: z.number().int().nonnegative(),
+});
+
+export const OFFER_CRITERIA = ['growth', 'team', 'balance', 'place', 'stability'] as const;
+const Money = z.number().min(0).max(1_000_000_000).optional();
+/** What an offer gives, as the applicant noted it. The day to answer by is a date of kind "offer". */
+export const OfferSchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  period: z.enum(['month', 'year']),
+  base: Money,
+  /** 13 薪: how many monthly pays a year has. */
+  months: z.number().min(1).max(36).default(12),
+  bonus: Money,
+  allowance: Money,
+  stock: Money,
+  signOn: Money,
+  startDate: z.union([z.literal(''), z.string().regex(YMD).refine(isRealDate)]).default(''),
+  hours: z.string().max(200).default(''),
+  notes: z.string().max(4000).default(''),
+  ratings: z.partialRecord(z.enum(OFFER_CRITERIA), z.number().int().min(1).max(5)).default({}),
+  /** The applicant took this one. */
+  accepted: z.boolean().optional(),
+  updatedAt: z.number().int().nonnegative(),
+});
+
+export const TASKS_MAX = 30;
+/** Something to do or to get ready for one application, with a day it is needed by if there is one. */
+export const TaskSchema = z.object({
+  id: z.string().min(1).max(64),
+  text: z.string().min(1).max(120),
+  done: z.boolean().default(false),
+  due: z.string().regex(YMD).refine(isRealDate).optional(),
+});
+
+export const CONTACTS_MAX = 6;
+/** Who to talk to about one application, and which account the applicant has there. Never a password. */
+export const PeopleSchema = z.object({
+  contacts: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        name: z.string().max(80).default(''),
+        role: z.string().max(80).default(''),
+        email: z.string().max(200).default(''),
+        phone: z.string().max(80).default(''),
+      }),
+    )
+    .max(CONTACTS_MAX)
+    .default([]),
+  login: z.string().max(200).default(''),
+  updatedAt: z.number().int().nonnegative(),
+});
+
+export const TAGS_MAX = 8;
+export const TagSchema = z.string().trim().min(1).max(20);
+
+export const STATUS_LOG_MAX = 20;
+/** When an application came into each state. */
+export const StatusLogSchema = z.object({ status: ApplicationStatusSchema, at: z.number().int().nonnegative() });
+
+export const PRACTICE_MAX = 80;
+/** How the applicant thought an answer went, the last time they practised it. */
+export const PracticeSchema = z.object({
+  question: z.string().min(1).max(300),
+  level: z.enum(['again', 'close', 'good']),
+  seconds: z.number().int().min(0).max(3600).default(0),
+  at: z.number().int().nonnegative(),
+});
+
+export const SENT_ROWS_MAX = 200;
+export const SENT_LABEL_MAX = 160;
+export const SENT_VALUE_MAX = 4000;
+/** All of one copy together, so that many applications still fit in the storage. */
+export const SENT_TOTAL_MAX = 24_000;
+export const SentRowSchema = z.object({ label: z.string().min(1).max(SENT_LABEL_MAX), value: z.string().min(1).max(SENT_VALUE_MAX) });
+/** The answers in the form, as the applicant asked to keep them. */
+export const SentCopySchema = z.object({ rows: z.array(SentRowSchema).max(SENT_ROWS_MAX), updatedAt: z.number().int().nonnegative() });
+
+/** Where the applicant found the job, the referral code they got, and who gave it. */
+export const ViaSchema = z.object({ source: z.string().max(40).default(''), code: z.string().max(40).default(''), name: z.string().max(40).default('') });
+
+export const ENDING_STAGES = ['screen', 'test', 'interview', 'later', 'offer'] as const;
+export const ENDING_REASONS = ['experience', 'skills', 'test', 'interview', 'degree', 'rights', 'pay', 'filled', 'noReply', 'betterOffer', 'place', 'work', 'process', 'other'] as const;
+export const ENDING_LESSON_MAX = 1000;
+/** How an application ended: how far it got, why, and what the applicant would do differently. */
+export const EndingSchema = z.object({
+  /** Only where the applicant said so; otherwise it is read from the dates. */
+  stage: z.enum(ENDING_STAGES).optional(),
+  reasons: z.array(z.enum(ENDING_REASONS)).max(ENDING_REASONS.length).default([]),
+  lesson: z.string().max(ENDING_LESSON_MAX).default(''),
+  updatedAt: z.number().int().nonnegative(),
+});
+
 export const FillEntrySchema = z.object({
   at: z.number().int().nonnegative(),
   resumeId: z.string().min(1).max(64).optional(),
@@ -66,10 +204,44 @@ export const ApplicationRecordSchema = z.object({
   openedAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
   history: z.array(FillEntrySchema).max(HISTORY_MAX).default([]),
+  events: z.array(ApplicationEventSchema).max(EVENTS_MAX).optional(),
+  job: JobInfoSchema.optional(),
+  letter: LetterSchema.optional(),
+  offer: OfferSchema.optional(),
+  sent: SentCopySchema.optional(),
+  via: ViaSchema.optional(),
+  ending: EndingSchema.optional(),
+  tasks: z.array(TaskSchema).max(TASKS_MAX).optional(),
+  people: PeopleSchema.optional(),
+  practice: z.array(PracticeSchema).max(PRACTICE_MAX).optional(),
+  log: z.array(StatusLogSchema).max(STATUS_LOG_MAX).optional(),
+  tags: z.array(TagSchema).max(TAGS_MAX).optional(),
+  star: z.literal(true).optional(),
+  /** Records the applicant said are another job, though they look the same. */
+  distinct: z.array(z.string().max(64)).max(20).optional(),
 });
 
 export type ApplicationStatus = z.infer<typeof ApplicationStatusSchema>;
 export type ApplicationOutcome = z.infer<typeof ApplicationOutcomeSchema>;
 export type Deadline = z.infer<typeof DeadlineSchema>;
 export type FillEntry = z.infer<typeof FillEntrySchema>;
+export type ApplicationEvent = z.infer<typeof ApplicationEventSchema>;
+export type EventKind = ApplicationEvent['kind'];
+export type EventResult = NonNullable<ApplicationEvent['result']>;
+export type Asked = z.infer<typeof AskedSchema>;
+export type Offer = z.infer<typeof OfferSchema>;
+export type OfferCriterion = (typeof OFFER_CRITERIA)[number];
+export type PracticeMark = z.infer<typeof PracticeSchema>;
+export type PracticeLevel = PracticeMark['level'];
+export type ApplicationTask = z.infer<typeof TaskSchema>;
+export type People = z.infer<typeof PeopleSchema>;
+export type Contact = People['contacts'][number];
+export type SentRow = z.infer<typeof SentRowSchema>;
+export type SentCopy = z.infer<typeof SentCopySchema>;
+export type Via = z.infer<typeof ViaSchema>;
+export type Ending = z.infer<typeof EndingSchema>;
+export type EndingStage = (typeof ENDING_STAGES)[number];
+export type EndingReason = (typeof ENDING_REASONS)[number];
+export type Letter = z.infer<typeof LetterSchema>;
+export type JobInfo = z.infer<typeof JobInfoSchema>;
 export type ApplicationRecord = z.infer<typeof ApplicationRecordSchema>;

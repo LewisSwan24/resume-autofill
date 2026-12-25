@@ -6,7 +6,7 @@ import { enumLabel, enumOptions } from '../../../src/editor';
 import { ENUM_VALUES, SETTING_ENUM_VALUES } from '../../../src/schema';
 
 const empty = ResumeSchema.parse({ id: 'x', title: 't', locale: 'en-AU' });
-const REGION_KEYS = new Set(['nativePlace', 'studentOrigin', 'household', 'currentLocation']);
+const REGION_KEYS = new Set(['nativePlace', 'birthPlace', 'studentOrigin', 'household', 'currentLocation']);
 
 /** Leaf paths an editor must cover for a plain object (regions and arrays of strings are leaves). */
 function leafPaths(value: unknown, prefix = ''): string[] {
@@ -42,6 +42,8 @@ describe('module metadata', () => {
         expected = ['selfIntroduction', 'hobbies'];
       } else {
         expected = leafPaths((empty as unknown as Record<string, unknown>)[meta.module]);
+        // The week has a grid of its own under the form.
+        if (meta.module === 'jobIntention') expected = expected.filter((p) => p !== 'week');
       }
       // A list inside each entry is edited as a whole (its items have fields of their own, checked below).
       const keys = [...meta.fields.map((f) => f.key), ...(meta.subLists ?? []).map((sub) => sub.key)];

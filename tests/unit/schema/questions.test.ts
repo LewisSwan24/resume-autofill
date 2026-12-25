@@ -14,11 +14,11 @@ describe('the questions section', () => {
 
   it('holds every question, each answer empty', () => {
     expect(Object.keys(blank.questions).sort()).toEqual(APPLICATION_QUESTIONS.map((q) => q.key).sort());
-    for (const value of Object.values(blank.questions)) expect(value === null || value === '').toBe(true);
+    for (const value of Object.values(blank.questions)) expect(value === null || value === '' || (Array.isArray(value) && value.length === 0)).toBe(true);
   });
 
   it('keeps one fixed answer type per question, and a field key of that type', () => {
-    const typeOf = { bool: 'bool', number: 'number', text: 'text', enum: 'enum' } as const;
+    const typeOf = { bool: 'bool', number: 'number', text: 'text', enum: 'enum', list: 'list' } as const;
     for (const q of APPLICATION_QUESTIONS) {
       const def = getFieldKeyDef(`questions.${q.key}`);
       expect(def, q.key).toBeDefined();
@@ -56,6 +56,6 @@ describe('migration to version 3', () => {
     });
     expect(p.schemaVersion).toBe(3);
     expect(p.resumes[0]!.jobIntention.acceptAdjustment).toBe(true);
-    expect(Object.values(p.resumes[0]!.questions).every((v) => v === null || v === '')).toBe(true);
+    expect(Object.values(p.resumes[0]!.questions).every((v) => v === null || v === '' || (Array.isArray(v) && v.length === 0))).toBe(true);
   });
 });

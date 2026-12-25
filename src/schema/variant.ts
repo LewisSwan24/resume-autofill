@@ -186,6 +186,7 @@ function applyOverlay(base: Resume, variant: Resume): Resume {
   return {
     ...rest,
     ...(variant.linkedResumeId ? { linkedResumeId: variant.linkedResumeId } : {}),
+    ...(variant.layout ? { layout: variant.layout } : {}),
     id: variant.id,
     title: variant.title,
     locale: variant.locale,

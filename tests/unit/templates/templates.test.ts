@@ -34,7 +34,7 @@ describe('offline resume HTML & Word templates', () => {
 
   it('includes work rights and referees in au_grad template and two-column grid in compact_two_col', () => {
     const resume = enResume();
-    resume.referees = [{ name: 'Dr. Jane Smith', title: 'Supervisor', company: 'UWA', email: 'jane@uwa.edu.au', phone: '', relationship: 'Academic' }];
+    resume.referees = [{ name: 'Dr. Jane Smith', title: 'Supervisor', company: 'UWA', email: 'jane@uwa.edu.au', phone: '', relationship: 'Academic', yearsKnown: '' }];
     const auHtml = renderResumeHtml(resume, 'au_grad');
     expect(auHtml).toContain('Referees');
     expect(auHtml).toContain('Dr. Jane Smith');
@@ -51,7 +51,7 @@ describe('offline resume HTML & Word templates', () => {
       { language: '日语', proficiency: null, listeningSpeaking: null, readingWriting: null, certificate: 'JLPT N2', score: '', tests: [] },
     ];
     const html = renderResumeHtml(resume, RESUME_TEMPLATES[0]!.id);
-    expect(html).toContain('英语 CET-6 520, CET-4 560 · 日语 JLPT N2');
+    expect(html).toContain('英语 CET-6 520, CET-4 560 流利 · 日语 JLPT N2');
   });
 });
 

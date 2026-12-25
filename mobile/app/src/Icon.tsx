@@ -28,6 +28,8 @@ import telephone from 'bootstrap-icons/icons/telephone.svg?raw';
 import threeDots from 'bootstrap-icons/icons/three-dots.svg?raw';
 import tools from 'bootstrap-icons/icons/tools.svg?raw';
 import translate from 'bootstrap-icons/icons/translate.svg?raw';
+import star from 'bootstrap-icons/icons/star.svg?raw';
+import starFill from 'bootstrap-icons/icons/star-fill.svg?raw';
 import trash from 'bootstrap-icons/icons/trash.svg?raw';
 import trophy from 'bootstrap-icons/icons/trophy.svg?raw';
 import xLg from 'bootstrap-icons/icons/x-lg.svg?raw';
@@ -82,6 +84,7 @@ import questionCircle from 'bootstrap-icons/icons/question-circle.svg?raw';
 import shieldExclamation from 'bootstrap-icons/icons/shield-exclamation.svg?raw';
 import xCircle from 'bootstrap-icons/icons/x-circle.svg?raw';
 import listCheck from 'bootstrap-icons/icons/list-check.svg?raw';
+import book from 'bootstrap-icons/icons/book.svg?raw';
 import calendarEvent from 'bootstrap-icons/icons/calendar-event.svg?raw';
 import bellIcon from 'bootstrap-icons/icons/bell.svg?raw';
 import bellSlash from 'bootstrap-icons/icons/bell-slash.svg?raw';
@@ -101,6 +104,8 @@ const ICONS = {
   'chat-left-text': chatLeftText,
   'chat-quote': chatQuote,
   'check-lg': checkLg,
+  star,
+  'star-fill': starFill,
   'chevron-down': chevronDown,
   'chevron-right': chevronRight,
   'chevron-up': chevronUp,
@@ -177,6 +182,7 @@ const ICONS = {
   'x-circle': xCircle,
   // The application tracker and the ways in (one meaning each).
   'list-check': listCheck,
+  'book': book,
   'calendar-event': calendarEvent,
   'bell': bellIcon,
   'bell-slash': bellSlash,
@@ -207,6 +213,8 @@ export const MODULE_ICONS: Record<ModuleName, IconName> = {
   work: 'briefcase',
   projects: 'kanban',
   works: 'image',
+  papers: 'file-earmark-text',
+  training: 'book',
   campus: 'people',
   awards: 'trophy',
   languages: 'translate',

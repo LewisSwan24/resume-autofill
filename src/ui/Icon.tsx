@@ -19,8 +19,11 @@ import searchSearch from 'bootstrap-icons/icons/search.svg?raw';
 import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg?raw';
 import chevronDown from 'bootstrap-icons/icons/chevron-down.svg?raw';
 import chevronUp from 'bootstrap-icons/icons/chevron-up.svg?raw';
+import arrowLeft from 'bootstrap-icons/icons/arrow-left.svg?raw';
 import arrowUp from 'bootstrap-icons/icons/arrow-up.svg?raw';
 import arrowDown from 'bootstrap-icons/icons/arrow-down.svg?raw';
+import star from 'bootstrap-icons/icons/star.svg?raw';
+import starFill from 'bootstrap-icons/icons/star-fill.svg?raw';
 import trashTrash from 'bootstrap-icons/icons/trash.svg?raw';
 import plusLg from 'bootstrap-icons/icons/plus-lg.svg?raw';
 import uploadUpload from 'bootstrap-icons/icons/upload.svg?raw';
@@ -38,8 +41,17 @@ import copyCopy from 'bootstrap-icons/icons/copy.svg?raw';
 import link45deg from 'bootstrap-icons/icons/link-45deg.svg?raw';
 import personVcard from 'bootstrap-icons/icons/person-vcard.svg?raw';
 import bookBook from 'bootstrap-icons/icons/book.svg?raw';
+import arrowRight from 'bootstrap-icons/icons/arrow-right.svg?raw';
+import clockHistory from 'bootstrap-icons/icons/clock-history.svg?raw';
+import chatLeftText from 'bootstrap-icons/icons/chat-left-text.svg?raw';
+import briefcase from 'bootstrap-icons/icons/briefcase.svg?raw';
 
 export const ICONS = {
+  'chat-left-text': chatLeftText,
+  briefcase,
+  'arrow-right': arrowRight,
+  'arrow-left': arrowLeft,
+  'clock-history': clockHistory,
   'file-earmark-text': fileEarmarkText,
   'file-earmark-check': fileEarmarkCheck,
   'check-circle': checkCircle,
@@ -55,6 +67,8 @@ export const ICONS = {
   'chevron-up': chevronUp,
   'arrow-up': arrowUp,
   'arrow-down': arrowDown,
+  star,
+  'star-fill': starFill,
   'trash': trashTrash,
   'plus-lg': plusLg,
   'upload': uploadUpload,

@@ -1,0 +1,641 @@
+{
+ "profile": {
+  "schemaVersion": 3,
+  "resumes": [
+   {
+    "id": "sample-zh",
+    "title": "林知远（中文简历）",
+    "locale": "zh-CN",
+    "linkedResumeId": "sample-en",
+    "createdAt": 1767225600000,
+    "updatedAt": 1767225600000,
+    "basics": {
+     "salutation": "mr",
+     "familyName": "林",
+     "givenName": "知远",
+     "middleName": "示例1",
+     "preferredName": "示例2",
+     "englishName": "示例3",
+     "pronouns": "示例4",
+     "gender": "male",
+     "birthDate": "2002-03-15",
+     "nationality": "中国",
+     "ethnicity": "汉族",
+     "idType": "id_card",
+     "idNumber": "110101200203150019",
+     "maritalStatus": "single",
+     "politicalStatus": "league_member",
+     "partyJoinDate": "2024-03",
+     "height": 6,
+     "weight": 7,
+     "nativePlace": {
+      "province": "浙江省",
+      "city": "杭州市"
+     },
+     "studentOrigin": {
+      "province": "浙江省",
+      "city": "杭州市",
+      "district": "西湖区"
+     },
+     "household": {
+      "province": "浙江省",
+      "city": "杭州市",
+      "district": "西湖区"
+     },
+     "currentLocation": {
+      "province": "广东省",
+      "city": "深圳市",
+      "district": "南山区"
+     }
+    },
+    "contact": {
+     "email": "zhiyuan.lin@example.com",
+     "phoneCountryCode": "+86",
+     "phone": "13800138000",
+     "wechat": "lzy_2002",
+     "qq": "示例8",
+     "address": {
+      "country": "",
+      "province": "",
+      "city": "",
+      "district": "",
+      "street": "",
+      "postcode": ""
+     },
+     "linkedin": "示例9",
+     "github": "示例10",
+     "portfolio": "示例11",
+     "website": "示例12"
+    },
+    "workRights": {
+     "status": "citizen",
+     "visaType": "示例14",
+     "visaExpiry": "2024-03",
+     "requiresSponsorship": true,
+     "hasFullWorkRights": true
+    },
+    "jobIntention": {
+     "positions": [
+      "后端开发工程师"
+     ],
+     "cities": [
+      "深圳",
+      "杭州"
+     ],
+     "industry": "示例18",
+     "employmentType": "full_time",
+     "salaryMin": 15000,
+     "salaryMax": 20000,
+     "salaryCurrency": "CNY",
+     "salaryPeriod": "month",
+     "availableFrom": "2026-07",
+     "noticePeriod": "示例19",
+     "acceptAdjustment": true,
+     "acceptRelocation": true,
+     "howDidYouHear": "示例20"
+    },
+    "questions": {
+     "canTravel": true,
+     "shiftWork": false,
+     "overtime": true,
+     "canWorkOnsite": true,
+     "workArrangement": "onsite",
+     "earlyInternship": true,
+     "internshipDaysPerWeek": 5,
+     "internshipMonths": 6,
+     "offerCount": 1,
+     "offerSalaryRange": "15-20k",
+     "currentSalary": 23,
+     "relativesAtCompany": false,
+     "relativesDetail": "示例24",
+     "workedHereBefore": false,
+     "referrerName": "示例25",
+     "campusAmbassador": false,
+     "graduateStatus": "fresh_graduate",
+     "furtherStudyPlan": false,
+     "securityClearance": "none",
+     "driversLicence": true,
+     "englishWorkingLanguage": true,
+     "yearsExperience": 0,
+     "yearsLeading": 27,
+     "background": "示例28"
+    },
+    "education": [
+     {
+      "school": "浙江大学",
+      "schoolEn": "示例29",
+      "country": "中国",
+      "city": "示例30",
+      "degree": "bachelor",
+      "educationType": "full_time",
+      "major": "计算机科学与技术",
+      "minor": "示例31",
+      "department": "示例32",
+      "startDate": "2020-09",
+      "endDate": "2024-06",
+      "current": false,
+      "gpa": "3.8",
+      "gpaScale": "4.0",
+      "ranking": "5/120",
+      "courses": "示例33",
+      "thesis": "示例34",
+      "honors": "示例35"
+     },
+     {
+      "school": "澳大利亚国立大学",
+      "schoolEn": "The Australian National University",
+      "country": "澳大利亚",
+      "city": "",
+      "degree": "master",
+      "educationType": null,
+      "major": "计算机科学",
+      "minor": "",
+      "department": "",
+      "startDate": "2024-07",
+      "endDate": "2026-06",
+      "current": false,
+      "gpa": "",
+      "gpaScale": "",
+      "ranking": "",
+      "courses": "",
+      "thesis": "",
+      "honors": ""
+     }
+    ],
+    "work": [
+     {
+      "kind": "internship",
+      "company": "腾讯",
+      "position": "后端开发实习生",
+      "department": "后台开发部",
+      "city": "深圳",
+      "startDate": "2023-06",
+      "endDate": "2023-09",
+      "current": false,
+      "description": "参与内部服务的接口开发与性能优化，编写单元测试并跟进线上问题。"
+     },
+     {
+      "kind": "internship",
+      "company": "字节跳动",
+      "position": "数据分析实习生",
+      "department": "数据平台部",
+      "city": "北京",
+      "startDate": "2025-11",
+      "endDate": null,
+      "current": true,
+      "description": "负责业务指标的数据清洗与分析，搭建日常监控看板。"
+     }
+    ],
+    "projects": [
+     {
+      "name": "校园二手交易平台",
+      "role": "负责人",
+      "startDate": "2022-03",
+      "endDate": "2022-06",
+      "current": false,
+      "description": "带领四人小组完成校园二手物品交易平台，负责后端接口设计与数据库建模，上线后覆盖三千余名学生。",
+      "link": "https://example.com/campus-market"
+     },
+     {
+      "name": "简历自动填写工具",
+      "role": "开发者",
+      "startDate": "2025-03",
+      "endDate": "2025-08",
+      "current": false,
+      "description": "开发浏览器扩展，在各类网申表单中一键填写个人简历，并逐项校验填写结果。",
+      "link": ""
+     }
+    ],
+    "works": [
+     {
+      "id": "w1",
+      "title": "海报",
+      "link": "https://example.com",
+      "description": "示例",
+      "fileId": "f3"
+     }
+    ],
+    "campus": [
+     {
+      "organization": "示例36",
+      "role": "示例37",
+      "startDate": "2024-03",
+      "endDate": "2024-03",
+      "current": true,
+      "description": "示例41"
+     }
+    ],
+    "awards": [
+     {
+      "name": "国家奖学金",
+      "date": "2022-10",
+      "level": "national",
+      "issuer": "示例42",
+      "description": "专业成绩排名前 5%，获评年度国家奖学金。"
+     }
+    ],
+    "languages": [
+     {
+      "language": "英语",
+      "proficiency": "fluent",
+      "listeningSpeaking": "proficient",
+      "readingWriting": "native",
+      "certificate": "CET-6",
+      "score": "580",
+      "tests": [
+       {
+        "test": "cet6",
+        "score": "580",
+        "date": ""
+       }
+      ]
+     }
+    ],
+    "certificates": [
+     {
+      "name": "全国计算机等级考试二级",
+      "date": "2021-09",
+      "issuer": "示例44",
+      "number": "示例45"
+     }
+    ],
+    "skills": [
+     {
+      "name": "Python",
+      "level": "示例46"
+     },
+     {
+      "name": "TypeScript",
+      "level": ""
+     },
+     {
+      "name": "SQL",
+      "level": ""
+     }
+    ],
+    "family": [
+     {
+      "name": "林建国",
+      "relationship": "father",
+      "employer": "浙江某机械有限公司",
+      "position": "工程师",
+      "phone": "13900139000",
+      "politicalStatus": "masses"
+     },
+     {
+      "name": "王丽",
+      "relationship": "mother",
+      "employer": "杭州市某小学",
+      "position": "教师",
+      "phone": "",
+      "politicalStatus": null
+     }
+    ],
+    "emergencyContact": {
+     "name": "王丽",
+     "relationship": "mother",
+     "phone": "13700137000"
+    },
+    "referees": [
+     {
+      "name": "示例47",
+      "title": "示例48",
+      "company": "示例49",
+      "email": "示例50",
+      "phone": "示例51",
+      "relationship": "示例52"
+     }
+    ],
+    "diversity": {
+     "indigenous": "prefer_not_to_say",
+     "disability": "prefer_not_to_say",
+     "genderIdentity": "prefer_not_to_say",
+     "veteran": "prefer_not_to_say",
+     "genderAnswer": "prefer_not_to_say"
+    },
+    "selfIntroduction": "我是一名计算机专业的研究生，热爱后端开发与数据分析，有多段互联网大厂实习经历。具备扎实的工程实践能力和良好的团队协作精神，乐于学习新技术并快速落地。",
+    "hobbies": "示例53",
+    "attachments": {
+     "resumeFileId": "f1",
+     "photoFileId": "f2"
+    },
+    "customAnswers": [
+     {
+      "question": "为什么选择我们？",
+      "answer": "示例回答"
+     }
+    ]
+   },
+   {
+    "id": "sample-en",
+    "title": "Zhiyuan (Leo) Lin (English resume)",
+    "locale": "en-AU",
+    "linkedResumeId": "sample-zh",
+    "createdAt": 1767225600000,
+    "updatedAt": 1767225600000,
+    "basics": {
+     "salutation": "mr",
+     "familyName": "Lin",
+     "givenName": "Zhiyuan",
+     "middleName": "",
+     "preferredName": "Leo",
+     "englishName": "",
+     "pronouns": "he/him",
+     "gender": "male",
+     "birthDate": "2002-03-15",
+     "nationality": "",
+     "ethnicity": "",
+     "idType": null,
+     "idNumber": "",
+     "maritalStatus": null,
+     "politicalStatus": null,
+     "partyJoinDate": "",
+     "height": null,
+     "weight": null,
+     "nativePlace": {},
+     "studentOrigin": {},
+     "household": {},
+     "currentLocation": {}
+    },
+    "contact": {
+     "email": "zhiyuan.lin@example.com",
+     "phoneCountryCode": "+61",
+     "phone": "0412345678",
+     "wechat": "",
+     "qq": "",
+     "address": {
+      "country": "Australia",
+      "province": "ACT",
+      "city": "Canberra",
+      "district": "Canberra City",
+      "street": "1 Example St",
+      "postcode": "2600"
+     },
+     "linkedin": "https://www.linkedin.com/in/zhiyuan-lin-example",
+     "github": "https://github.com/zhiyuan-lin-example",
+     "portfolio": "https://example.com/zhiyuan-lin",
+     "website": ""
+    },
+    "workRights": {
+     "status": "graduate_visa",
+     "visaType": "Subclass 485",
+     "visaExpiry": "2028-08-31",
+     "requiresSponsorship": false,
+     "hasFullWorkRights": true
+    },
+    "jobIntention": {
+     "positions": [
+      "Graduate Software Engineer"
+     ],
+     "cities": [
+      "Canberra"
+     ],
+     "industry": "",
+     "employmentType": "graduate_program",
+     "salaryMin": null,
+     "salaryMax": null,
+     "salaryCurrency": null,
+     "salaryPeriod": null,
+     "availableFrom": "2026-07",
+     "noticePeriod": "2 weeks",
+     "acceptAdjustment": null,
+     "acceptRelocation": null,
+     "howDidYouHear": "LinkedIn"
+    },
+    "questions": {
+     "canTravel": true,
+     "shiftWork": false,
+     "overtime": true,
+     "canWorkOnsite": true,
+     "workArrangement": "hybrid",
+     "earlyInternship": null,
+     "internshipDaysPerWeek": null,
+     "internshipMonths": null,
+     "offerCount": 0,
+     "offerSalaryRange": "",
+     "currentSalary": null,
+     "relativesAtCompany": false,
+     "relativesDetail": "",
+     "workedHereBefore": false,
+     "referrerName": "",
+     "campusAmbassador": null,
+     "graduateStatus": "fresh_graduate",
+     "furtherStudyPlan": null,
+     "securityClearance": "none",
+     "driversLicence": true,
+     "englishWorkingLanguage": true,
+     "yearsExperience": 1,
+     "yearsLeading": 0,
+     "background": ""
+    },
+    "education": [
+     {
+      "school": "The Australian National University",
+      "schoolEn": "",
+      "country": "",
+      "city": "",
+      "degree": "master",
+      "educationType": null,
+      "major": "Master of Computer Science",
+      "minor": "",
+      "department": "",
+      "startDate": "2024-07",
+      "endDate": "2026-06",
+      "current": false,
+      "gpa": "",
+      "gpaScale": "",
+      "ranking": "",
+      "courses": "",
+      "thesis": "",
+      "honors": ""
+     },
+     {
+      "school": "Zhejiang University",
+      "schoolEn": "",
+      "country": "",
+      "city": "",
+      "degree": "bachelor",
+      "educationType": null,
+      "major": "Computer Science and Technology",
+      "minor": "",
+      "department": "",
+      "startDate": "2020-09",
+      "endDate": "2024-06",
+      "current": false,
+      "gpa": "",
+      "gpaScale": "",
+      "ranking": "",
+      "courses": "",
+      "thesis": "",
+      "honors": ""
+     }
+    ],
+    "work": [
+     {
+      "kind": "internship",
+      "company": "ByteDance",
+      "position": "Data Analyst Intern",
+      "department": "",
+      "city": "",
+      "startDate": "2025-11",
+      "endDate": null,
+      "current": true,
+      "description": "Cleaned and analysed business metrics and built daily monitoring dashboards."
+     },
+     {
+      "kind": "internship",
+      "company": "Tencent",
+      "position": "Backend Developer Intern",
+      "department": "",
+      "city": "Shenzhen",
+      "startDate": "2023-06",
+      "endDate": "2023-09",
+      "current": false,
+      "description": "Developed internal service APIs, tuned performance and wrote unit tests."
+     }
+    ],
+    "projects": [],
+    "works": [
+     {
+      "title": "Course planner",
+      "link": "https://example.com/course-planner",
+      "description": "A small web app that lays out a semester of subjects and checks the prerequisites."
+     }
+    ],
+    "campus": [],
+    "awards": [],
+    "languages": [],
+    "certificates": [],
+    "skills": [],
+    "family": [],
+    "emergencyContact": {
+     "name": "",
+     "relationship": null,
+     "phone": ""
+    },
+    "referees": [
+     {
+      "name": "Dr Emily Carter",
+      "title": "Senior Lecturer",
+      "company": "The Australian National University",
+      "email": "emily.carter@example.com",
+      "phone": "+61 7 5550 0101",
+      "relationship": "Academic supervisor"
+     },
+     {
+      "name": "Michael Brown",
+      "title": "Engineering Manager",
+      "company": "ByteDance",
+      "email": "michael.brown@example.com",
+      "phone": "+61 7 5550 0102",
+      "relationship": "Internship manager"
+     }
+    ],
+    "diversity": {
+     "indigenous": "prefer_not_to_say",
+     "disability": "prefer_not_to_say",
+     "genderIdentity": "prefer_not_to_say",
+     "veteran": "prefer_not_to_say",
+     "genderAnswer": "prefer_not_to_say"
+    },
+    "selfIntroduction": "I am a Master of Computer Science student with internship experience in backend development and data analysis. I enjoy turning messy problems into reliable software and I am looking for a graduate software engineering role in Canberra.",
+    "hobbies": "",
+    "attachments": {
+     "resumeFileId": "sample-resume-en"
+    },
+    "customAnswers": []
+   }
+  ],
+  "activeResumeId": "sample-zh",
+  "settings": {
+   "uiLanguage": "auto",
+   "previewBeforeFill": false,
+   "sensitiveFields": "remind"
+  }
+ },
+ "extensionTracker": [
+  {
+   "id": "a1",
+   "url": "https://jobs.example.com/1",
+   "host": "jobs.example.com",
+   "company": "示例科技",
+   "companyGuessed": false,
+   "position": "产品经理",
+   "status": "interview",
+   "outcome": "pending",
+   "statusAt": 1200,
+   "deadline": {
+    "date": "2026-12-01",
+    "time": "18:00"
+   },
+   "remind": false,
+   "notes": "记一笔",
+   "createdAt": 900,
+   "openedAt": 1000,
+   "updatedAt": 2000,
+   "history": [
+    {
+     "at": 1500,
+     "filled": 3,
+     "attention": 1,
+     "skipped": 0,
+     "undone": false
+    }
+   ]
+  }
+ ],
+ "phone": {
+  "version": 2,
+  "onboardingDone": true,
+  "fillLanguage": "active",
+  "applications": [
+   {
+    "id": "a1",
+    "url": "https://jobs.example.com/1",
+    "host": "jobs.example.com",
+    "company": "示例科技",
+    "companyGuessed": false,
+    "position": "产品经理",
+    "status": "interview",
+    "outcome": "pending",
+    "statusAt": 1200,
+    "deadline": {
+     "date": "2026-12-01",
+     "time": "18:00"
+    },
+    "remind": false,
+    "notes": "记一笔",
+    "createdAt": 900,
+    "openedAt": 1000,
+    "updatedAt": 2000,
+    "history": [
+     {
+      "at": 1500,
+      "filled": 3,
+      "attention": 1,
+      "skipped": 0,
+      "undone": false
+     }
+    ]
+   }
+  ],
+  "reminders": {
+   "time": "20:30",
+   "dayBefore": false,
+   "dayOf": true,
+   "defaultOn": true
+  },
+  "clipboard": {
+   "offer": true,
+   "lastStamp": null,
+   "dismissed": []
+  },
+  "keyboard": {
+   "show": false,
+   "hidden": []
+  },
+  "advanceSites": [
+   "https://jobs.example.com"
+  ]
+ }
+}

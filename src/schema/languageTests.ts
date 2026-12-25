@@ -17,6 +17,17 @@ export const LANGUAGE_TEST_LABELS: Readonly<Record<LanguageTestCode, string>> = 
   jlpt_n1: 'JLPT N1',
   jlpt_n2: 'JLPT N2',
   jlpt_n3: 'JLPT N3',
+  jlpt_n4: 'JLPT N4',
+  jlpt_n5: 'JLPT N5',
+  topik: 'TOPIK',
+  bec: 'BEC',
+  catti: 'CATTI',
+  gre: 'GRE',
+  gmat: 'GMAT',
+  testdaf: 'TestDaF',
+  delf: 'DELF/DALF',
+  hsk: 'HSK',
+  putonghua: 'PSC',
   other: '',
 };
 

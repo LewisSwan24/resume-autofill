@@ -38,7 +38,7 @@ describe('resolveValue', () => {
   it('answers a school supervisor only on that school card', () => {
     const r = structuredClone(zh);
     // At the highest school, which is what a question about schooling away from the cards would read.
-    r.referees = [{ name: '示例导师', title: '教授', company: zh.education[1]!.school, email: '', phone: '', relationship: '导师' }];
+    r.referees = [{ name: '示例导师', title: '教授', company: zh.education[1]!.school, email: '', phone: '', relationship: '导师', yearsKnown: '' }];
     expect(resolveValue('education.supervisor', r, 1, 'education')?.raw).toBe('示例导师');
     expect(resolveValue('education.supervisor', r, 0, 'education')).toBeNull();
     for (const section of ['internship', 'work', 'projects', 'campus', 'basics', 'other', null] as const) {
@@ -416,9 +416,9 @@ describe('toIntent', () => {
       expect(code('+61', 'Australia', '+61 (Christmas Island)', '+61 (Australia)', '+64 (New Zealand)')).toBe('+61 (Australia)');
     });
 
-    it('asks when the address says nothing about those places', () => {
+    it('asks when the address is in another country, and takes the main one when there is no address', () => {
       expect(code('+61', 'New Zealand', ...shared)).toBe('ambiguous');
-      expect(code('+61', '', ...shared)).toBe('ambiguous');
+      expect(code('+61', '', ...shared)).toBe('Australia +61');
     });
 
     it('takes nothing when no option has the code', () => {

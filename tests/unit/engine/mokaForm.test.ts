@@ -61,7 +61,6 @@ describe('every question on the form is read', () => {
 
   it('nothing the resume does not hold is claimed', () => {
     const { at } = scan();
-    expect(at('推荐码').key).toBeNull();
     expect(at('上传附件').key).toBeNull();
     // Starting an internship early is not a visa: it is an application question of its own.
     expect(at('是否需要/可以提前实习').key).toBe('questions.earlyInternship');
@@ -191,7 +190,7 @@ describe('what the form is given', () => {
     expect(scan().at('在校导师').step).toBeUndefined();
     const named = (school: string) =>
       scan((r) => {
-        r.referees = [{ name: '示例导师', title: '教授', company: school, email: '', phone: '', relationship: '导师' }];
+        r.referees = [{ name: '示例导师', title: '教授', company: school, email: '', phone: '', relationship: '导师', yearsKnown: '' }];
       }).at('在校导师').step?.intent;
     // The card is the first school on the resume.
     expect(named('浙江大学')).toEqual({ kind: 'text', text: '示例导师' });

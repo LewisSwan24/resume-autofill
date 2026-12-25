@@ -13,6 +13,8 @@ const REQUIRED: IconName[] = [
   'paperclip', 'arrow-counterclockwise', 'download', 'arrow-left-right', 'copy', 'link-45deg',
   // the profile page and the help page, reached from every surface ('question-circle' already means "not recognized")
   'person-vcard', 'book',
+  // applications, dates and marks
+  'chat-left-text', 'arrow-right', 'arrow-left', 'clock-history', 'star-fill', 'star', 'briefcase',
 ];
 
 describe('<Icon>', () => {

@@ -7,3 +7,4 @@ export * from './sensitive';
 export { createSampleProfile, createSeedProfile } from './samples';
 export { createSampleFiles } from './sampleFiles';
 export * from './languageTests';
+export * from './layout';

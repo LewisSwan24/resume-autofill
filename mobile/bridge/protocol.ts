@@ -3,7 +3,8 @@
 // anything that does not parse is dropped (decoders return null and never throw). The page can never ask for resume
 // data: there is no such kind. Imported by the page bundle and by the app, so it stays free of DOM and platform code.
 import { z } from 'zod';
-import { REPEAT_SECTIONS, isAttachmentKey, parseFrameNeeds, type FrameNeeds } from '../../src/engine/fieldDeps';
+import { OWN_ANSWER_KEY } from '../../src/engine/ownAnswers';
+import { ASKED_LENGTH_MAX, ASKED_MAX, ATTACHMENT_KEYS, REPEAT_SECTIONS, isAttachmentKey, parseFrameNeeds, type FrameNeeds } from '../../src/engine/fieldDeps';
 import { OUTCOMES } from '../../src/engine/types';
 import { getFieldKeyDef, type SectionKey } from '../../src/schema/fieldKeys';
 import { AnswerTemplateSetSchema, ResumeSchema } from '../../src/schema/resume';
@@ -24,16 +25,18 @@ export const MAX_NEEDS_KEYS = 400;
 export const MAX_OBSTACLES = 16;
 export const MAX_SCAN_COUNT = 5000;
 export const MAX_REQ_ID = 64;
-export const MAX_FILES = 3;
+export const MAX_FILES = 5;
+/** Boxes one frame may tell about in the check before sending; content/pageCheck.ts stops at the same number. */
+export const MAX_CHECKED = 300;
 export const MAX_DATA_URL_CHARS = 15_000_000;
 
 const SECTION_KEYS = [
-  'basics', 'contact', 'jobIntention', 'education', 'work', 'internship', 'projects', 'works', 'campus', 'awards', 'languages',
+  'basics', 'contact', 'jobIntention', 'education', 'work', 'internship', 'projects', 'works', 'papers', 'training', 'campus', 'awards', 'languages',
   'certificates', 'skills', 'family', 'emergencyContact', 'referees', 'workRights', 'diversity', 'selfIntro',
   'attachments', 'other',
 ] as const satisfies readonly SectionKey[];
 
-const knownKey = (k: string) => isAttachmentKey(k) || getFieldKeyDef(k) !== undefined;
+const knownKey = (k: string) => isAttachmentKey(k) || k === OWN_ANSWER_KEY || getFieldKeyDef(k) !== undefined;
 const REPEATED: ReadonlySet<string> = new Set(REPEAT_SECTIONS);
 
 const base = { v: z.literal(PROTOCOL_VERSION) };
@@ -46,7 +49,8 @@ export const FrameNeedsShape = z
   .strictObject({
     fieldKeys: z.array(z.string().max(100)).max(MAX_NEEDS_KEYS),
     repeatSections: z.array(z.string().max(40)).max(20),
-    attachmentKeys: z.array(z.string().max(40)).max(3),
+    attachmentKeys: z.array(z.string().max(40)).max(ATTACHMENT_KEYS.length),
+    asked: z.array(z.string().min(1).max(ASKED_LENGTH_MAX)).max(ASKED_MAX).optional(),
   })
   .refine(
     (n) => n.fieldKeys.every(knownKey) && n.repeatSections.every((s) => REPEATED.has(s)) && n.attachmentKeys.every(isAttachmentKey),
@@ -74,7 +78,8 @@ const FieldRowShape = z.strictObject({
     )
     .max(MAX_CANDIDATES)
     .optional(),
-  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft', 'day_missing']).optional(),
+  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft', 'day_missing', 'photo_fitted', 'file_over_limit', 'text_cut']).optional(),
+  limit: z.strictObject({ max: z.number().int().min(0), unit: z.enum(['characters', 'words']), length: z.number().int().min(0), kept: z.number().int().min(0) }).optional(),
   entry: z.number().int().min(0).max(MAX_ENTRY_INDEX).optional(),
 });
 /** Only a draft's text may run past MAX_VALUE. */
@@ -108,6 +113,17 @@ const StepStateShape = z.strictObject({
   userInputAt: z.number().min(0),
   /** The name the page gives this step; null when it marks none. */
   title: z.string().max(MAX_LABEL).nullable(),
+});
+
+/** Matches JOB_PAGE_TEXT_MAX of src/answers/jobPage.ts, whose words these are. */
+const MAX_JOB_TEXT = 8000;
+const JobPageShape = z.strictObject({
+  company: z.string().max(80),
+  position: z.string().max(80),
+  city: z.string().max(80),
+  salary: z.string().max(80),
+  deadline: z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/).optional() }).optional(),
+  text: z.string().max(MAX_JOB_TEXT),
 });
 
 /** Why a Next was not pressed: the stops the page itself can tell (a subset of AdvanceStop). */
@@ -146,10 +162,33 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('obstacles'), boxes: z.array(box).max(MAX_OBSTACLES), viewport }),
   z.strictObject({ ...base, kind: z.literal('error'), reqId, code: z.enum(['fill_failed', 'undo_failed', 'apply_failed', 'bad_payload', 'wrong_origin']) }),
   z.strictObject({ ...base, kind: z.literal('bye') }),
+  /** What the asked boxes hold now, for the person to keep; empty ones are left out. */
+  z.strictObject({ ...base, kind: z.literal('values'), reqId, values: z.array(z.strictObject({ fieldId: z.string().max(64), value: z.string().max(MAX_DRAFT) })).max(MAX_REPORT_ROWS) }),
+  /** The form as it stands, for the check before sending; long answers and contact details with what they hold. */
+  z.strictObject({
+    ...base,
+    kind: z.literal('checked'),
+    reqId,
+    boxes: z
+      .array(
+        z.strictObject({
+          id: fieldId,
+          label: z.string().max(MAX_LABEL),
+          state: z.enum(['empty', 'refused', 'ok']),
+          said: z.string().max(200).optional(),
+          fieldKey: z.string().max(100).refine(knownKey).optional(),
+          value: z.string().max(MAX_DRAFT).optional(),
+          long: z.boolean().optional(),
+        }),
+      )
+      .max(MAX_CHECKED),
+  }),
   z.strictObject({ ...base, kind: z.literal('step'), reqId, state: StepStateShape }),
   z.strictObject({ ...base, kind: z.literal('pressed'), reqId, pressed: z.boolean(), reason: z.enum(PRESS_STOPS).optional() }),
   /** One box written or taken back from the report sheet: its row as it is now. */
   z.strictObject({ ...base, kind: z.literal('applied'), reqId, row: FieldReportShape }),
+  /** The job this frame describes, null when it describes none. */
+  z.strictObject({ ...base, kind: z.literal('job'), reqId, title: z.string().max(MAX_LABEL), job: JobPageShape.nullable(), links: z.array(z.strictObject({ url: z.string().max(600), title: z.string().max(80) })).max(60).optional() }),
 ]);
 
 export const FileDataShape = z.strictObject({
@@ -181,6 +220,13 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('focus'), reqId, fieldId: z.string().max(64) }),
   z.strictObject({ ...base, kind: z.literal('undo'), reqId, runId: reqId }),
   z.strictObject({ ...base, kind: z.literal('clear') }),
+  /** What these boxes of the last fill hold now. Sent only when the person asks to keep what they typed. */
+  z.strictObject({ ...base, kind: z.literal('read'), reqId, origin: z.string().max(2048), fieldIds: z.array(fieldId).min(1).max(MAX_REPORT_ROWS) }),
+  /** Every frame: look the form over. Sent only when the person asks; changes nothing on the page. */
+  z.strictObject({ ...base, kind: z.literal('check'), reqId }),
+  z.strictObject({ ...base, kind: z.literal('checkFocus'), reqId, id: fieldId }),
+  /** Every frame: what job it describes, read from its text. Changes nothing on the page. */
+  z.strictObject({ ...base, kind: z.literal('job'), reqId }),
   /** Top frame only: which step is showing. */
   z.strictObject({ ...base, kind: z.literal('step'), reqId }),
   /** Top frame only: press the page's own Next button, never one that sends the application. */

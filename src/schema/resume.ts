@@ -1,7 +1,12 @@
 // Resume data model (zod v4). Every module has defaults so that
 // `ResumeSchema.parse({ id, title, locale })` yields a complete, empty resume.
+import { SavedAnswerSchema } from '../library/schema';
+import { WatchPageSchema } from '../watch/pages';
+import { WorkNoteSchema } from '../editor/workNotes';
+import { SiteAnswerSchema } from '../library/siteAnswers';
 import { z } from 'zod';
 import { DEFAULT_SENSITIVE_FIELD_MODE, SENSITIVE_FIELD_MODES } from './sensitive';
+import { ResumeLayoutSchema } from './layout';
 import { QuestionsSchema } from './questions';
 
 // ---------------------------------------------------------------- primitives
@@ -43,7 +48,7 @@ export const WORK_RIGHTS_STATUSES = [
 ] as const;
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'internship', 'contract', 'graduate_program'] as const;
 export const SALARY_CURRENCIES = ['CNY', 'AUD', 'USD'] as const;
-export const SALARY_PERIODS = ['month', 'year'] as const;
+export const SALARY_PERIODS = ['month', 'year', 'hour', 'day'] as const;
 export const DEGREES = ['high_school', 'associate', 'bachelor', 'master', 'phd', 'other'] as const;
 export const EDUCATION_TYPES = ['full_time', 'part_time'] as const;
 export const WORK_KINDS = ['internship', 'full_time', 'part_time'] as const;
@@ -74,6 +79,9 @@ export const BasicsSchema = z.object({
   middleName: text(),
   preferredName: text(),
   englishName: text(),
+  /** As on a passport, in Latin letters. */
+  familyNamePinyin: text(),
+  givenNamePinyin: text(),
   pronouns: text(),
   gender: nullableEnum(GENDERS),
   birthDate: date(),
@@ -87,6 +95,8 @@ export const BasicsSchema = z.object({
   height: nullableNumber(),
   weight: nullableNumber(),
   nativePlace: region(),
+  /** 出生地: where they were born, which 籍贯 (where the family is from) does not say. */
+  birthPlace: region(),
   studentOrigin: region(),
   household: region(),
   currentLocation: region(),
@@ -101,10 +111,20 @@ export const AddressSchema = z.object({
   postcode: text(),
 });
 
+/** 学校类别. A school may be several of these; the applicant gives the highest. */
+export const SCHOOL_TYPES = ['p985', 'p211', 'double_first_class', 'public', 'private', 'overseas'] as const;
+/** 公司性质. */
+export const COMPANY_TYPES = [
+  'state_owned', 'private', 'foreign', 'joint_venture', 'listed', 'government', 'public_institution', 'non_profit', 'startup', 'other',
+] as const;
+
 export const ContactSchema = z.object({
   email: text(),
   phoneCountryCode: z.string().default('+86'),
   phone: text(),
+  /** 备用手机, 备用邮箱: only for a box that asks for a second one. */
+  altPhone: text(),
+  altEmail: text(),
   wechat: text(),
   qq: text(),
   address: AddressSchema.prefault({}),
@@ -133,6 +153,8 @@ export const JobIntentionSchema = z.object({
   salaryPeriod: nullableEnum(SALARY_PERIODS),
   availableFrom: date(),
   noticePeriod: text(),
+  /** An ordinary week, "mon 09:00-17:00" a line (src/editor/week.ts). A line that says nothing is skipped there. */
+  week: z.array(z.string().max(20)).default([]),
   acceptAdjustment: nullableBool(),
   acceptRelocation: nullableBool(),
   howDidYouHear: text(),
@@ -154,10 +176,17 @@ export const EducationSchema = z.object({
   current: z.boolean().default(false),
   gpa: text(),
   gpaScale: text(),
+  /** Out of 100, the plain or credit-weighted average, for forms that ask for it instead of a grade point. */
+  averageMark: text(),
   ranking: text(),
   courses: text(),
   thesis: text(),
   honors: text(),
+  researchArea: text(),
+  schoolType: nullableEnum(SCHOOL_TYPES),
+  /** 毕业证书编号 and 学位证书编号, which are two certificates. */
+  diplomaNumber: text(),
+  degreeNumber: text(),
 });
 
 export const WorkEntrySchema = z.object({
@@ -171,6 +200,16 @@ export const WorkEntrySchema = z.object({
   endDate: endDate(),
   current: z.boolean().default(false),
   description: text(),
+  companyIndustry: text(),
+  companyType: nullableEnum(COMPANY_TYPES),
+  companySize: text(),
+  reportsTo: text(),
+  teamSize: nullableNumber(),
+  salary: text(),
+  reasonForLeaving: text(),
+  referenceName: text(),
+  referencePhone: text(),
+  mayContact: nullableBool(),
 });
 
 export const ProjectSchema = z.object({
@@ -182,6 +221,9 @@ export const ProjectSchema = z.object({
   current: z.boolean().default(false),
   description: text(),
   link: text(),
+  company: text(),
+  teamSize: nullableNumber(),
+  tools: text(),
 });
 
 /** A piece of the applicant's own work (作品): its file is one from the file store, else the portfolio file is used. */
@@ -201,6 +243,36 @@ export const CampusEntrySchema = z.object({
   endDate: endDate(),
   current: z.boolean().default(false),
   description: text(),
+  level: nullableEnum(AWARD_LEVELS),
+});
+
+/** 培训经历: a course taken outside school. */
+export const TrainingSchema = z.object({
+  id: entryId(),
+  name: text(),
+  organization: text(),
+  city: text(),
+  startDate: date(),
+  endDate: endDate(),
+  current: z.boolean().default(false),
+  certificate: text(),
+  description: text(),
+});
+
+export const PAPER_KINDS = ['paper', 'patent', 'software_copyright', 'book', 'report', 'other'] as const;
+/** 论文, 专利, 软件著作权: something published or registered. */
+export const PaperSchema = z.object({
+  id: entryId(),
+  title: text(),
+  kind: nullableEnum(PAPER_KINDS),
+  /** The journal, conference or office. */
+  venue: text(),
+  date: date(),
+  /** 第一作者, 2 / 5, as the applicant puts it. */
+  authorship: text(),
+  number: text(),
+  link: text(),
+  description: text(),
 });
 
 export const AwardSchema = z.object({
@@ -215,6 +287,7 @@ export const AwardSchema = z.object({
 /** Language tests by the codes the option dictionary (`languageCert`) and the fill know them by. */
 export const LANGUAGE_TESTS = [
   'cet4', 'cet6', 'tem4', 'tem8', 'ielts', 'toefl', 'toeic', 'pte', 'duolingo', 'jlpt_n1', 'jlpt_n2', 'jlpt_n3', 'other',
+  'jlpt_n4', 'jlpt_n5', 'topik', 'bec', 'catti', 'gre', 'gmat', 'testdaf', 'delf', 'hsk', 'putonghua',
 ] as const;
 
 /** One sitting of a test: which test, the score, and when (optional). */
@@ -244,12 +317,14 @@ export const CertificateSchema = z.object({
   date: date(),
   issuer: text(),
   number: text(),
+  expiryDate: date(),
 });
 
 export const SkillSchema = z.object({
   id: entryId(),
   name: text(),
   level: text(),
+  years: nullableNumber(),
 });
 
 export const FamilyMemberSchema = z.object({
@@ -260,12 +335,17 @@ export const FamilyMemberSchema = z.object({
   position: text(),
   phone: text(),
   politicalStatus: nullableEnum(POLITICAL_STATUSES),
+  birthDate: date(),
+  education: nullableEnum(DEGREES),
+  address: text(),
 });
 
 export const EmergencyContactSchema = z.object({
   name: text(),
   relationship: nullableEnum(RELATIONSHIPS),
   phone: text(),
+  email: text(),
+  address: text(),
 });
 
 export const RefereeSchema = z.object({
@@ -276,6 +356,7 @@ export const RefereeSchema = z.object({
   email: text(),
   phone: text(),
   relationship: text(),
+  yearsKnown: text(),
 });
 
 const diversityAnswer = () => z.enum(DIVERSITY_ANSWERS).default('prefer_not_to_say');
@@ -293,6 +374,12 @@ export const AttachmentsSchema = z.object({
   photoFileId: z.string().optional(),
   transcriptFileId: z.string().optional(),
   portfolioFileId: z.string().optional(),
+  coverLetterFileId: z.string().optional(),
+  /** 毕业证, 学位证. */
+  diplomaFileId: z.string().optional(),
+  /** 四六级, 雅思: the certificate or score report. */
+  languageCertFileId: z.string().optional(),
+  certificatesFileId: z.string().optional(),
 });
 
 export const CustomAnswerSchema = z.object({
@@ -317,6 +404,8 @@ export const VARIANT_SECTIONS = [
   'work',
   'projects',
   'works',
+  'papers',
+  'training',
   'campus',
   'awards',
   'languages',
@@ -392,6 +481,8 @@ export const ResumeSchema = z.object({
   work: z.array(WorkEntrySchema).default([]),
   projects: z.array(ProjectSchema).default([]),
   works: z.array(WorkSampleSchema).default([]),
+  papers: z.array(PaperSchema).default([]),
+  training: z.array(TrainingSchema).default([]),
   campus: z.array(CampusEntrySchema).default([]),
   awards: z.array(AwardSchema).default([]),
   languages: z.array(LanguageEntrySchema).default([]),
@@ -404,6 +495,8 @@ export const ResumeSchema = z.object({
   selfIntroduction: text(),
   hobbies: text(),
   attachments: AttachmentsSchema.prefault({}),
+  /** How it looks on paper. Absent: the first template as it comes. */
+  layout: ResumeLayoutSchema.optional(),
   customAnswers: z.array(CustomAnswerSchema).default([]),
 });
 
@@ -435,6 +528,10 @@ export const SettingsSchema = z.object({
   sensitiveFieldsUpdatedAt: z.number().int().nonnegative().optional(),
   /** The applicant's own long-text templates. Absent: the defaults. */
   answerTemplates: AnswerTemplatesSchema.optional(),
+  /** What an uploaded resume is called, as `{{name}}-{{school}}`. Absent: as the file is. */
+  uploadFileName: z.string().max(120).optional(),
+  /** Applications the applicant means to send a week. Absent: no goal. */
+  weeklyGoal: z.number().int().min(1).max(200).optional(),
   /** Whether a drafted long-text answer offers a rewrite by the local AI. Absent: off. */
   longTextAiRewrite: z.boolean().optional(),
 });
@@ -445,6 +542,14 @@ export const ProfileSchema = z.object({
   activeResumeId: z.string().nullable().default(null),
   settings: SettingsSchema.prefault({}),
   recipes: z.array(SiteRecipeSchema).optional(),
+  /** Written answers kept for use again, whichever resume is in use. */
+  answerLibrary: z.array(SavedAnswerSchema).optional(),
+  /** Answers to an employer's own questions, for its next form. */
+  siteAnswers: z.array(SiteAnswerSchema).optional(),
+  /** Careers pages and searches to go back to. */
+  watchPages: z.array(WatchPageSchema).optional(),
+  /** What went well at work, written down on the day. */
+  workNotes: z.array(WorkNoteSchema).optional(),
 });
 
 // ---------------------------------------------------------------- types
@@ -459,6 +564,8 @@ export type SiteRecipe = z.infer<typeof SiteRecipeSchema>;
 export type Region = z.infer<typeof RegionSchema>;
 export type Basics = z.infer<typeof BasicsSchema>;
 export type WorkSample = z.infer<typeof WorkSampleSchema>;
+export type Paper = z.infer<typeof PaperSchema>;
+export type Training = z.infer<typeof TrainingSchema>;
 export type Address = z.infer<typeof AddressSchema>;
 export type Contact = z.infer<typeof ContactSchema>;
 export type WorkRights = z.infer<typeof WorkRightsSchema>;

@@ -74,7 +74,7 @@ describe('repeatable entries', () => {
 
   it('removeEntry removes by index and ignores bad indexes', () => {
     let r = resume();
-    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '' });
+    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '', years: null });
     expect(removeEntry(r, 'skills', 1).skills.map((s) => s.name)).toEqual(['a', 'c']);
     expect(removeEntry(r, 'skills', 3)).toBe(r);
     expect(removeEntry(r, 'skills', -1)).toBe(r);
@@ -82,7 +82,7 @@ describe('repeatable entries', () => {
 
   it('insertEntry puts an entry back at its index (undo of removeEntry) and clamps the index', () => {
     let r = resume();
-    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '' });
+    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '', years: null });
     const removed = r.skills[1]!;
     const without = removeEntry(r, 'skills', 1);
     expect(insertEntry(without, 'skills', 1, removed)).toEqual(r);
@@ -93,7 +93,7 @@ describe('repeatable entries', () => {
 
   it('moveEntry swaps neighbours and is a no-op at the ends', () => {
     let r = resume();
-    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '' });
+    for (const name of ['a', 'b', 'c']) r = addEntry(r, 'skills', { name, level: '', years: null });
     const names = (x: Resume) => x.skills.map((s) => s.name).join('');
     expect(names(moveEntry(r, 'skills', 2, -1))).toBe('acb');
     expect(names(moveEntry(r, 'skills', 0, 1))).toBe('bac');

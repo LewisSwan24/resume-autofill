@@ -9,7 +9,8 @@
 //  - an array module that only appears through requested keys (no section recognised): all entries
 //    (card alignment needs the count) but only the requested leaves + alignment leaves;
 //  - attachments: only the file ids of the requested attachment keys.
-// Never copied: title, linkedResumeId, customAnswers, timestamps, any module nothing asked for.
+// Never copied: title, linkedResumeId, timestamps, the resume's own customAnswers, any module nothing asked for.
+import { askKey } from '../library/askKey';
 import {
   ATTACHMENT_PROP,
   ENTRY_ALIGNMENT_FIELDS,
@@ -20,6 +21,7 @@ import {
   sectionModule,
   ARRAY_MODULE_NAMES,
   type ArrayModuleName,
+  isEmptyNeeds,
   type FrameNeeds,
 } from '../engine/fieldDeps';
 import {
@@ -29,10 +31,12 @@ import {
   EducationSchema,
   FamilyMemberSchema,
   LanguageEntrySchema,
+  PaperSchema,
   ProjectSchema,
   RefereeSchema,
   ResumeSchema,
   SkillSchema,
+  TrainingSchema,
   WorkEntrySchema,
   WorkSampleSchema,
   type Resume,
@@ -46,6 +50,8 @@ const ENTRY_SCHEMAS: Record<ArrayModuleName, { parse(input: unknown): unknown }>
   work: WorkEntrySchema,
   projects: ProjectSchema,
   works: WorkSampleSchema,
+  papers: PaperSchema,
+  training: TrainingSchema,
   campus: CampusEntrySchema,
   awards: AwardSchema,
   languages: LanguageEntrySchema,
@@ -69,6 +75,14 @@ const ADDRESS_PROP: Readonly<Record<string, string>> = {
 };
 
 const clone = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+
+const answersAsked = (resume: Resume, needs: FrameNeeds): Resume['customAnswers'] => {
+  const asked = new Set((needs.asked ?? []).map(askKey));
+  return asked.size === 0 ? [] : resume.customAnswers.filter((a) => asked.has(askKey(a.question))).map((a) => ({ ...a }));
+};
+
+/** A frame that recognises nothing, and asks nothing that was answered here before, gets nothing at all. */
+export const nothingFor = (resume: Resume, needs: FrameNeeds): boolean => isEmptyNeeds(needs) && answersAsked(resume, needs).length === 0;
 
 /**
  * Minimal copy of `resume` for a frame with these needs. Schema-valid; unrequested leaves hold schema
@@ -115,7 +129,7 @@ export function buildResumeSubset(
       if (module === 'contact' && field in ADDRESS_PROP) {
         const prop = ADDRESS_PROP[field]!;
         (target.address as Bag)[prop] = (source.address as Bag)[prop];
-      } else if (field in target && field !== 'address') {
+      } else if (field in target && !(module === 'contact' && field === 'address')) {
         target[field] = clone(source[field]);
       }
     }
@@ -151,6 +165,9 @@ export function buildResumeSubset(
       });
     }
   }
+
+  // `resume.customAnswers` holds what was answered on this employer's site; the frame gets the ones it asks for.
+  out.customAnswers = answersAsked(resume, needs);
 
   // Attachments: file ids of the requested upload controls only.
   for (const key of attachmentKeys) {

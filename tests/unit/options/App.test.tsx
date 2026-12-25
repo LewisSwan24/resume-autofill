@@ -33,7 +33,8 @@ const type = (label: string | RegExp, value: string) =>
 const openTab = (name: string | RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
 /** Accordion section of the editor; expands it when it is folded. */
 const openSection = (name: string | RegExp) => {
-  const head = screen.getByRole('button', { name });
+  // The module's own heading; a hint above can name the same module.
+  const head = screen.getAllByRole('button', { name }).find((b) => b.hasAttribute('aria-expanded'))!;
   if (head.getAttribute('aria-expanded') === 'false') fireEvent.click(head);
 };
 const saveStatus = () => document.querySelector<HTMLElement>('.raf-status')!;
@@ -90,6 +91,7 @@ describe('Options page – shell', () => {
     expect(names).toEqual([
       'Editor',
       'Attachments',
+      'Answers',
       'JD Tailor & Recipes',
       'Settings',
       'Import / Export',
@@ -341,7 +343,7 @@ describe('Options page – resume library', () => {
     const trigger = screen.getByRole('button', { name: 'More actions for Resume a' });
     fireEvent.click(trigger);
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent!.trim())).toEqual(['Set active', 'Duplicate', 'Link resume', 'Delete']);
+    expect(items.map((i) => i.textContent!.trim())).toEqual(['Set active', 'Duplicate', 'Link resume', 'Compare with another', 'Earlier versions', 'Delete']);
     // "Set active" is disabled for the resume that is already active, so focus starts on Duplicate.
     expect(document.activeElement).toBe(items[1]);
     fireEvent.keyDown(items[1]!, { key: 'ArrowDown' });
@@ -428,7 +430,7 @@ describe('Options page – attachments', () => {
   it('uploads to the file store, lists name · size, and removes it', async () => {
     await renderApp();
     openTab('Attachments');
-    expect(screen.getByText('Accepts PDF, up to 10 MB')).toBeTruthy();
+    expect(screen.getAllByText('Accepts PDF, up to 10 MB').length).toBeGreaterThan(0);
     // Plain-language privacy note (no jargon), and no second "Attachments" heading under the tab of the same name.
     expect(screen.getByText('Files stay in this browser and are only used when you fill a form.')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/IndexedDB/);

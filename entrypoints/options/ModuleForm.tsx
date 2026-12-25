@@ -1,7 +1,8 @@
 // Form for one module of the selected resume: a plain object, or a repeatable list of entries.
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import {
   addEntry,
+  byUse,
   enumLabel,
   getByPath,
   insertEntry,
@@ -24,12 +25,23 @@ import {
   isVariantOverride,
   type Resume,
 } from '../../src/schema';
+import { MarksCalc } from '../../src/ui/MarksCalc';
+import { PayConvert } from '../../src/ui/PayConvert';
+import { WeekTimes } from '../../src/ui/WeekTimes';
+import { dayName, type Weekday } from '../../src/editor/week';
+import { WorkNotes } from '../../src/ui/WorkNotes';
+import { entryNames, takesNotes, withPoint, type WorkNote } from '../../src/editor/workNotes';
+import { wallClock } from '../../src/tracker/events';
+import { SkillYears } from '../../src/ui/SkillYears';
 import { BoolSwitch, FieldInput, REGION_PARTS } from './fields';
 import { WorkFileInput } from './Attachments';
 import { Button, Checkbox, Divider, EmptyState, Field, IconButton, Input } from './ui/controls';
 import { useToast } from './ui/Toast';
 
 interface Props {
+  /** profile.workNotes, and a change of them. */
+  notes?: readonly WorkNote[] | undefined;
+  onNotes?: ((notes: WorkNote[]) => void) | undefined;
   resume: Resume;
   meta: ModuleMeta;
   /** Validation messages keyed by path relative to the resume. */
@@ -72,7 +84,28 @@ interface FieldsProps {
   onFile?: Props['onFile'];
 }
 
-function Fields({ resume, fields, base, issues, onEdit, allResumes, onFile }: FieldsProps) {
+/** The usual fields, then a fold with the ones few forms ask. It starts open when one of those holds something. */
+function Fields(props: FieldsProps) {
+  const t = useT();
+  const { usual, seldom } = byUse(props.fields);
+  const filled = (field: FieldMeta) => {
+    const v = getByPath(props.resume, props.base ? `${props.base}.${field.key}` : field.key);
+    return v !== null && v !== undefined && v !== '';
+  };
+  const [startOpen] = useState(() => seldom.some(filled));
+  if (seldom.length === 0) return <FieldRows {...props} />;
+  return (
+    <>
+      <FieldRows {...props} fields={usual} />
+      <details className="raf-tracker-job" open={startOpen || undefined}>
+        <summary>{t('options.rare', { n: seldom.length })}</summary>
+        <FieldRows {...props} fields={seldom} />
+      </details>
+    </>
+  );
+}
+
+function FieldRows({ resume, fields, base, issues, onEdit, allResumes, onFile }: FieldsProps) {
   const t = useT();
   const language = useLanguage();
   const pathOf = (key: string) => (base ? `${base}.${key}` : key);
@@ -265,14 +298,44 @@ function entrySummary(meta: ModuleMeta, entry: Record<string, unknown>): string 
   return '';
 }
 
-export function ModuleForm({ resume, meta, issues, onEdit, allResumes, onFile }: Props) {
+export function ModuleForm({ resume, meta, issues, onEdit, allResumes, onFile, notes, onNotes }: Props) {
   const t = useT();
   const language = useLanguage();
   const toast = useToast();
 
   if (!meta.repeatable) {
     const base = meta.container === 'root' ? '' : meta.module;
-    return <Fields resume={resume} fields={meta.fields} base={base} issues={issues} onEdit={onEdit} allResumes={allResumes} />;
+    const own = <Fields resume={resume} fields={meta.fields} base={base} issues={issues} onEdit={onEdit} allResumes={allResumes} />;
+    if (meta.module !== 'jobIntention') return own;
+    return (
+      <>
+        {own}
+        <WeekTimes
+          week={resume.jobIntention.week}
+          studentVisa={/student|学生|\b500\b/i.test(`${resume.workRights.visaType} ${resume.workRights.status}`)}
+          classes={{ box: 'raf-form-stack', field: 'raf-field', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row', list: 'raf-form-stack' }}
+          onChange={(week) => onEdit((r) => setByPath(r, 'jobIntention.week', week))}
+          onAnswers={(a) =>
+            onEdit((r) =>
+              [
+                ['availableDays', a.availableDays.map((d) => dayName(d as Weekday, r.locale === 'zh-CN' ? 'zh' : 'en'))],
+                ['hoursPerWeek', a.hoursPerWeek],
+                ['weekendWork', a.weekendWork],
+              ].reduce((next, [key, v]) => setByPath(next, `questions.${key as string}`, v), r),
+            )
+          }
+        />
+        <PayConvert
+          currency={resume.jobIntention.salaryCurrency ?? (resume.locale === 'zh-CN' ? 'CNY' : 'AUD')}
+          china={(resume.jobIntention.salaryCurrency ?? (resume.locale === 'zh-CN' ? 'CNY' : 'AUD')) === 'CNY'}
+          classes={{ box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row', list: 'raf-list' }}
+          onUse={(amount, period) => {
+            onEdit((r) => [['salaryMin', amount], ['salaryMax', null], ['salaryPeriod', period], ['salaryCurrency', r.jobIntention.salaryCurrency ?? (r.locale === 'zh-CN' ? 'CNY' : 'AUD')]].reduce((next, [key, v]) => setByPath(next, `jobIntention.${key}`, v), r));
+            toast.push({ text: t('pay.used') });
+          }}
+        />
+      </>
+    );
   }
 
   const module = meta.module as ArrayModuleName;
@@ -358,6 +421,15 @@ export function ModuleForm({ resume, meta, issues, onEdit, allResumes, onFile }:
                 <IconButton icon="trash" label={t('options.removeEntry')} danger onClick={() => remove(index)} />
               </div>
               <Fields resume={resume} fields={meta.fields} base={join(module, index)} issues={issues} onEdit={onEdit} onFile={onFile} />
+              {module === 'education' ? (
+                <MarksCalc
+                  classes={{ box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input raf-textarea', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
+                  onUse={(change) => {
+                    onEdit((r) => Object.entries(change).reduce((next, [key, v]) => setByPath(next, join(module, index, key), v), r));
+                    toast.push({ text: t('marks.used') });
+                  }}
+                />
+              ) : null}
               {meta.subLists?.map((sub) => (
                 <SubList key={sub.key} resume={resume} sub={sub} base={join(module, index, sub.key)} issues={issues} onEdit={onEdit} />
               ))}
@@ -365,6 +437,29 @@ export function ModuleForm({ resume, meta, issues, onEdit, allResumes, onFile }:
           </Fragment>
         );
       })}
+      {module === 'skills' ? (
+        <SkillYears
+          resume={resume}
+          classes={{ box: 'raf-form-stack', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
+          onUse={(years) => {
+            onEdit((r) => years.reduce((next, y) => setByPath(next, join(module, y.index, 'years'), y.years), r));
+            toast.push({ text: t('skillYears.used') });
+          }}
+        />
+      ) : null}
+      {takesNotes(module) && onNotes ? (
+        <WorkNotes
+          notes={notes}
+          entries={entryNames(entries, module)}
+          today={wallClock().slice(0, 10)}
+          classes={{ box: 'raf-form-stack', field: 'raf-field', label: 'raf-field__label', input: 'raf-input', area: 'raf-input raf-textarea', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row', list: 'raf-list' }}
+          onChange={onNotes}
+          onUse={(entry, text) => onEdit((r) => {
+            const path = `${module}.${entry}.description`;
+            return setByPath(r, path, withPoint(String(getByPath(r, path) ?? ''), text));
+          })}
+        />
+      ) : null}
       <Button className="raf-add" icon="plus-lg" data-add-module={module} onClick={() => onEdit((r) => addEntry(r, module))}>
         {t('options.add', { name: lowerName })}
       </Button>

@@ -60,6 +60,8 @@ export function findJumpControl(target: ProfileTarget, root: ParentNode = docume
 
 /** Focus the control, bring it into view, and mark it for two seconds (the CSS fades the mark unless motion is reduced). */
 export function focusAndMark(control: HTMLElement): void {
+  // A field few forms ask sits in a fold.
+  control.closest('details')?.setAttribute('open', '');
   control.focus({ preventScroll: true });
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   control.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });

@@ -95,8 +95,12 @@ test('M5 E2E: Inspector pick & record, Options 5D Audit + Funnel SVG, and .raf v
 
   // Switch to Applications tab: SVG Funnel + Stale >14 days + Outcome selector
   await options.getByRole('tab', { name: /Applications|投递记录/ }).click();
+  await options.getByRole('radio', { name: /^(Numbers|统计)$/ }).click();
   await expect(options.getByRole('img', { name: /Offline Funnel & Variant|离线投递漏斗/ })).toBeVisible();
+  await options.getByText(/^(More numbers|更多统计)$/).click();
   await expect(options.getByText(/Stale >14 days|超 14 天未推进/)).toBeVisible();
+  await options.getByRole('radio', { name: /^(List|列表)$/ }).click();
+  await options.locator('.raf-tracker-item__open').first().click();
   await options.getByLabel(/Outcome|投递结果/).selectOption('offer');
 
   await expect

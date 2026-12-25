@@ -1,7 +1,7 @@
 // The check before anything is stored: what the file says on the left, what was read from it on the right.
 // Everything here is local state. Only two buttons write: one adds a new resume, the other updates the one that is open.
 import { useEffect, useMemo, useState } from 'react';
-import { enumOptions } from '../../src/editor';
+import { MODULES, enumOptions } from '../../src/editor';
 import { useLanguage, useT, type MessageKey } from '../../src/i18n';
 import type { TextLine } from '../../src/import/extract/types';
 import type { Draft, DraftField } from '../../src/import/parse';
@@ -41,11 +41,16 @@ const PROBLEM_TEXT: Record<ReviewProblem['kind'], MessageKey> = {
 /** Read as a choice, with the codes a resume keeps. */
 const ENUM_OF: Record<string, string> = {
   degree: 'degree', gender: 'gender', politicalStatus: 'politicalStatus', maritalStatus: 'maritalStatus', test: 'languageTest', proficiency: 'proficiency',
+  status: 'workRightsStatus', schoolType: 'schoolType', salaryCurrency: 'salaryCurrency', salaryPeriod: 'salaryPeriod',
 };
+/** The kind of a paper is a choice too; the kind of a job is not shown. */
+const PAPER_KIND = /^papers\.\d+\.kind$/;
+const isHidden = (path: string): boolean => HIDDEN.has(lastOf(path)) && !PAPER_KIND.test(path);
 /** Not for showing: whether a job is current follows from its end date being empty, and its kind from its section. */
 const HIDDEN = new Set(['current', 'kind']);
 
-const MODULE_ORDER = ['basics', 'contact', 'education', 'work', 'projects', 'skills', 'languages', 'selfIntroduction'];
+const NAMED_BY_MODULE: ReadonlySet<string> = new Set(['papers', 'training', 'campus', 'awards', 'certificates']);
+const MODULE_ORDER = ['basics', 'contact', 'workRights', 'jobIntention', 'education', 'work', 'projects', 'papers', 'training', 'campus', 'awards', 'certificates', 'skills', 'languages', 'selfIntroduction', 'hobbies'];
 /** A test read into a language entry's list: `languages.0.tests.<n>.<field>`. */
 const TEST_PATH = /^languages\.\d+\.tests\.(\d+)\.(test|score)$/;
 
@@ -61,7 +66,7 @@ function groupsOf(fields: DraftField[]): Group[] {
   const groups = new Map<string, Group>();
   fields.forEach((field, index) => {
     const parts = field.path.split('.');
-    if (HIDDEN.has(parts[parts.length - 1]!)) return;
+    if (isHidden(field.path)) return;
     // Skills are one list to choose from, and everything else in a list is an entry with fields of its own.
     const entry = !isSkill(field) && parts[1] !== undefined && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null;
     const key = entry === null ? parts[0]! : `${parts[0]}.${entry}`;
@@ -90,7 +95,7 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
   const skills = fields.filter(isSkill);
   useEffect(() => onEdit?.({ locale, fields }, title), [locale, fields, title, onEdit]);
   const refused = problem?.kind === 'fields' ? problem.paths : [];
-  const toCheck = fields.filter((f) => f.certainty === 'check' && !f.skip && !isSkill(f) && !HIDDEN.has(lastOf(f.path))).length;
+  const toCheck = fields.filter((f) => f.certainty === 'check' && !f.skip && !isSkill(f) && !isHidden(f.path)).length;
 
   const canUpdate = !!target && !!onUpdate && target.locale === locale;
   // The same person's resume in the same language: a newer version of it, more likely than a second one.
@@ -112,6 +117,8 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
     const name = lastOf(path);
     // A native place has a city, and everything else has a field of the same name.
     if (path.startsWith('basics.nativePlace.')) return t('options.field.nativePlace');
+    if (path === 'workRights.status') return t('options.field.workRightsStatus');
+    if (path.startsWith('basics.birthPlace.')) return t('options.field.birthPlace');
     if (/^projects\.\d+\.name$/.test(path)) return t('options.module.projects');
     // Each test is a row of its own: the test, then its score beside the same number.
     const test = TEST_PATH.exec(path);
@@ -119,7 +126,9 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
       const item = t('options.tests.item', { n: Number(test[1]) + 1 });
       return test[2] === 'test' ? item : `${item} · ${t('options.field.score')}`;
     }
-    return t(`options.field.${name}` as MessageKey);
+    // The editor's own name for it: "name" is an award here and a certificate there.
+    const own = MODULES.find((m) => m.module === path.split('.')[0])?.fields.find((f) => f.key === name);
+    return t(own && NAMED_BY_MODULE.has(path.split('.')[0]!) ? own.labelKey : (`options.field.${name}` as MessageKey));
   };
 
   const update = canUpdate ? (
@@ -177,7 +186,7 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
           <Segmented label={t('options.newLocale')} visibleLabel value={locale} options={LOCALES.map((l) => ({ value: l, label: l }))} onChange={setLocale} />
 
           {groups.map((group) => {
-            const title = group.module === 'selfIntroduction' ? t('options.module.about') : t(`options.module.${group.module}` as MessageKey);
+            const title = group.module === 'selfIntroduction' ? t('options.module.about') : group.module === 'hobbies' ? t('options.field.hobbies') : t(`options.module.${group.module}` as MessageKey);
             if (group.module === 'skills') {
               return (
                 <fieldset key={group.key} className="raf-review__group">
@@ -206,7 +215,7 @@ export function ImportReview({ fileName, lines, draft, title: firstTitle, busy, 
               )}
               {out ? null : group.fields.map(({ field, index }) => {
                 const name = lastOf(field.path);
-                const domain = ENUM_OF[name];
+                const domain = PAPER_KIND.test(field.path) ? 'paperKind' : ENUM_OF[name];
                 const cls = field.certainty === 'check' ? 'raf-review__field is-check' : 'raf-review__field';
                 return (
                   <div key={field.path} className={cls} data-path={field.path} onFocusCapture={() => showSource(field.line)}>

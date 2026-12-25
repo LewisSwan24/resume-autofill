@@ -5,9 +5,11 @@ import {
   MODULES,
   addResume,
   createResume,
+  twinOf,
   duplicateResume,
   getByPath,
   issuesForResume,
+  pairOf,
   validateProfile,
   pruneMissingAttachments,
   referencedFileIds,
@@ -24,6 +26,7 @@ import {
 } from '../../src/editor';
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
 import { inheritedSection, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
+import { withAnswer } from '../../src/tailor/answerAsked';
 import { draftToResume, refusedPaths } from '../../src/import/draft';
 import { withChosenSkills } from '../../src/import/choose';
 import { updateFromFile } from '../../src/import/updateFromFile';
@@ -31,18 +34,31 @@ import type { ExtractFailure, TextLine } from '../../src/import/extract/types';
 import { parseResume, type Draft } from '../../src/import/parse';
 import { cleanLines } from '../../src/import/parse/clean';
 import { readResumeFile } from '../../src/import/read';
-import { deleteFile, getFile, putFile } from '../../src/storage';
+import { deleteFile, getFile, listFiles, putFile, type ResumeVersion } from '../../src/storage';
 import { Icon } from '../../src/ui/Icon';
 import { Attachments, MAX_ATTACHMENT_MB, acceptsFile, slotTypeKey } from './Attachments';
 import { ModuleForm } from './ModuleForm';
 import { ImportReview, type ReviewProblem } from './ImportReview';
 import { ResumeList } from './ResumeList';
+import { UploadNamePick } from '../../src/ui/UploadNamePick';
 import { AnswerTemplatesPanel } from './AnswerTemplates';
 import { DataPanel, SettingsPanel } from './SidePanels';
+import { PairPanel } from './PairPanel';
+import { VersionsPanel } from './VersionsPanel';
+import { useHistory } from './useHistory';
+import { LibraryPanel } from './LibraryPanel';
 import { TailorPanel } from './TailorPanel';
 import { TemplatesPanel } from './TemplatesPanel';
 import { TrackerPanel } from './TrackerPanel';
 import { AuditCard } from './AuditCard';
+import { FindBox } from './FindBox';
+import { StaleList } from '../../src/ui/StaleList';
+import { saveText } from './tracker/labels';
+import { ProofList } from '../../src/ui/ProofList';
+import type { WorkNote } from '../../src/editor/workNotes';
+import { wallClock } from '../../src/tracker/events';
+import { GapsCard } from './GapsCard';
+import { BackupNotice } from './BackupNotice';
 import { VaultPanel } from './VaultPanel';
 import { useProfileEditor, type SaveStatus } from './useProfileEditor';
 import { findJumpControl, focusAndMark, useFocusRequest } from './useFocusRequest';
@@ -63,7 +79,7 @@ export interface AppProps {
   autosaveDelayMs?: number;
 }
 
-type TabKey = 'editor' | 'attachments' | 'tailor' | 'settings' | 'data' | 'tracker' | 'templates';
+type TabKey = 'editor' | 'attachments' | 'tailor' | 'settings' | 'data' | 'tracker' | 'templates' | 'library';
 
 /** Sections that start expanded; the rest stay folded until asked for. */
 const OPEN_BY_DEFAULT: readonly ModuleName[] = ['basics', 'contact', 'education', 'work'];
@@ -115,13 +131,20 @@ function Options({ autosaveDelayMs }: AppProps) {
   const { profile, loadError, vaultLocked, status, saveError, issues, markLocked, unlocked, vaultRemoved, commit } =
     useProfileEditor(autosaveDelayMs);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>('editor');
+  const [tab, setTab] = useState<TabKey>(() => (location.hash.startsWith('#tracker') ? 'tracker' : 'editor'));
   const [open, setOpen] = useState<ReadonlySet<ModuleName>>(() => new Set(OPEN_BY_DEFAULT));
   const [attachErrors, setAttachErrors] = useState<Partial<Record<AttachmentSlot, string>>>({});
   const [attachBusy, setAttachBusy] = useState<Partial<Record<AttachmentSlot, boolean>>>({});
   const [deleteTarget, setDeleteTarget] = useState<Resume | null>(null);
   const [linkTarget, setLinkTarget] = useState<Resume | null>(null);
   const [linkChoice, setLinkChoice] = useState('');
+  /** The resume shown next to another or to its earlier self, in place of the editor. */
+  const [pairing, setPairing] = useState<string | null>(null);
+  const [comparing, setComparing] = useState<{ id: string; start: 'history' | 'resumes' } | null>(null);
+  /** An answer the search found, shown in the library. */
+  const [found, setFound] = useState<{ query: string; turn: number } | null>(null);
+  const versions = useHistory(profile !== null && !vaultLocked);
+  const deletedVersions = useMemo(() => versions.filter((v) => v.deleted && !profile?.resumes.some((r) => r.id === v.resumeId)), [versions, profile]);
   const [imported, setImported] = useState<ImportState | null>(null);
   /** The vault was deleted after a lost passphrase: point at the backup import until one is imported. */
   const [restoring, setRestoring] = useState(false);
@@ -186,12 +209,32 @@ function Options({ autosaveDelayMs }: AppProps) {
     void commit(next);
   };
 
+  const keepNotes = (workNotes: WorkNote[]) => {
+    const current = latest.current;
+    if (!current) return;
+    const next = { ...current, workNotes };
+    latest.current = next;
+    void commit(next, { immediate: true });
+  };
+
   const createNew = (locale: Locale) => {
     if (!profile) return;
     const created = createResume({ title: t('options.defaultTitle'), locale });
     void commit(addResume(profile, created, { activate: profile.resumes.length === 0 }), { immediate: true });
     setSelectedId(created.id);
     setTab('editor');
+  };
+
+  /** The resume in the other language, begun from this one, with the words still to write open beside it. */
+  const createTwin = (source: Resume) => {
+    if (!profile) return;
+    const english = source.locale !== 'en-AU';
+    const title = t(english ? 'pair.twinTitleEn' : 'pair.twinTitleZh', { title: source.title || '—' });
+    const twin = twinOf(materializeResume(source, profile.resumes), { title, locale: english ? 'en-AU' : 'zh-CN' });
+    void commit(addResume(profile, twin), { immediate: true });
+    setSelectedId(twin.id);
+    setPairing(twin.id);
+    toast.push({ text: t('pair.twinMade', { title }) });
   };
 
   // A draft lives here and nowhere else until it is saved.
@@ -302,6 +345,31 @@ function Options({ autosaveDelayMs }: AppProps) {
     }
   };
 
+  /** Without the files that are gone: what a kept version names may have been deleted since. */
+  const withoutLostFiles = async (kept: Resume): Promise<Resume> => {
+    const files = new Set((await listFiles()).map((f) => f.id));
+    const current = latest.current!;
+    return pruneMissingAttachments({ ...current, resumes: [kept] }, files).resumes[0]!;
+  };
+
+  const restoreVersion = async (version: ResumeVersion) => {
+    const old = latest.current?.resumes.find((r) => r.id === version.resumeId);
+    if (!old) return;
+    const back = await withoutLostFiles(version.resume);
+    editResumeById(old.id, (r) => ({ ...back, id: r.id, title: r.title, linkedResumeId: r.linkedResumeId }));
+    toast.push({ text: t('compare.restored'), action: { label: t('options.undo'), onClick: () => editResumeById(old.id, () => old) } });
+  };
+
+  const putBack = async (version: ResumeVersion) => {
+    const current = latest.current;
+    if (!current || current.resumes.some((r) => r.id === version.resumeId)) return;
+    const { variantOf, linkedResumeId, ...rest } = await withoutLostFiles(version.resume);
+    const has = (id: string | undefined) => id !== undefined && current.resumes.some((r) => r.id === id);
+    const back: Resume = { ...rest, ...(has(variantOf) ? { variantOf } : {}), ...(has(linkedResumeId) ? { linkedResumeId } : {}) };
+    await commit(addResume(current, back), { immediate: true });
+    setSelectedId(back.id);
+  };
+
   const saveLink = () => {
     const target = linkTarget;
     const current = latest.current;
@@ -382,6 +450,14 @@ function Options({ autosaveDelayMs }: AppProps) {
     setRestoring(false);
   };
 
+  /** A resume read from another tool's file, chosen at once. */
+  const addReadResume = async (added: Resume) => {
+    const current = latest.current;
+    if (!current) return;
+    await commit(addResume(current, added, { activate: true, first: true }), { immediate: true });
+    setSelectedId(added.id);
+  };
+
   // ---------------------------------------------------------------- render
 
   const header = (
@@ -441,6 +517,7 @@ function Options({ autosaveDelayMs }: AppProps) {
   const tabs: TabItem<TabKey>[] = [
     { id: 'editor', label: t('options.tab.editor'), icon: 'pencil' },
     { id: 'attachments', label: t('options.module.attachments'), icon: 'paperclip' },
+    { id: 'library', label: t('options.tab.library'), icon: 'chat-left-text' },
     { id: 'tailor', label: t('options.tab.tailor'), icon: 'search' },
     { id: 'settings', label: t('options.settings.title'), icon: 'gear' },
     { id: 'data', label: t('options.data.title'), icon: 'download' },
@@ -448,6 +525,7 @@ function Options({ autosaveDelayMs }: AppProps) {
     { id: 'templates', label: t('options.tab.templates'), icon: 'file-earmark-check' },
   ];
   const linkedTitle = resume?.linkedResumeId ? profile.resumes.find((r) => r.id === resume.linkedResumeId)?.title : undefined;
+  const pairWith = resume ? pairOf(resume, profile.resumes) : undefined;
   const baseVariantTitle = resume?.variantOf ? profile.resumes.find((r) => r.id === resume.variantOf)?.title : undefined;
   const linkOthers = linkTarget ? profile.resumes.filter((r) => r.id !== linkTarget.id) : [];
   const resumeScoped = tab === 'editor' || tab === 'attachments';
@@ -485,11 +563,38 @@ function Options({ autosaveDelayMs }: AppProps) {
             <Badge>{t('options.variant.badge', { base: baseVariantTitle || '—' })}</Badge>
           ) : null}
           {linkedTitle !== undefined ? <span className="raf-caption">{t('options.linkedTo', { title: linkedTitle || '—' })}</span> : null}
+          {pairWith ? (
+            <Button icon="check-circle" onClick={() => setPairing(resume.id)}>
+              {t('pair.open')}
+            </Button>
+          ) : !resume.variantOf ? (
+            <Button icon="plus-lg" title={t('pair.twinHelp')} onClick={() => createTwin(resume)}>
+              {t(resume.locale === 'en-AU' ? 'pair.twinZh' : 'pair.twinEn')}
+            </Button>
+          ) : null}
         </div>
         {baseVariantTitle !== undefined ? <p className="raf-caption">{t('options.variant.editHint')}</p> : null}
       </div>
       {/* A variant is audited as it fills: with what it inherits. */}
       <AuditCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
+      <StaleList
+        resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume}
+        today={wallClock().slice(0, 10)}
+        classes={{ box: 'raf-tracker-job', note: 'raf-caption', row: 'raf-tracker-chips', button: 'raf-tracker-chip' }}
+        onJump={(target) => setAuditJump(target)}
+        onSave={(name, text) => saveText(text, name, 'text/calendar;charset=utf-8')}
+      />
+      <ProofList
+        resume={resume}
+        classes={{ box: 'raf-tracker-job', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn' }}
+        onChange={(edit, n) => {
+          const old = resume;
+          editResumeById(resume.id, edit);
+          toast.push({ text: t('proof.fixed', { n }), action: { label: t('options.undo'), onClick: () => editResumeById(old.id, () => old) } });
+        }}
+        onJump={(target) => setAuditJump(target)}
+      />
+      <GapsCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
       <Accordion>
         {EDITOR_MODULES.map((m) => {
           const isList = (ARRAY_MODULES as readonly string[]).includes(m.module);
@@ -505,6 +610,8 @@ function Options({ autosaveDelayMs }: AppProps) {
                 allResumes={profile.resumes}
                 onEdit={(edit) => editResumeById(resume.id, edit)}
                 onFile={(path, file) => setEntryFile(resume.id, path, file)}
+                notes={profile.workNotes}
+                onNotes={keepNotes}
               />
             </AccordionItem>
           );
@@ -523,6 +630,8 @@ function Options({ autosaveDelayMs }: AppProps) {
         </div>
       ) : null}
 
+      {tab === 'data' ? null : <BackupNotice profile={profile} onOpen={() => setTab('data')} />}
+
       {status === 'error' || status === 'invalid' ? (
         <div className="raf-notices">
           {status === 'error' ? (
@@ -540,7 +649,25 @@ function Options({ autosaveDelayMs }: AppProps) {
         </div>
       ) : null}
 
-      <Tabs tabs={tabs} value={tab} onChange={setTab} ariaLabel={t('options.title')} idPrefix={PREFIX} />
+      <FindBox
+        profile={profile}
+        onOpen={(hit) => {
+          if (hit.kind === 'resume') {
+            setSelectedId(hit.resumeId);
+            setPairing(null);
+            setComparing(null);
+            setAuditJump(hit.target);
+          } else if (hit.kind === 'answer') {
+            setFound((prev) => ({ query: hit.question, turn: (prev?.turn ?? 0) + 1 }));
+            setTab('library');
+          } else {
+            // The list reads the address, as it does for the side panel's link.
+            setTab('tracker');
+            location.hash = `#tracker/${encodeURIComponent(hit.recordId)}`;
+          }
+        }}
+      />
+      <Tabs tabs={tabs} value={tab} onChange={(next) => (setFound(null), setTab(next))} ariaLabel={t('options.title')} idPrefix={PREFIX} />
 
       <div role="tabpanel" id={panelId(PREFIX, tab)} aria-labelledby={tabId(PREFIX, tab)} className={resumeScoped ? 'raf-workspace' : 'raf-single'}>
         {resumeScoped ? (
@@ -558,6 +685,14 @@ function Options({ autosaveDelayMs }: AppProps) {
                   setLinkChoice(r.linkedResumeId ?? '');
                   setLinkTarget(r);
                 }}
+                onCompare={(r, start) => {
+                  setSelectedId(r.id);
+                  setTab('editor');
+                  setPairing(null);
+                  setComparing({ id: r.id, start });
+                }}
+                deleted={deletedVersions}
+                onPutBack={(v) => void putBack(v)}
                 onDelete={setDeleteTarget}
               />
             </aside>
@@ -580,6 +715,19 @@ function Options({ autosaveDelayMs }: AppProps) {
                   }}
                   onEdit={keepImportEdits}
                   onSave={(draft, title) => void saveImport(imported.turn, imported.file, draft, title)}
+                />
+              ) : resume && pairWith && pairing === resume.id ? (
+                <PairPanel resume={resume} other={pairWith} allResumes={profile.resumes} onEdit={editResumeById} onClose={() => setPairing(null)} />
+              ) : comparing && resume?.id === comparing.id ? (
+                <VersionsPanel
+                  key={`${comparing.id}:${comparing.start}`}
+                  resume={resume}
+                  allResumes={profile.resumes}
+                  versions={versions}
+                  start={comparing.start}
+                  onEdit={(edit) => editResumeById(resume.id, edit)}
+                  onRestore={(v) => void restoreVersion(v)}
+                  onClose={() => setComparing(null)}
                 />
               ) : (
                 <>
@@ -605,23 +753,41 @@ function Options({ autosaveDelayMs }: AppProps) {
               onVaultLocked={markLocked}
               onVaultUnlocked={unlocked}
             />
+            <UploadNamePick
+              value={profile.settings.uploadFileName}
+              resume={profile.resumes.find((r) => r.id === profile.activeResumeId) ?? null}
+              onChange={(uploadFileName) => void commit({ ...profile, settings: { ...profile.settings, uploadFileName } })}
+              classes={{ box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
+            />
             <h3 className="raf-heading">{t('options.answers.title')}</h3>
             <AnswerTemplatesPanel settings={profile.settings} onChange={(settings) => void commit({ ...profile, settings })} />
+          </section>
+        ) : tab === 'library' ? (
+          <section className="raf-card" aria-label={t('options.tab.library')}>
+            <h2 className="raf-heading">{t('options.tab.library')}</h2>
+            <LibraryPanel key={found?.turn ?? 0} start={found?.query ?? ''} profile={profile} onCommit={commit} />
           </section>
         ) : tab === 'tracker' ? (
           <section className="raf-card" aria-label={t('options.tracker.title')}>
             <h2 className="raf-heading">{t('options.tracker.title')}</h2>
-            <TrackerPanel />
+            <TrackerPanel
+              profile={profile}
+              onAnswer={(resumeId, path, value) => {
+                const next = withAnswer(latest.current ?? profile, resumeId, path, value);
+                latest.current = next;
+                void commit(next, { immediate: true });
+              }}
+              onLibrary={(answerLibrary) => void commit({ ...profile, answerLibrary }, { immediate: true })} onGoal={(weeklyGoal) => void commit({ ...profile, settings: { ...profile.settings, weeklyGoal } })} onWatch={(watchPages) => void commit({ ...profile, watchPages }, { immediate: true })} />
           </section>
         ) : tab === 'templates' ? (
           <section className="raf-card" aria-label={t('options.templates.title')}>
             <h2 className="raf-heading">{t('options.templates.title')}</h2>
-            <TemplatesPanel resume={resume} allResumes={profile.resumes} />
+            <TemplatesPanel resume={resume} allResumes={profile.resumes} onLayout={(layout) => resume && editResumeById(resume.id, (r) => ({ ...r, layout }))} />
           </section>
         ) : (
           <section className="raf-card" aria-label={t('options.data.title')}>
             <h2 className="raf-heading">{t('options.data.title')}</h2>
-            <DataPanel profile={profile} onImport={importProfile} />
+            <DataPanel profile={profile} onImport={importProfile} onAddResume={addReadResume} />
           </section>
         )}
       </div>

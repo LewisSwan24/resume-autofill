@@ -98,7 +98,7 @@ test('the parsers and local AI fetchers are not in what runs on pages, and the m
     expect(read(file), file).not.toMatch(/GlobalWorkerOptions|convertToHtml|api\/generate|api\/tags|api\/embeddings|LanguageModel|ai\.languageModel/);
   }
   const manifest = JSON.parse(read('manifest.json')) as { permissions: string[]; content_security_policy?: { extension_pages?: string } };
-  expect(manifest.permissions.sort()).toEqual(['sidePanel', 'storage', 'unlimitedStorage', 'webNavigation']);
+  expect(manifest.permissions.sort()).toEqual(['alarms', 'sidePanel', 'storage', 'unlimitedStorage', 'webNavigation']);
   // The recorder's page and its debugger come only with `pnpm build:recorder`, built into a folder of its own.
   expect(existsSync(path.join(EXT, 'recorder.html'))).toBe(false);
   const csp = manifest.content_security_policy?.extension_pages ?? '';

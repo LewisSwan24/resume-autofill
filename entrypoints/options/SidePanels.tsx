@@ -2,8 +2,12 @@
 import { useId, useRef, useState } from 'react';
 import { forgetAllPlaces } from '../fab.content/placement';
 import { exportProfile, parseProfileJson } from '../../src/editor';
-import { useT, type LanguageSetting } from '../../src/i18n';
-import type { Profile, SensitiveFieldMode, Settings } from '../../src/schema';
+import { isJsonResume, readJsonResume } from '../../src/import/jsonResume';
+import { linkedInText } from '../../src/import/linkedin';
+import { titleFromFileName } from '../../src/import/parse/clean';
+import { markBackedUp } from '../../src/storage';
+import { useLanguage, useT, type LanguageSetting } from '../../src/i18n';
+import type { Profile, Resume, SensitiveFieldMode, Settings } from '../../src/schema';
 import {
   DEFAULT_OLLAMA_ENDPOINT,
   DEFAULT_OLLAMA_MODEL,
@@ -15,7 +19,10 @@ import {
 import { MAPPING_PRESETS, isValidPresetId } from '../../src/templates';
 import { extractTrackerFromParsed } from '../../src/sync';
 import { loadApplications, mergeTrackerRecords, saveApplications, type ApplicationRecord } from '../../src/tracker';
+import { useBackupState } from './BackupNotice';
+import { formatWhen } from './format';
 import { SyncPanel } from './SyncPanel';
+import { TypedDraftsSwitch } from './TypedDraftsSwitch';
 import { VaultPanel } from './VaultPanel';
 import { Button, Field, Input, Notice, Segmented, SelectInput, Switch } from './ui/controls';
 import { Dialog } from './ui/Dialog';
@@ -82,6 +89,7 @@ export function SettingsPanel({ settings, onChange, onVaultLocked, onVaultUnlock
         checked={settings.previewBeforeFill}
         onChange={(previewBeforeFill) => onChange({ ...settings, previewBeforeFill })}
       />
+      <TypedDraftsSwitch />
       <div>
         <Segmented<SensitiveFieldMode>
           label={t('options.settings.sensitive')}
@@ -224,13 +232,17 @@ interface DataProps {
   profile: Profile | null;
   /** Called with a validated profile after the user confirmed the replacement. */
   onImport: (profile: Profile) => Promise<void>;
+  /** A JSON Resume file: one resume more, nothing replaced. */
+  onAddResume?: (resume: Resume) => Promise<void>;
 }
 
-export function DataPanel({ profile, onImport }: DataProps) {
+export function DataPanel({ profile, onImport, onAddResume }: DataProps) {
   const t = useT();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [includeTracker, setIncludeTracker] = useState(true);
+  const backup = useBackupState();
+  const language = useLanguage();
   /** A file that parsed fine and waits for the "Replace your resumes?" answer. */
   const [pending, setPending] = useState<{ profile: Profile; tracker: ApplicationRecord[] } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -256,6 +268,7 @@ export function DataPanel({ profile, onImport }: DataProps) {
     a.href = url;
     a.download = t('options.data.exportName');
     a.click();
+    void markBackedUp();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
@@ -263,10 +276,33 @@ export function DataPanel({ profile, onImport }: DataProps) {
     setError(null);
     let text: string;
     try {
-      text = await readText(file);
+      const zipped = onAddResume && /\.zip$/i.test(file.name) ? await linkedInText(new Uint8Array(await file.arrayBuffer())) : null;
+      if (zipped === '') {
+        setError(t('linkedin.failed'));
+        return;
+      }
+      text = zipped ?? (await readText(file));
     } catch {
       setError(t('options.data.importError', { message: t('options.data.readError') }));
       return;
+    }
+    if (onAddResume) {
+      let raw: unknown = null;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        /* said below, with the other files that are not JSON */
+      }
+      if (isJsonResume(raw)) {
+        try {
+          const { resume, yearsOnly } = readJsonResume(raw, { title: /\.zip$/i.test(file.name) ? 'LinkedIn' : titleFromFileName(file.name) || 'JSON Resume' });
+          await onAddResume(resume);
+          toast.push({ text: yearsOnly > 0 ? t('jsonResume.addedYears', { title: resume.title, n: yearsOnly }) : t('jsonResume.added', { title: resume.title }) });
+        } catch {
+          setError(t('jsonResume.failed'));
+        }
+        return;
+      }
     }
     const result = parseProfileJson(text);
     if (!result.ok) {
@@ -309,7 +345,7 @@ export function DataPanel({ profile, onImport }: DataProps) {
           ref={picker}
           type="file"
           hidden
-          accept="application/json,.json"
+          accept={onAddResume ? 'application/json,.json,.zip,application/zip' : 'application/json,.json'}
           aria-label={t('options.data.import')}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -323,7 +359,10 @@ export function DataPanel({ profile, onImport }: DataProps) {
         checked={includeTracker}
         onChange={setIncludeTracker}
       />
+      {backup?.savedAt ? <p className="raf-caption">{t('backup.last', { when: formatWhen(backup.savedAt, language, t('options.today')) })}</p> : null}
       <Notice>{t('options.data.note')}</Notice>
+      {onAddResume ? <p className="raf-caption">{t('jsonResume.note')}</p> : null}
+      {onAddResume ? <p className="raf-caption">{t('linkedin.note')}</p> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <SyncPanel profile={profile} onApplyProfile={onImport} />
       {pending ? (

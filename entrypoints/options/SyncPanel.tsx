@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useT } from '../../src/i18n';
 import type { Profile } from '../../src/schema';
-import { deleteFile, listFiles, putFile } from '../../src/storage';
+import { deleteFile, listFiles, markBackedUp, putFile } from '../../src/storage';
 import {
   RAF_MIN_PASSWORD_LENGTH,
   RafError,
@@ -159,6 +159,7 @@ export function SyncPanel({ profile, onApplyProfile }: SyncPanelProps) {
       a.href = url;
       a.download = `resume-autofill-${mode}.raf`;
       a.click();
+      void markBackedUp();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } finally {
       setBusy(false);

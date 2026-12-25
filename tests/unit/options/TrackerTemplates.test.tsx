@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../entrypoints/options/App';
@@ -9,6 +9,8 @@ import { addManualApplication, loadApplications } from '../../../src/tracker';
 const WAIT = { timeout: 4000 };
 
 beforeEach(async () => {
+  // jsdom has none; the preview only uses it to fit its width.
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   fakeBrowser.reset();
   await resetFileStoreForTests();
   const profile = createSampleProfile();
@@ -19,6 +21,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('Options page – Applications, Templates & Presets', () => {
@@ -35,7 +38,7 @@ describe('Options page – Applications, Templates & Presets', () => {
     const addButtons = screen.getAllByRole('button', { name: 'Add application' });
     fireEvent.click(addButtons[addButtons.length - 1]!);
 
-    await screen.findByText('Canva', undefined, WAIT);
+    await screen.findByText('Canva · Frontend Grad', undefined, WAIT);
     expect((await loadApplications())).toHaveLength(1);
   });
 

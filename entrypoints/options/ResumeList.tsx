@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useLanguage, useT } from '../../src/i18n';
 import { LOCALES, type Locale, type Profile, type Resume } from '../../src/schema';
+import type { ResumeVersion } from '../../src/storage';
 import { formatWhen } from './format';
 import { Icon } from '../../src/ui/Icon';
 import { Badge, Button, ListItem, Segmented } from './ui/controls';
@@ -17,6 +18,11 @@ interface Props {
   onSetActive: (resume: Resume) => void;
   onDuplicate: (resume: Resume) => void;
   onLink: (resume: Resume) => void;
+  /** Next to another resume, or next to its own earlier versions. */
+  onCompare: (resume: Resume, start: 'history' | 'resumes') => void;
+  /** Deleted resumes that can still be put back, the newest first. */
+  deleted: readonly ResumeVersion[];
+  onPutBack: (version: ResumeVersion) => void;
   /** Opens the confirmation Dialog; nothing is deleted yet. */
   onDelete: (resume: Resume) => void;
 }
@@ -36,7 +42,7 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, onSetActive, onDuplicate, onLink, onDelete }: Props) {
+export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, onSetActive, onDuplicate, onLink, onCompare, deleted, onPutBack, onDelete }: Props) {
   const t = useT();
   const language = useLanguage();
   const [locale, setLocale] = useState<Locale>('zh-CN');
@@ -84,6 +90,8 @@ export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, 
                       { id: 'active', label: t('options.setActive'), icon: 'check-lg', disabled: active, onSelect: () => onSetActive(r) },
                       { id: 'duplicate', label: t('options.duplicate'), icon: 'copy', onSelect: () => onDuplicate(r) },
                       { id: 'link', label: t('options.linkAction'), icon: 'link-45deg', disabled: profile.resumes.length < 2, onSelect: () => onLink(r) },
+                      { id: 'compare', label: t('compare.action'), icon: 'arrow-left-right', disabled: profile.resumes.length < 2, onSelect: () => onCompare(r, 'resumes') },
+                      { id: 'history', label: t('compare.historyAction'), icon: 'clock-history', onSelect: () => onCompare(r, 'history') },
                       { id: 'delete', label: t('options.delete'), icon: 'trash', danger: true, onSelect: () => onDelete(r) },
                     ]}
                   />
@@ -118,6 +126,21 @@ export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, 
             }}
           />
         </label>
+        {deleted.length > 0 ? (
+          <details className="raf-deleted">
+            <summary className="raf-caption">{t('compare.deleted', { n: deleted.length })}</summary>
+            <ul>
+              {deleted.map((v) => (
+                <li key={v.id} className="raf-row">
+                  <span className="raf-caption">
+                    {v.resume.title || '—'} · {formatWhen(v.at, language, t('options.today'))}
+                  </span>
+                  <Button onClick={() => onPutBack(v)}>{t('compare.putBack')}</Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </div>
     </section>
   );

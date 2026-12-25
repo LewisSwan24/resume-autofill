@@ -58,8 +58,15 @@ describe('Options – M5 Funnel Analytics, 5-Dimension Audit & Signed Recipe Dif
     render(<App autosaveDelayMs={20} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Applications' }));
 
+    fireEvent.click(await screen.findByRole('radio', { name: 'Numbers' }));
     await screen.findByRole('img', { name: 'Offline Funnel & Variant A/B Analytics' }, WAIT);
-    expect(screen.getByText(/Stale >14 days \(1\): Stripe/)).toBeTruthy();
+    // The funnel and the goal show; the rest waits in one fold.
+    const stale = screen.getByText(/Stale >14 days \(1\): Stripe/);
+    expect(stale.closest('details')!.open).toBe(false);
+    expect(screen.getByRole('img', { name: 'Offline Funnel & Variant A/B Analytics' }).closest('details')).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Stripe/, expanded: false }));
 
     fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'offer' } });
     await waitFor(async () => {

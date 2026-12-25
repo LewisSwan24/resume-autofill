@@ -211,7 +211,7 @@ export function Field({ label, error, help, className, children }: FieldProps) {
 }
 
 interface ChoiceProps extends Omit<ComponentProps<'input'>, 'type' | 'onChange' | 'checked'> {
-  label: string;
+  label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   help?: string;

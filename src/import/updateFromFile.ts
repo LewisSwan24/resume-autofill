@@ -75,6 +75,29 @@ function replaced(before: Entry[], file: Entry[], match: Match): Entry[] {
   });
 }
 
+/** What a resume often leaves out for room: entries of the file are put in, and none already there goes. */
+const ADDED: Record<'papers' | 'training' | 'campus' | 'awards' | 'certificates', Match> = {
+  papers: (old, now) => (sameStart(old.title, now.title) ? 1 : 0),
+  training: (old, now) => (sameStart(old.name, now.name) ? 1 + also(old, now, 'startDate') : 0),
+  campus: (old, now) => (sameStart(old.organization, now.organization) ? 1 + also(old, now, 'role', 'startDate') : 0),
+  awards: (old, now) => (sameStart(old.name, now.name) && (isEmpty(old.date) || isEmpty(now.date) || old.date === now.date) ? 1 : 0),
+  certificates: (old, now) => (sameStart(old.name, now.name) ? 1 : 0),
+};
+function added(before: Entry[], file: Entry[], match: Match): Entry[] {
+  const out = [...before];
+  const taken = new Set<number>();
+  for (const now of file) {
+    const scores = before.map((old, i) => (taken.has(i) ? 0 : match(old, now)));
+    const at = scores.indexOf(Math.max(0, ...scores));
+    if (at === -1 || scores[at] === 0) out.push(now);
+    else {
+      taken.add(at);
+      out[at] = carried(before[at]!, now);
+    }
+  }
+  return out;
+}
+
 const languageName = (v: unknown): string => plain(v).replace(/[语文]$/u, '');
 
 /** Languages are added to: a resume names two of them, and a form may want the third. */
@@ -122,6 +145,9 @@ export function updateFromFile(before: Resume, draft: Draft): Resume {
 
   for (const section of Object.keys(REPLACED) as (keyof typeof REPLACED)[]) {
     if (file[section].length > 0) out = setByPath(out, section, replaced(before[section], file[section], REPLACED[section]));
+  }
+  for (const section of Object.keys(ADDED) as (keyof typeof ADDED)[]) {
+    if (file[section].length > 0) out = setByPath(out, section, added(before[section], file[section], ADDED[section]));
   }
   out = { ...out, languages: withLanguages(before.languages, file.languages) };
   return ResumeSchema.parse(out);

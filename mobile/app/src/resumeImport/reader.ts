@@ -5,6 +5,7 @@
 import { extractDocx, type DocxToHtml } from '../../../../src/import/extract/docx';
 import { extractPdf, type PdfLoader } from '../../../../src/import/extract/pdf';
 import type { ExtractFailure, ExtractResult } from '../../../../src/import/extract/types';
+import { fileTextOf, type FileText } from '../../../../src/import/fileText';
 import { parseResume } from '../../../../src/import/parse';
 import { cleanLines } from '../../../../src/import/parse/clean';
 import '../../../../src/import/pdfCompat';
@@ -82,7 +83,11 @@ const defaultDocxToHtml = async (): Promise<DocxToHtml> => {
   return mammoth.convertToHtml as DocxToHtml;
 };
 
-export function createResumeReader(deps: ReaderDeps = {}): ResumeReader {
+type TextReader = (file: ImportFile) => Promise<FileText>;
+
+export const createResumeReader = (deps: ReaderDeps = {}): ResumeReader => createReaders(deps).resume;
+
+function createReaders(deps: ReaderDeps): { resume: ResumeReader; text: TextReader } {
   const idleMs = deps.workerIdleMs ?? 60_000;
   let pdfjsLoading: Promise<Pdfjs> | null = null;
   let docxLoading: Promise<DocxToHtml> | null = null;
@@ -167,7 +172,18 @@ export function createResumeReader(deps: ReaderDeps = {}): ResumeReader {
     return unlessAborted(extractDocx(file.bytes, toHtml), signal);
   };
 
-  return async (file: ImportFile, options: ReadOptions = {}): Promise<ReadOutcome> => {
+  const text: TextReader = async (file) => {
+    const sniffed = sniffFile(file);
+    if ('problem' in sniffed) return { ok: false, reason: sniffed.problem === 'too_large' ? 'too_large' : sniffed.problem === 'empty' ? 'no_text' : 'unsupported' };
+    try {
+      const result = sniffed.kind === 'pdf' ? await readPdf(file, undefined) : await readDocx(file, undefined);
+      return result === CANCELLED ? { ok: false, reason: 'failed' } : fileTextOf(result);
+    } catch {
+      return { ok: false, reason: 'failed' };
+    }
+  };
+
+  const resume: ResumeReader = async (file: ImportFile, options: ReadOptions = {}): Promise<ReadOutcome> => {
     const { signal, onPhase } = options;
     if (signal?.aborted) return { ok: false, reason: 'cancelled' };
     const sniffed = sniffFile(file);
@@ -190,7 +206,11 @@ export function createResumeReader(deps: ReaderDeps = {}): ResumeReader {
       return { ok: false, reason: 'failed' };
     }
   };
+  return { resume, text };
 }
 
-/** The app's reader, with the default deps. */
-export const readResume: ResumeReader = createResumeReader();
+/** The app's readers, with the default deps: one worker between them. */
+const own = createReaders({});
+export const readResume: ResumeReader = own.resume;
+/** The words of a file that is no resume, such as a job description. */
+export const readText: TextReader = own.text;

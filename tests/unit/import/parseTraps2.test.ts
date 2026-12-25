@@ -282,7 +282,8 @@ describe('a resume in traditional characters', () => {
   it('leaves what the applicant wrote in the characters they wrote it in', () => {
     expect(value('basics.familyName')).toBe('林');
     expect(value('basics.givenName')).toBe('知遠');
-    expect(value('basics.nativePlace.city')).toBe('四川成都');
+    expect(value('basics.nativePlace.city')).toBe('成都');
+    expect(value('basics.nativePlace.province')).toMatch(/^四川/);
     expect(value('education.0.school')).toBe('虛構大學');
     expect(value('work.0.company')).toBe('虛構科技有限公司');
     expect(value('work.0.position')).toBe('軟體工程師');

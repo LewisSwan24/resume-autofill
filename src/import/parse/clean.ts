@@ -31,7 +31,11 @@ const ODD_SPACE = /[\u00a0\u1680\u2000-\u200a\u202f\u205f]/g;
 /** One way of writing everything: full-width digits and letters, spaces that are not spaces, characters nobody can see. */
 function plain(text: string): string {
   // The wide space parts things as two spaces do, and would otherwise turn into one.
-  return text.replace(/\u3000/g, '  ').normalize('NFKC').replace(INVISIBLE, '').replace(ODD_SPACE, ' ');
+  return text
+    .replace(/\u3000/g, '  ')
+    // 丨 is a character, and stands for a stroke between two things.
+    .replace(/(?<=\S\s?)\u4E28(?=\s?\S)/g, ' | ')
+    .normalize('NFKC').replace(INVISIBLE, '').replace(ODD_SPACE, ' ');
 }
 
 /** The same with its words pulled together, for finding a word however it was spaced out. */
@@ -59,8 +63,8 @@ const holdsDigits = (text: string): boolean => /\d/.test(withoutThose(text));
 
 /** A number and not a word: a few letters at most before the digits. "E12345678", "12 345", not "Redis 7". */
 const NUMBER_FIRST = /^(?:[A-Za-z]{0,3}\s?\d|[A-Za-z]{4,5}\d)/;
-/** A version or a count: "2.0", "v0.6", "300 人". */
-const NOT_A_NUMBER = /^[A-Za-z]{0,3}\s?(?:\d{1,2}\.\d{1,2}(?![\d.])|\d{1,4}\s*[人名个万元次家项年月日天%])/;
+/** A version, a count or a class of licence: "2.0", "v0.6", "300 人", "P2". */
+const NOT_A_NUMBER = /^[A-Za-z]{1,2}\d(?![A-Za-z0-9]|[ -]?\d)|^[A-Za-z]{0,3}\s?(?:\d{1,2}\.\d{1,2}(?![\d.])|\d{1,4}\s*[人名个万元次家项年月日天%])/;
 const startsWithNumber = (text: string): boolean => NUMBER_FIRST.test(text) && !NOT_A_NUMBER.test(text);
 /** One unbroken run of letters and digits, for what stands right after a label. "ABCDEF1234", "X-1234567". */
 const A_CODE = /^(?=(?:[A-Za-z-]*\d){3})[A-Za-z0-9-]{5,}(?![A-Za-z0-9.])/;

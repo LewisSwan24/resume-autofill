@@ -3,6 +3,7 @@
 import { browser } from 'wxt/browser';
 import { extractDocx, type DocxToHtml } from './extract/docx';
 import { extractPdf, type PdfLoader } from './extract/pdf';
+import { fileTextOf, isPlainFile, readPlainFile, type FileText } from './fileText';
 import { MAX_FILE_BYTES, type ExtractResult } from './extract/types';
 import './pdfCompat';
 
@@ -19,6 +20,9 @@ async function readDocx(data: Uint8Array): Promise<ExtractResult> {
   const { default: mammoth } = await import('mammoth/mammoth.browser.min.js');
   return extractDocx(data, mammoth.convertToHtml as DocxToHtml);
 }
+
+/** Any document as text, for the boxes that take a job description. */
+export const readFileText = async (file: File): Promise<FileText> => (isPlainFile(file) ? readPlainFile(file) : fileTextOf(await readResumeFile(file)));
 
 export async function readResumeFile(file: File): Promise<ExtractResult> {
   if (file.size > MAX_FILE_BYTES) return { ok: false, reason: 'too_large' };

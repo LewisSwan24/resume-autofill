@@ -129,7 +129,7 @@ describe('the rest of a compact resume', () => {
       line('Example University · United Kingdom · Upper Second Class'),
     ]);
     expect(r['education.0.degree']).toBe('bachelor');
-    expect(r['education.0.major']).toBe('Computer Science (Hons)');
+    expect(r['education.0.major']).toBe('Computer Science');
     expect(r['education.0.school']).toBe('Example University');
   });
 

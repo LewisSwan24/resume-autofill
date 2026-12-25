@@ -51,7 +51,7 @@ export type BuildResult =
   | { ok: false; refused: string[]; problem?: 'invalid' | 'target_gone' };
 
 /** What makes two entries the same one: the school, the company, the project, the skill. */
-const MATCH_KEY: Partial<Record<ArrayModuleName, string>> = { education: 'school', work: 'company', projects: 'name', skills: 'name' };
+const MATCH_KEY: Partial<Record<ArrayModuleName, string>> = { education: 'school', work: 'company', projects: 'name', skills: 'name', papers: 'title', training: 'name', campus: 'organization', awards: 'name', certificates: 'name' };
 const HIDDEN = new Set(['current', 'kind']);
 
 // ---------------------------------------------------------------- values

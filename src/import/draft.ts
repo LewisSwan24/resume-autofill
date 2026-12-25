@@ -4,8 +4,12 @@ import type { Draft, DraftField } from './parse';
 
 type Bag = Record<string, unknown>;
 
-const LIST_MODULES = new Set(['education', 'work', 'projects', 'skills', 'languages', 'tests']);
+const LIST_MODULES = new Set(['education', 'work', 'projects', 'skills', 'languages', 'tests', 'papers', 'training', 'campus', 'awards', 'certificates']);
 const BOOLEAN_FIELDS = new Set(['current']);
+const NUMBER_FIELDS = new Set(['salaryMin', 'salaryMax', 'height', 'weight', 'teamSize']);
+/** Kept as a list, read and shown as one line: 产品经理、产品运营. */
+const WORD_LISTS = new Set(['jobIntention.positions', 'jobIntention.cities']);
+const words = (value: string): string[] => value.split(/\s*[、,，;；|｜]\s*/).map((w) => w.trim()).filter(Boolean).slice(0, 10);
 
 function put(root: Bag, path: string, value: string): void {
   const parts = path.split('.');
@@ -13,7 +17,7 @@ function put(root: Bag, path: string, value: string): void {
   parts.forEach((part, i) => {
     const key = /^\d+$/.test(part) ? Number(part) : part;
     if (i === parts.length - 1) {
-      (bag as Bag)[key] = BOOLEAN_FIELDS.has(part) ? value === 'true' : value;
+      (bag as Bag)[key] = BOOLEAN_FIELDS.has(part) ? value === 'true' : NUMBER_FIELDS.has(part) ? Number(value) : WORD_LISTS.has(path) ? words(value) : value;
       return;
     }
     const next = (bag as Bag)[key];

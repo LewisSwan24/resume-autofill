@@ -41,8 +41,8 @@ export function readLanguageTests(lineIndexes: readonly number[], lines: readonl
     found.forEach((t, k) => {
       if (seen.has(t.test)) return;
       seen.add(t.test);
-      // Its score is the first that fits, between its name and the next test's.
-      const score = scoreOf(t.test, text.slice(t.end, found[k + 1]?.at ?? text.length));
+      // Its score is the first that fits, between its name and the next test's: 英语六级（CET-6：498） names one test twice.
+      const score = scoreOf(t.test, text.slice(t.end, found.slice(k + 1).find((x) => x.test !== t.test)?.at ?? text.length));
       const n = seen.size - 1;
       out.push({ path: `languages.0.tests.${n}.test`, value: t.test, certainty: 'check', line: i });
       if (score) out.push({ path: `languages.0.tests.${n}.score`, value: score, certainty: 'check', line: i });

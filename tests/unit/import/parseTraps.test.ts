@@ -34,7 +34,7 @@ describe('what the whole file does not get to say', () => {
   it('a number under a phone label beats a mobile written beside it', () => {
     const d = parseResume(lines('Mia Harper', '0412 345 678', 'Phone: (07) 3000 1234', 'Experience', 'Acme Pty Ltd 2019-01 - 2021-02'));
     expect(value(d, 'contact.phone')).toBe('0730001234');
-    expect(value(d, 'contact.phoneCountryCode')).toBeUndefined();
+    expect(value(d, 'contact.phoneCountryCode')).toBe('+61');
   });
 
   it('a labelled mobile keeps its code', () => {

@@ -17,6 +17,8 @@ const CODE_TWO = new Set(['20', '27', '30', '31', '32', '33', '34', '36', '39', 
 const callingCode = (all: string): string => (CODE_ONE.has(all[0]!) ? all.slice(0, 1) : CODE_TWO.has(all.slice(0, 2)) ? all.slice(0, 2) : all.slice(0, 3));
 const CN_MOBILE = /(?<!\d)(1[3-9]\d[\s-]?\d{4}[\s-]?\d{4})(?!\d)/;
 const AU_MOBILE = /(?<!\d)(04\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/;
+/** Eleven digits from 07, where an Australian number has ten. */
+const UK_MOBILE = /(?<!\d)(07\d{3}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/;
 /** A number under a phone label may have any shape. */
 const ANY_NUMBER = /(?<!\d)(\d(?:[\s().-]*\d){6,14})(?!\d)/;
 
@@ -62,10 +64,18 @@ export function findPhone(text: string): Phone | null {
     return { code, number: code === '+61' && national.length === 9 ? `0${national}` : national };
   }
   if (coded) return null;
+  // (04) 0011 2233, (02) 9999 0000.
+  const bracket = /(?<!\d)\((0[23478])\)\s?(\d{4})[\s-]?(\d{4})(?!\d)/.exec(text);
+  if (bracket) return { code: '+61', number: bracket.slice(1).join(''), inferred: true };
   const cn = CN_MOBILE.exec(text);
   if (cn) return { code: '+86', number: digits(cn[1]!), inferred: true };
   const au = AU_MOBILE.exec(text);
   if (au) return { code: '+61', number: digits(au[1]!), inferred: true };
+  const uk = UK_MOBILE.exec(text);
+  if (uk) return { code: '+44', number: digits(uk[1]!), inferred: true };
+  // (416) 555-0100, 416-555-0100: Canada and the United States.
+  const na = /(?<![\d+])\(?([2-9]\d{2})\)?[\s.-]\s?([2-9]\d{2})[\s.-](\d{4})(?!\d)/.exec(text);
+  if (na) return { code: '+1', number: na.slice(1).join(''), inferred: true };
   return null;
 }
 
@@ -83,8 +93,10 @@ const NAME_OR_PLACE = /^(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*){0,3}(?:
 const CLEARLY_A_PLACE = /^(?:\p{Lu}[\p{L} ]{1,24}\s+(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT)(?: \d{4})?|(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT) \d{4}|\p{Script=Han}{2,12}[省市区县])$/u;
 const ABOUT_THEMSELVES = /^(?:男|女|\d{1,2}岁|已婚|未婚)$/;
 const CONTACT_WORD = 'phone|mobile|mob|tel|ph|cell|email|e-mail|linkedin|github|website|web|site|blog|portfolio|location|city|address|电话|手机|手机号|手机号码|电话号码|联系电话|联系方式|邮箱|邮件|个人网站|个人主页|网站|主页|博客|领英|现居城市|现居地|居住地|所在地|所在城市|城市|地址';
-const CONTACT_LABEL = new RegExp(String.raw`^(?:${CONTACT_WORD})\s*[:：]?\s*`, 'i');
-const SAYS_ITS_LABEL = new RegExp(String.raw`^(?:${CONTACT_WORD})\s*[:：]\s*(.*)$`, 'i');
+/** "T: … M: … E: …": one letter is a label only with its colon. */
+const CONTACT_LETTER = String.raw`[TMPEAWL]\s*[:：]`;
+const CONTACT_LABEL = new RegExp(String.raw`^(?:(?:${CONTACT_WORD})\s*[:：]?|${CONTACT_LETTER})\s*`, 'i');
+const SAYS_ITS_LABEL = new RegExp(String.raw`^(?:(?:${CONTACT_WORD})\s*[:：]|${CONTACT_LETTER})\s*(.*)$`, 'i');
 /** What only the applicant would say of themselves on this line, followed by one thing and no more. */
 const ABOUT_THEMSELVES_LABEL = /^(?:微信|wechat|qq|性别|年龄|籍贯|民族|学历|政治面貌|出生年月|出生日期|婚姻状况)\s*[:：]\s*\S*$/i;
 
@@ -130,7 +142,7 @@ function standingPhone(line: TextLine): Phone | null {
   const cells = line.cells.length > 1 ? line.cells : [line.text];
   for (const cell of cells) {
     for (const chunk of partsOf(cell)) {
-      const t = toSimplified(chunk.trim()).replace(CONTACT_LABEL, '');
+      const t = toSimplified(chunk.trim()).replace(CONTACT_LABEL, '').replace(/\s*[(（](?:mobile|home|work|手机|微信同号|同微信)[)）]$/i, '');
       if (!/^[+()\d\s.-]+$/.test(t)) continue;
       const phone = findPhone(t);
       if (phone && isAllOfIt(t, phone)) return phone;
@@ -192,18 +204,32 @@ interface Label {
 
 const LABELS: Label[] = [
   { words: /^(?:姓名|名字|full name|name)$/i, path: 'name' },
-  { words: /^(?:电话|手机|手机号|手机号码|联系电话|phone|mobile|tel|telephone|contact number)$/i, path: 'contact.phone' },
-  { words: /^(?:邮箱|电子邮箱|电子邮件|e-?mail)$/i, path: 'contact.email' },
+  { words: /^(?:手机|手机号|手机号码|移动电话|m|mob|mobile|mobile phone|cell|cell phone)$/i, path: 'contact.phone' },
+  { words: /^(?:电话|联系电话|固定电话|t|p|ph|phone|tel|telephone|contact number|landline)$/i, path: 'tel' },
+  { words: /^(?:邮箱|电子邮箱|电子邮件|e|e-?mail)$/i, path: 'contact.email' },
   { words: /^(?:微信|微信号|wechat)$/i, path: 'contact.wechat', always: 'check' },
-  { words: /^(?:现居城市|现居地|现居住地|所在地|所在城市|居住地|location|city|current location)$/i, path: 'location' },
+  { words: /^(?:城市|现居城市|现居地|现居住地|所在地|所在城市|居住地|location|city|current location)$/i, path: 'location' },
   { words: /^(?:地址|通讯地址|联系地址|address)$/i, path: 'contact.address.street', always: 'check' },
   { words: /^(?:性别|gender)$/i, path: 'basics.gender', always: 'check' },
   { words: /^(?:民族|ethnicity)$/i, path: 'basics.ethnicity', always: 'check' },
   { words: /^(?:籍贯)$/i, path: 'nativePlace', always: 'check' },
+  { words: /^(?:户籍地址|户籍地|户籍所在地|户口所在地|户籍|户口)$/i, path: 'household', always: 'check' },
+  { words: /^(?:身高|height)$/i, path: 'basics.height', always: 'check' },
+  { words: /^(?:体重|weight)$/i, path: 'basics.weight', always: 'check' },
+  { words: /^(?:出生地|出生地点|place of birth)$/i, path: 'birthPlace', always: 'check' },
   { words: /^(?:婚姻状况|婚否|marital status)$/i, path: 'basics.maritalStatus', always: 'check' },
   { words: /^(?:政治面貌)$/i, path: 'basics.politicalStatus', always: 'check' },
   { words: /^(?:出生日期|出生年月|生日|date of birth|dob|birthday)$/i, path: 'basics.birthDate', always: 'check' },
   { words: /^(?:国籍|nationality)$/i, path: 'basics.nationality', always: 'check' },
+  { words: /^(?:求职意向|求职岗位|应聘职位|应聘岗位|意向岗位|意向职位|期望职位|期望岗位|目标岗位|目标职位|求职方向|desired (?:role|position)|target role)$/i, path: 'jobIntention.positions', always: 'check' },
+  { words: /^(?:期望城市|意向城市|期望工作地|期望地点|意向地点|工作地点)$/i, path: 'jobIntention.cities', always: 'check' },
+  { words: /^(?:期望薪资|期望薪酬|薪资期望|期望月薪|期望年薪|薪资要求|expected salary|salary expectations?|desired salary)$/i, path: 'wantedPay', always: 'check' },
+  { words: /^(?:当前状态|求职状态|在职状态|到岗时间|可到岗时间|最快到岗时间|入职时间|到岗日期|available from|availability|start date|notice period)$/i, path: 'startsWork', always: 'check' },
+  { words: /^(?:visa|visa status|visa type|work rights|working rights|residency|residency status|签证|签证类型|工作权利)$/i, path: 'workRights.status', always: 'check' },
+  // Read again in the education part, which knows better: used only by a file that has none.
+  { words: /^(?:毕业院校|毕业学校|院校|学校)$/i, path: 'head.school', always: 'check' },
+  { words: /^(?:学历|最高学历|学位)$/i, path: 'head.degree', always: 'check' },
+  { words: /^(?:专业|所学专业)$/i, path: 'head.major', always: 'check' },
 ];
 
 /** Never brought in, so that a number like this cannot reach storage without anyone having noticed. */
@@ -212,10 +238,19 @@ const NEVER_READ = /^(?:身份证|身份证号|身份证号码|证件号|证件�
 const labelOf = (raw: string): Label | null => {
   const t = toSimplified(raw.replace(/[：:\s]+$/, '').trim());
   if (NEVER_READ.test(t)) return null;
-  return LABELS.find((l) => l.words.test(t)) ?? null;
+  const own = LABELS.find((l) => l.words.test(t));
+  if (own) return own;
+  // "城市 City", "Phone 电话": one label in both languages.
+  const both = /^(\p{Script=Han}{2,8})\s*[A-Za-z][A-Za-z -]{1,20}$|^[A-Za-z][A-Za-z -]{1,20}?\s*(\p{Script=Han}{2,8})$/u.exec(t);
+  const zh = both?.[1] ?? both?.[2];
+  return zh && !NEVER_READ.test(zh) ? (LABELS.find((l) => l.words.test(zh)) ?? null) : null;
 };
 
 const isLabelCell = (raw: string): boolean => /[：:]\s*$/.test(raw) && (!!labelOf(raw) || NEVER_READ.test(toSimplified(raw).replace(/[：:\s]+$/, '').trim()));
+
+const TEL = '(?:电话|手机|手机号|手机号码|联系电话|phone|mobile)';
+const WECHAT = '(?:微信|微信号|wechat)';
+const BOTH = new RegExp(String.raw`(?:${TEL}\s*[/／&、和及]\s*${WECHAT}|${WECHAT}\s*[/／&、和及]\s*${TEL})\s*[:：]?\s*(\+?\d[\d\s-]{7,18}\d)|${TEL}\s*[(（](?:同|与)?${WECHAT}(?:同号)?[)）]\s*[:：]?\s*(\+?\d[\d\s-]{7,18}\d)|(1[3-9]\d[\s-]?\d{4}[\s-]?\d{4})\s*[(（]\s*(?:微信同号|同微信|手机同微信|电话同微信|微信)\s*[)）]`, 'i');
 
 /** Label and value: in two cells of a table, or in a run of text. */
 export function readLabels(lines: TextLine[], otherPeople: Set<number>, ownLines: Set<number>): DraftField[] {
@@ -231,6 +266,29 @@ export function readLabels(lines: TextLine[], otherPeople: Set<number>, ownLines
   lines.forEach((l, i) => {
     // A label further down is about whatever that part of the file is about.
     if (otherPeople.has(i) || !ownLines.has(i)) return;
+    // 电话/微信：…, 手机（微信同号）：…, 138…（同微信）: one number for both.
+    const both = BOTH.exec(toSimplified(l.text));
+    if (both && !OTHER_PEOPLE_WORDS.test(toSimplified(l.text))) {
+      const number = (both[1] ?? both[2] ?? both[3])!.trim();
+      if (!both[3]) add(labelOf('电话')!, number, i);
+      add(labelOf('微信')!, number.replace(/[\s-]/g, ''), i);
+    }
+    // 微信 limuyang_demo: an account is written in no other way.
+    const account = /(?:^|[\s|｜·•])(?:微信号?|wechat)\s+([A-Za-z][\w-]{5,19})(?=\s|$|[|｜·•,，])/i.exec(toSimplified(l.text));
+    if (account && !OTHER_PEOPLE_WORDS.test(toSimplified(l.text))) add(labelOf('微信')!, account[1]!, i);
+    // A table with no colons: 姓名 | 周小野 | 性别 | 男.
+    if (l.cells.length >= 2 && l.cells.length % 2 === 0) {
+      const names = l.cells.filter((_, c) => c % 2 === 0).map((c) => c.trim());
+      if (names.every((c) => !!labelOf(c) || /^\p{Script=Han}{2,6}[:：]?$/u.test(c)) && names.some((c) => labelOf(c)) && !l.cells.some((c, k) => k % 2 === 1 && labelOf(c))) {
+        // 父亲 | … | 电话 | …, and the row under 紧急联系人: someone else's.
+        if (names.some((c) => OTHER_PEOPLE_WORDS.test(toSimplified(c))) || introducedBySomeoneElse(lines[i - 1]?.cells.join(' '))) return;
+        names.forEach((c, k) => {
+          const label = labelOf(c);
+          if (label) add(label, l.cells[k * 2 + 1]!, i);
+        });
+        return;
+      }
+    }
     // Cells that say "姓名：" and the cell after them.
     for (let c = 0; c < l.cells.length; c++) {
       const cell = l.cells[c]!;
@@ -243,14 +301,18 @@ export function readLabels(lines: TextLine[], otherPeople: Set<number>, ownLines
       }
     }
     // "电话：13800138000　邮箱：a@b.co", with whatever the label is written in.
-    const pair = /([\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z -]{0,15})\s*[：:]\s*([^：:　|｜]*?)(?=\s*(?:[　|｜]|$|\s[\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z -]{0,15}\s*[：:]))/gu;
-    if (l.cells.length === 1) {
-      for (const m of l.text.matchAll(pair)) {
-        if (m.index > 0 && /[A-Za-z0-9/]/.test(l.text[m.index - 1]!)) continue;
-        const label = labelOf(m[1]!);
+    const pair = /([\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z -]{0,15})\s*[：:]\s*([^：:　|｜]*?)(?=\s*(?:[　|｜]|$|\s(?=[^：:]{1,20}[：:])[\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z-]*(?: [A-Za-z-]+){0,2}\s*[：:]))/gu;
+    // Two columns of them have one in each cell.
+    for (const text of l.cells.length === 1 ? [l.text] : l.cells.filter((c) => !isLabelCell(c))) {
+      for (const m of text.matchAll(pair)) {
+        if (m.index > 0 && /[A-Za-z0-9/]/.test(text[m.index - 1]!)) continue;
+        // "a@b.co  微信：x": the label is the last of the words before the colon.
+        const label = labelOf(m[1]!) ?? labelOf(m[1]!.trim().split(/\s{2,}|\s(?=\p{Script=Han})/u).pop()!);
         if (label) add(label, m[2]!, i);
       }
     }
   });
-  return out;
+  // One number under any of its labels is the number. Beside a mobile, the other one is a second way to call.
+  const mobile = out.some((f) => f.path === 'contact.phone');
+  return out.map((f) => (f.path === 'tel' ? { ...f, path: mobile ? 'contact.altPhone' : 'contact.phone' } : f));
 }

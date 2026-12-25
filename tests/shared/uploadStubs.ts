@@ -119,6 +119,18 @@ const SERVICES: Service[] = [
     storesItself: true,
   },
   {
+    // <company>.jobs.feishu.cn: `POST /hire/file/blob/?scene=<n>`, the file in multipart field `content`. The page
+    // reads `data.id`, `data.name`, `data.token` and `data.url` out of a { code, data } answer and keeps the file.
+    name: 'feishu',
+    matches: (method, url) => method === 'POST' && url.hostname.endsWith('.feishu.cn') && url.pathname === '/hire/file/blob/',
+    fileField: 'content',
+    reply: (request) => {
+      const name = fileName(request.postData ?? '', 'content') ?? 'resume.pdf';
+      return ok({ code: 0, data: { id: 'replay-file-1', name, token: 'replay-token', url: storedAt('feishu', 'replay-file-1') } });
+    },
+    storesItself: true,
+  },
+  {
     // jobs.jobvite.com: `POST /careers/resource/resume` (or `coverletter`), the file in multipart field `file`. The
     // page takes it when `msgInfo` is 200 and keeps `resourceInfo` as the attachment. A pasted resume goes to the
     // same address as a plain form: that one is the recording's.

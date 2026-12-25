@@ -123,6 +123,26 @@ Content-Type: application/pdf
     expect(uploadReply({ ...request, url: 'https://example.com/careers/resource/resume' })).toBeNull();
   });
 
+  it('answers Feishu: the file it stored, under the id, name and url the page keeps', () => {
+    const boundary = '----replayBoundary';
+    const body = `--${boundary}\r\nContent-Disposition: form-data; name="content"; filename="示例-简历.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n--${boundary}--\r\n`;
+    const request = {
+      method: 'POST',
+      url: 'https://quillon.jobs.feishu.cn/hire/file/blob/?scene=1061',
+      postData: body,
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    };
+    const reply = uploadReply(request);
+    expect(reply?.status).toBe(200);
+    expect(json(reply)).toEqual({
+      code: 0,
+      data: { id: expect.any(String), name: '示例-简历.pdf', token: expect.any(String), url: expect.any(String) },
+    });
+    expect(storesItself(request)).toBe(true);
+    expect(uploadReply({ ...request, url: 'https://example.com/hire/file/blob/?scene=1061' })).toBeNull();
+    expect(uploadReply({ ...request, method: 'GET' })).toBeNull();
+  });
+
   it('a Moka upload is the file itself, so nothing waits for a storage post after it', () => {
     expect(storesItself({ method: 'POST', url: 'https://app.mokahr.com/api/outer/ats-candidate-extractor/resume/uploadAndParse/candidate' })).toBe(true);
     expect(storesItself({ method: 'GET', url: 'https://apply.workable.com/api/v1/jobs/ABC123/form/upload/resume' })).toBe(false);

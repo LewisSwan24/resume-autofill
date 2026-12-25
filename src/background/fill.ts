@@ -2,7 +2,8 @@
 // resume subset and files that answer implies (`frame:fill` or `frame:preview`), merge the reports → store → notify.
 import { browser } from 'wxt/browser';
 import type { FileData } from '../drivers/types';
-import { ATTACHMENT_PROP, isAttachmentKey, isEmptyNeeds, parseFrameNeeds, type AttachmentKey, type FrameNeeds } from '../engine/fieldDeps';
+import { withUploadName } from '../fill/uploadName';
+import { ATTACHMENT_PROP, isAttachmentKey, parseFrameNeeds, type AttachmentKey, type FrameNeeds } from '../engine/fieldDeps';
 import type { FieldReport, FillFilter, FillPreview, FillReport, FramePreview } from '../engine/types';
 import { getFieldKeyDef, type FieldKey } from '../schema/fieldKeys';
 import { sendToFrame, type BgToFrame, type FillRequestResponse } from '../messaging';
@@ -12,9 +13,12 @@ import { isValidPresetId, type MappingPresetId } from '../templates/presets';
 import { VaultLockedError, fileToFileData, getFile, loadProfile } from '../storage';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS, collectFrameReports, collectFrames, listFrameIds, watchFrame, withTimeout } from './frames';
 import { isFieldReport, isFramePreview, isSectionRow, mergeFramePreviews, mergeFrameReports, sameField } from './merge';
-import { buildResumeSubset } from './subset';
+import { withPageAnswers } from '../library/siteAnswers';
+import { buildResumeSubset, nothingFor } from './subset';
 import { isRetryable } from '../fill/report';
 import { clearPreview, loadPreview, loadReport, patchStoredField, patchStoredFields, savePreview, saveReport } from './tabState';
+import { loadApplications } from '../tracker/store';
+import { viaOfPage, withVia } from '../tracker/via';
 import { recordWizardStep, type WizardSessionState } from './wizardSession';
 
 export interface PreviewApproval {
@@ -204,6 +208,7 @@ async function runPreviewInternal(
   deps: FillDeps,
   sensitiveFields?: SensitiveFieldMode,
   answerTemplates?: AnswerTemplates,
+  uploadFileName?: string,
 ): Promise<FillRequestResponse> {
   const runId = crypto.randomUUID();
   const frameIds = await (deps.listFrameIds ?? listFrameIds)(tabId);
@@ -215,7 +220,7 @@ async function runPreviewInternal(
       const payload: FramePayload = {
         runId,
         resume: buildResumeSubset(resume, needs, sensitiveFields ? { sensitiveFields } : {}),
-        files: await loadAttachmentMeta(resume, needs.attachmentKeys, worksFileIds(resume, needs)),
+        files: withUploadName(await loadAttachmentMeta(resume, needs.attachmentKeys, worksFileIds(resume, needs)), resume, uploadFileName),
         ...(presetId ? { presetId } : {}),
         ...(sensitiveFields ? { sensitiveFields } : {}),
         ...(answerTemplates ? { answerTemplates } : {}),
@@ -231,7 +236,7 @@ async function runPreviewInternal(
       prepare: async (frameId) => {
         const needs = parseFrameNeeds(await sendNeeds(tabId, frameId));
         if (!needs) throw new Error('Malformed frame needs');
-        return isEmptyNeeds(needs) ? null : needs;
+        return nothingFor(resume, needs) ? null : needs;
       },
     },
   );
@@ -264,7 +269,6 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
     }
     const rawActive = profile.resumes.find((r) => r.id === profile.activeResumeId) ?? null;
     if (!rawActive) return { ok: false, error: 'no_resume' };
-    const resume = materializeResume(rawActive, profile.resumes);
 
     const presetId = isValidPresetId(profile.settings.mappingPresetId) && profile.settings.mappingPresetId !== 'default'
       ? profile.settings.mappingPresetId
@@ -274,6 +278,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
 
     const tabInfo = await browser.tabs.get(tabId).catch(() => null);
     const tabUrl = typeof tabInfo?.url === 'string' ? tabInfo.url : '';
+    const resume = withPageAnswers(await withPageVia(materializeResume(rawActive, profile.resumes), tabUrl), profile.siteAnswers, tabUrl);
     const expected = deps.expectOrigin;
     if (expected !== undefined && (await tabOrigin(tabId)) !== expected) return { ok: false, error: 'origin_changed' };
     /** Throws before a frame gets resume data if the tab has moved to another site meanwhile. */
@@ -284,7 +289,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
     const pageRecipes = tabUrl ? matchRecipesForPage(allRecipes, tabUrl) : undefined;
 
     if (profile.settings.previewBeforeFill && !deps.forceFill) {
-      return await runPreviewInternal(tabId, resume, presetId, pageRecipes, deps, sensitiveFields, answerTemplates);
+      return await runPreviewInternal(tabId, resume, presetId, pageRecipes, deps, sensitiveFields, answerTemplates, profile.settings.uploadFileName);
     }
 
     const runId = crypto.randomUUID();
@@ -301,7 +306,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
         const payload: FramePayload = {
           runId,
           resume: buildResumeSubset(resume, needs, sensitiveFields ? { sensitiveFields } : {}),
-          files: await loadAttachmentFiles(resume, needs.attachmentKeys, worksFileIds(resume, needs)),
+          files: withUploadName(await loadAttachmentFiles(resume, needs.attachmentKeys, worksFileIds(resume, needs)), resume, profile.settings.uploadFileName),
           ...(filter ? { filter } : {}),
           ...(presetId ? { presetId } : {}),
           ...(sensitiveFields ? { sensitiveFields } : {}),
@@ -319,7 +324,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
         prepare: async (frameId) => {
           const needs = parseFrameNeeds(await sendNeeds(tabId, frameId));
           if (!needs) throw new Error('Malformed frame needs');
-          return isEmptyNeeds(needs) ? null : needs;
+          return nothingFor(resume, needs) ? null : needs;
         },
       },
     );
@@ -362,6 +367,16 @@ export async function retryRequest(tabId: number, deps: FillDeps = {}): Promise<
   return runFillRequest(tabId, { ...deps, forceFill: true, only });
 }
 
+/** Where this job was found and its referral code, when its record says so, stand in for the resume's general answers. */
+async function withPageVia(resume: Resume, url: string): Promise<Resume> {
+  if (!url) return resume;
+  try {
+    return withVia(resume, viaOfPage(await loadApplications(), url));
+  } catch {
+    return resume;
+  }
+}
+
 export interface FillOneInput {
   tabId: number;
   frameId: number;
@@ -395,7 +410,8 @@ export async function fillOneRequest(input: FillOneInput, deps: FillOneDeps = {}
   }
   const raw = profile.resumes.find((r) => r.id === profile.activeResumeId);
   if (!raw) return null;
-  const full = materializeResume(raw, profile.resumes);
+  const tab = await browser.tabs.get(tabId).catch(() => null);
+  const full = await withPageVia(materializeResume(raw, profile.resumes), tab?.url ?? '');
   const needs: FrameNeeds = {
     fieldKeys: attachment ? [] : [fieldKey as FieldKey],
     repeatSections: [],
@@ -407,7 +423,7 @@ export async function fillOneRequest(input: FillOneInput, deps: FillOneDeps = {}
     fieldId,
     fieldKey,
     resume: buildResumeSubset(full, needs, { sensitiveFields: 'fill' }),
-    files: await loadAttachmentFiles(full, needs.attachmentKeys, worksFileIds(full, needs)),
+    files: withUploadName(await loadAttachmentFiles(full, needs.attachmentKeys, worksFileIds(full, needs)), full, profile.settings.uploadFileName),
     ...(answerTemplates ? { answerTemplates } : {}),
   };
   const send = deps.sendFillOne ?? ((t: number, f: number, m: FillOneMessage) => sendToFrame(t, f, m));

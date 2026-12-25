@@ -1,12 +1,17 @@
 // Messaging protocol between content scripts, the background service worker and extension pages.
 // Every message is `{ type: string, ... }`; see docs/plans/2026-11-04-m1-implementation-plan.md §0.5.
 import { browser } from 'wxt/browser';
+import type { TypedValue } from '../editor/typed';
+import type { FrameJobPage } from '../answers/jobPage';
+import type { CheckedBox } from '../answers/pageCheck';
 import type { FrameNeeds } from '../engine/fieldDeps';
 import type { FieldReport, FillFilter, FillPreview, FillReport, FramePreview } from '../engine/types';
 import type { FileData } from '../drivers/types';
 import type { AnswerTemplates, Resume, SensitiveFieldMode, SiteRecipe, SiteRecipeFingerprint } from '../schema';
 import type { MappingPresetId } from '../templates/presets';
 import type { WizardSessionState } from '../background/wizardSession';
+import type { FrameUndo } from '../content/handlers';
+import type { CursorBox, InsertResult } from '../content/cursor';
 import type { InspectorTargetInfo } from '../content/inspector';
 import type { PressResult, StepState } from '../background/autoAdvance';
 
@@ -17,6 +22,8 @@ export type ContentToBg =
   | { type: 'scan:result'; count: number; url: string }
   /** A frame is still filling: it adds entries and fills boxes, which can take longer than a frame's budget. */
   | { type: 'frame:alive' }
+  /** A long answer the applicant is writing; sent only while they have that setting on. */
+  | { type: 'draft:typed'; label: string; text: string }
   | { type: 'inspector:hover'; target: InspectorTargetInfo | null }
   | { type: 'inspector:picked'; url: string; target: InspectorTargetInfo };
 
@@ -27,10 +34,24 @@ export type BgToFrame =
   | { type: 'frame:needs' }
   | { type: 'frame:preview'; runId: string; resume: Resume; files: Record<string, FileData>; presetId?: MappingPresetId; recipes?: SiteRecipe[]; sensitiveFields?: SensitiveFieldMode; answerTemplates?: AnswerTemplates }
   | { type: 'frame:fill'; runId: string; resume: Resume; files: Record<string, FileData>; filter?: FillFilter; presetId?: MappingPresetId; recipes?: SiteRecipe[]; sensitiveFields?: SensitiveFieldMode; answerTemplates?: AnswerTemplates }
+  /** What job the frame describes, read from its text; nothing on the page is changed. */
+  | { type: 'frame:jobPage' }
+  | { type: 'frame:cursor' }
+  /** `origin`: whose page the background took the frame for; another one takes nothing. */
+  | { type: 'frame:insert'; text: string; origin: string }
   | { type: 'frame:focus'; fieldId: string }
+  /** Answers written in this frame's site before, for its empty boxes with the same questions. */
+  | { type: 'frame:restoreDrafts'; origin: string; drafts: { label: string; text: string }[] }
   /** One box by the key the applicant chose for it, with only that key's data. */
   | { type: 'frame:fillOne'; fieldId: string; fieldKey: string; resume: Resume; files: Record<string, FileData>; answerTemplates?: AnswerTemplates }
   | { type: 'frame:apply'; fieldId: string; text?: string; optionLabel?: string; undo?: boolean }
+  /** What some boxes hold now, for the applicant to keep. Read only when they ask. */
+  | { type: 'frame:readFields'; fieldIds: string[] }
+  /** The form as it stands, for the check before sending; read only when the applicant asks. */
+  | { type: 'frame:check' }
+  | { type: 'frame:checkFocus'; id: string }
+  /** Take the last fill back in this frame. */
+  | { type: 'frame:undoFill' }
   | { type: 'frame:captureFingerprint'; fieldId: string }
   /** Top frame: which step is showing and whether it can be left on its own (auto-advance). */
   | { type: 'frame:stepState' }
@@ -51,6 +72,8 @@ export type UiToBg =
   | { type: 'fill:cancelPreview'; tabId: number }
   /** Fill again the boxes of the stored report that failed or were not recognised, and only those. */
   | { type: 'fill:retry'; tabId: number }
+  /** Take the last fill back: boxes the applicant changed since keep what they hold. */
+  | { type: 'fill:undo'; tabId: number }
   /** FAB → background: re-send the current scan:total (the first push can arrive before the FAB listens). */
   | { type: 'scan:query' }
   | { type: 'wizard:query'; tabId?: number }
@@ -60,12 +83,20 @@ export type UiToBg =
   | { type: 'wizard:stopAdvance'; tabId?: number }
   /** FAB → background: what moving on from this step would take, across every frame of the tab. */
   | { type: 'wizard:stepAction' }
+  /** Side panel: the job the tab describes, across its frames. */
+  | { type: 'job:read'; tabId: number }
+  /** Text chosen in the side panel, for the box the applicant was last in. */
+  | { type: 'cursor:insert'; tabId: number; text: string; allowed?: string }
+  | { type: 'draft:restore'; tabId: number }
+  | { type: 'page:check'; tabId: number }
+  | { type: 'page:checkFocus'; tabId: number; frameId: number; id: string }
   | { type: 'inspector:start'; tabId: number }
   | { type: 'inspector:stop'; tabId: number }
   | { type: 'field:focus'; tabId?: number; frameId: number; fieldId: string }
   | { type: 'field:apply'; tabId: number; frameId: number; fieldId: string; text?: string; optionLabel?: string; undo?: boolean }
   /** Fill one box with the resume's answer for a key (the row's own, or a candidate the applicant chose). */
   | { type: 'field:fill'; tabId: number; frameId: number; fieldId: string; fieldKey: string }
+  | { type: 'fields:read'; tabId: number; fields: { frameId: number; fieldId: string }[] }
   | { type: 'field:captureFingerprint'; tabId: number; frameId: number; fieldId: string }
   /** Open the profile page; with a field key (and its source path), at that field's input. */
   | { type: 'ui:openOptions'; fieldKey?: string; source?: string }
@@ -86,6 +117,13 @@ export type BgInbound = ContentToBg | UiToBg;
 
 // ------------------------------------------------------------------ responses
 
+/** `manual`: names of the boxes only the applicant can put back. Null instead: no frame remembers a fill. */
+export interface UndoFillResult {
+  restored: number;
+  manual: string[];
+  addedCards: number;
+}
+
 export interface FillRequestResponse {
   ok: boolean;
   preview?: boolean;
@@ -98,14 +136,29 @@ export interface ResponseMap {
   'fill:commitPreview': FillRequestResponse;
   'frame:needs': FrameNeeds;
   'frame:preview': FramePreview;
+  'frame:jobPage': FrameJobPage;
+  'job:read': FrameJobPage | null;
+  'cursor:insert': InsertResult;
+  'frame:cursor': CursorBox | null;
+  'draft:restore': string[];
+  'frame:check': CheckedBox[];
+  'frame:checkFocus': boolean;
+  'page:check': (CheckedBox & { frameId: number })[] | null;
+  'page:checkFocus': boolean;
+  'frame:restoreDrafts': string[];
+  'frame:insert': boolean;
   'frame:fill': FillReport;
   'field:apply': FieldReport;
   'frame:apply': FieldReport;
   'field:fill': FieldReport;
   'frame:fillOne': FieldReport;
   'fill:retry': FillRequestResponse;
+  'frame:undoFill': FrameUndo | null;
+  'fill:undo': UndoFillResult | null;
   'frame:captureFingerprint': SiteRecipeFingerprint | null;
   'field:captureFingerprint': SiteRecipeFingerprint | null;
+  'frame:readFields': { fieldId: string; value: string }[];
+  'fields:read': TypedValue[];
   'wizard:query': WizardSessionState | null;
   'wizard:autoAdvance': FillRequestResponse;
   'frame:stepState': StepState | null;
@@ -145,6 +198,18 @@ const TYPE_TABLE = {
   'frame:inspectorStop': true,
   'frame:needs': true,
   'frame:preview': true,
+  'frame:jobPage': true,
+  'job:read': true,
+  'cursor:insert': true,
+  'frame:cursor': true,
+  'draft:typed': true,
+  'draft:restore': true,
+  'frame:check': true,
+  'frame:checkFocus': true,
+  'page:check': true,
+  'page:checkFocus': true,
+  'frame:restoreDrafts': true,
+  'frame:insert': true,
   'frame:fill': true,
   'report:updated': true,
   'preview:updated': true,
@@ -154,6 +219,10 @@ const TYPE_TABLE = {
   'frame:apply': true,
   'field:fill': true,
   'frame:fillOne': true,
+  'fields:read': true,
+  'fill:undo': true,
+  'frame:undoFill': true,
+  'frame:readFields': true,
   'field:captureFingerprint': true,
   'frame:captureFingerprint': true,
   'ui:openOptions': true,

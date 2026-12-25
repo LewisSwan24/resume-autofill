@@ -113,6 +113,9 @@ function leftReport(step: FillStep): FieldReport {
 }
 
 /** The file stays out: the page would keep its own copy, which may be older, and we would report it as filled. */
+/** A picture made to fit the page goes in as a .jpg. */
+const holdsEither = (box: Element, held: Parameters<typeof holdsFile>[1], name: string): boolean =>
+  holdsFile(box, held, name) || (/\.(?:png|webp|jpeg)$/i.test(name) && holdsFile(box, held, name.replace(/\.[^.]+$/, '.jpg')));
 const heldFileReport = (step: FillStep): FieldReport => ({ ...leftReport(step), note: 'same_file_held' });
 
 /** A box that already held an answer of its own: left as it is, with the resume's value beside it to compare. */
@@ -323,9 +326,11 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
   // Only a resume the page took can start a read, so only then is the adapter's longer sign window worth waiting.
   let resumeTaken = false;
   let read = false;
+  /** The page still shows another country's code: the applicant's own could not be picked. */
+  let otherCode = false;
   for (const step of steps) {
     const box = controls.get(step.fieldId)?.el;
-    if (step.intent.kind === 'file' && box && adapter?.heldFile && holdsFile(box, adapter.heldFile, step.intent.file.name)) {
+    if (step.intent.kind === 'file' && box && adapter?.heldFile && holdsEither(box, adapter.heldFile, step.intent.file.name)) {
       results.push(heldFileReport(step));
       continue;
     }
@@ -348,9 +353,15 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
       results.push({ ...leftReport(step), outcome: 'filled', observed: now });
       continue;
     }
+    // Beside another country's code the bare number is somebody else's.
+    if (otherCode && step.fieldKey === 'contact.phone' && step.intent.kind === 'text' && !step.intent.text.startsWith('+')) {
+      results.push(leftReport(step));
+      continue;
+    }
     if (step.intent.kind === 'file') uploaded = true;
     const started = performance.now();
     let result = { ...(await runStep(step, controls, doc)), ms: Math.round(performance.now() - started) };
+    if (step.fieldKey === 'contact.phoneCountryCode') otherCode = result.outcome !== 'filled' && /\d/.test(result.observed ?? '');
     opts.onProgress?.();
     // A page that takes the file into a list of its own leaves an empty box, often a new one in place of the old: the
     // list, a render later, says the file went in.
@@ -359,7 +370,7 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
       const name = step.intent.file.name;
       const listed = (): boolean => {
         const live = liveFileBox(box, doc);
-        return live !== null && holdsFile(live, heldFile, name);
+        return live !== null && holdsEither(live, heldFile, name);
       };
       if (await waitFor(listed, { timeout: HELD_FILE_MS, root: doc })) {
         result = { ...result, outcome: 'filled', observed: name };

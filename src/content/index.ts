@@ -4,10 +4,13 @@ import { resolveAdapter } from '../adapters/resolve';
 import { registerAllDrivers } from '../drivers';
 import { scanDocument } from '../engine/scan';
 import { sendToBackground } from '../messaging';
+import { trackCursor } from './cursor';
 import { createFrameHandlers } from './handlers';
 import { idFor } from './ids';
 import { createContentListener } from './listener';
 import { createStepHandlers } from './steps';
+import { createPageChecker } from './pageCheck';
+import { watchTypedDrafts } from './typedDrafts';
 import { createScanWatcher } from './watcher';
 
 export * from './handlers';
@@ -69,7 +72,11 @@ export function startContentScript(doc: Document = document): () => void {
     adapterStep: () => resolveAdapter(doc)?.stepSignature?.(doc) ?? null,
     adapterNext: () => resolveAdapter(doc)?.nextButton,
   });
-  const listener = createContentListener(handlers, steps);
+  const cursor = trackCursor(doc);
+  const drafts = watchTypedDrafts(doc, (draft) => {
+    void sendToBackground({ type: 'draft:typed', ...draft }).catch(() => undefined);
+  });
+  const listener = createContentListener(handlers, steps, cursor, drafts, createPageChecker(doc, idFor));
   browser.runtime.onMessage.addListener(listener);
   watcher.start();
   scan(); // initial scan right away; the observer only reacts to later changes
@@ -77,5 +84,7 @@ export function startContentScript(doc: Document = document): () => void {
     browser.runtime.onMessage.removeListener(listener);
     watcher.stop();
     steps.stop();
+    cursor.stop();
+    drafts.stop();
   };
 }

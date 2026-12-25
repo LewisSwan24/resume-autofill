@@ -1,9 +1,13 @@
 // Frame-side command handlers: fill, focus, apply. Keeps the controls of the last run.
+import { isNeverFill } from '../dictionary/fields';
 import { registerAllDrivers } from '../drivers';
+import { getDriver } from '../drivers/registry';
+import { isSensitiveFieldKey } from '../schema/sensitive';
 import { executeStep, type FillStep } from '../drivers/execute';
 import type { FileData } from '../drivers/types';
 import type { Control, FieldKey, FieldReport, FillFilter, FillReport, FramePreview } from '../engine/types';
 import { applyHighlights, clearHighlights, focusField } from '../fill/highlight';
+import { addedCards, createUndoJournal, type UndoJournal } from '../fill/undo';
 import { fillOneField, highlightRun, runFill, runPreview, type FillPayload, type FillRun, type RunFillOptions } from '../fill/runFill';
 import { collectEvidence } from '../engine/evidence';
 import { captureFieldFingerprint } from '../recipes';
@@ -52,6 +56,13 @@ export interface ApplyRequest {
 const textIn = (el: HTMLElement): string =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '');
 
+/** Field ids put back, those only the applicant can put back, and how many entries the fill added. */
+export interface FrameUndo {
+  restored: string[];
+  manual: string[];
+  addedCards: number;
+}
+
 export interface FrameHandlers {
   /** What this frame could fill (scan only; touches neither the page nor any resume data). */
   needs(): FrameNeeds;
@@ -60,6 +71,10 @@ export interface FrameHandlers {
   focus(fieldId: string): boolean;
   apply(request: ApplyRequest): Promise<FieldReport>;
   fillOne(request: FillOneRequest): Promise<FieldReport>;
+  /** Take the last fill back, box by box. Null when this frame has filled nothing since it loaded. */
+  undoFill?(): FrameUndo | null;
+  /** What these boxes of the last fill hold now. A password, a file and a consent are never read. */
+  read?(fieldIds: readonly string[]): { fieldId: string; value: string }[];
   captureFingerprint?(fieldId: string): SiteRecipeFingerprint | null;
   inspectorStart?(): void;
   inspectorStop?(): void;
@@ -74,6 +89,9 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
   let reports = new Map<string, FieldReport>();
   /** Per box written from the side panel: the text it held and its row before the first such write, for undo. */
   const before = new Map<string, { text: string; report: FieldReport | undefined }>();
+  /** The last fill, then each retry and single box after it. */
+  let journals: UndoJournal[] = [];
+  let cards = 0;
   let busy = 0;
   let filling: Promise<FillReport> | null = null;
 
@@ -121,12 +139,19 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
     if (!retry) {
       clearHighlights();
       before.clear();
+      journals = [];
+      cards = 0;
     }
+    const journal = createUndoJournal(deps.doc);
+    journal.snapshot();
     const result = await run(deps.doc, payload, {
       idFor: deps.idFor,
       ...(filter ? { filter } : {}),
       ...(deps.onProgress ? { onProgress: deps.onProgress } : {}),
     });
+    journal.afterFill(result.controls, result.report.fields);
+    journals.push(journal);
+    cards += addedCards(result.growth ?? []);
     controls = retry ? new Map([...controls, ...result.controls]) : result.controls;
     const rows = result.report.fields.map((f) => [f.fieldId, f] as const);
     reports = retry ? new Map([...reports, ...rows]) : new Map(rows);
@@ -221,6 +246,8 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
       if (filling) await filling.catch(() => undefined);
       enter();
       try {
+        const journal = createUndoJournal(deps.doc);
+        journal.snapshot();
         const { report, control } = await fillOneField(
           deps.doc,
           { resume, files, ...(answerTemplates ? { answerTemplates } : {}) },
@@ -229,6 +256,8 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
           { idFor: deps.idFor },
         );
         if (control) {
+          journal.afterFill(new Map([[fieldId, control]]), [report]);
+          if (journals.length > 0) journals.push(journal);
           controls.set(fieldId, control);
           applyHighlights([{ el: control.el, outcome: report.outcome }]);
         }
@@ -238,6 +267,42 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
       } finally {
         leave();
       }
+    },
+
+    undoFill() {
+      if (busy > 0 || journals.length === 0) return null;
+      const restored = new Set<string>();
+      const manual = new Set<string>();
+      // The latest first, so each finds what it left.
+      for (const journal of journals.reverse()) {
+        const done = journal.restore();
+        done.manual.forEach((id) => manual.add(id));
+        done.restored.forEach((id) => restored.add(id));
+      }
+      const added = cards;
+      journals = [];
+      cards = 0;
+      before.clear();
+      reports.clear();
+      clearHighlights();
+      discard();
+      return { restored: [...restored], manual: [...manual].filter((id) => !restored.has(id)), addedCards: added };
+    },
+
+    read(fieldIds) {
+      registerAllDrivers();
+      return fieldIds.slice(0, 200).flatMap((fieldId) => {
+        const control = controls.get(fieldId);
+        const report = reports.get(fieldId);
+        if (!control || !report || !control.el.isConnected || control.kind === 'file' || control.inputType === 'password') return [];
+        if (/^(?:cc-|current-password|new-password|one-time-code)/.test(control.el.getAttribute('autocomplete') ?? '') || isNeverFill(report.label) || isSensitiveFieldKey(report.fieldKey)) return [];
+        try {
+          const value = getDriver(control)?.read(control)?.trim();
+          return value ? [{ fieldId, value: value.slice(0, 8000) }] : [];
+        } catch {
+          return [];
+        }
+      });
     },
 
     captureFingerprint(fieldId) {

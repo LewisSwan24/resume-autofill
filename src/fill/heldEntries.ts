@@ -16,6 +16,8 @@ const NAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
   awards: ['name'],
   campus: ['organization'],
   certificates: ['name'],
+  papers: ['title'],
+  training: ['name'],
 };
 
 const moduleOf = (section: SectionKey): string => (section === 'internship' ? 'work' : section);

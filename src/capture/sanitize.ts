@@ -225,7 +225,7 @@ export interface ScrubOptions {
 // referees. Bare cities, degrees, majors, skills and titles are left out: they are also the page's own option
 // labels, and scrubbing those would break the sample. A home region is taken as a phrase (province and city,
 // city and district) for the same reason.
-const NAME_KEYS = new Set(['familyName', 'givenName', 'middleName', 'preferredName', 'englishName']);
+const NAME_KEYS = new Set(['familyName', 'givenName', 'middleName', 'preferredName', 'englishName', 'familyNamePinyin', 'givenNamePinyin']);
 const HAN = /\p{Script=Han}/u;
 const RESUME_TERM_KEYS = new Set([
   'idNumber',
@@ -248,7 +248,7 @@ const RESUME_TERM_KEYS = new Set([
 const PERSON_SECTIONS = new Set(['family', 'emergencyContact', 'referees']);
 /** Keys that identify only inside one section. */
 const SECTION_TERM_KEYS: Record<string, string> = { certificates: 'number', projects: 'link' };
-const REGION_KEYS = new Set(['nativePlace', 'studentOrigin', 'household', 'currentLocation', 'address']);
+const REGION_KEYS = new Set(['nativePlace', 'birthPlace', 'studentOrigin', 'household', 'currentLocation', 'address']);
 const HONORIFIC = /^(?:dr|mr|mrs|ms|miss|mx|prof|professor)\.?\s+/i;
 
 /** A date of birth in the forms a page writes it: 1999-04-07, 1999/4/7, 19990407, 1999年4月7日 and so on. */
@@ -322,6 +322,8 @@ export function resumeTerms(resume: unknown): string[] {
       }
     }
     const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+    const [latinFamily, latinGiven] = [str(o.familyNamePinyin), str(o.givenNamePinyin)];
+    if (latinFamily && latinGiven) for (const full of [`${latinFamily} ${latinGiven}`, `${latinGiven} ${latinFamily}`, `${latinFamily}${latinGiven}`]) add(full);
     const family = str(o.familyName);
     if (!family) return;
     if (HAN.test(family)) {

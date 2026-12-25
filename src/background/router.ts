@@ -11,7 +11,11 @@ import { openProfileAt } from '../ui/pages';
 import { cancelPreviewRequest, commitPreviewRequest, fillOneRequest, retryRequest, runFillRequest, type FillOneInput, type PreviewApproval } from './fill';
 import { isSectionRow } from './merge';
 import { frameSaysAlive, listFrameIds } from './frames';
-import { relayApply, relayCaptureFingerprint, relayFocus, type ApplyInput } from './relay';
+import { relayApply, relayCaptureFingerprint, relayFocus, relayRead, relayUndo, type ApplyInput } from './relay';
+import { insertAtCursor } from './cursor';
+import { checkTab, focusChecked } from './pageCheck';
+import { keepTypedDraft, restoreTypedDrafts } from './typedDrafts';
+import { readTabJob } from './jobPage';
 import { loadScanTotal, recordScan } from './tabState';
 import { clearWizardSession, loadWizardSession } from './wizardSession';
 import { readStepAction, startAutoAdvance, stopAutoAdvance } from './advanceRun';
@@ -109,6 +113,31 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
         return false;
       }
 
+      case 'draft:typed': {
+        const { label, text } = message;
+        if (contentTabId === undefined || typeof label !== 'string' || typeof text !== 'string') return false;
+        void keepTypedDraft(contentTabId, isIndex(sender.frameId) ? sender.frameId : 0, label.slice(0, 300), text.slice(0, 8000)).catch(() => undefined);
+        return false;
+      }
+
+      case 'page:check': {
+        if (!fromPage || !isIndex(message.tabId)) return false;
+        checkTab(message.tabId).then(sendResponse, () => sendResponse(null));
+        return true;
+      }
+
+      case 'page:checkFocus': {
+        if (!fromPage || !isIndex(message.tabId) || !isIndex(message.frameId) || typeof message.id !== 'string') return false;
+        focusChecked(message.tabId, message.frameId, message.id).then(sendResponse, () => sendResponse(false));
+        return true;
+      }
+
+      case 'draft:restore': {
+        if (!fromPage || !isIndex(message.tabId)) return false;
+        restoreTypedDrafts(message.tabId).then(sendResponse, () => sendResponse([]));
+        return true;
+      }
+
       case 'scan:query': {
         // Only the FAB (top frame) asks; it missed the first scan:total because it mounts after the scan.
         if (contentTabId === undefined || sender.frameId !== 0) return false;
@@ -139,6 +168,12 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
       case 'fill:retry': {
         if (!fromPage || !isIndex(message.tabId)) return false;
         (deps.retry ?? retryRequest)(message.tabId).then(sendResponse, (e) => sendResponse({ ok: false, error: errorMessage(e) }));
+        return true;
+      }
+
+      case 'fill:undo': {
+        if (!fromPage || !isIndex(message.tabId)) return false;
+        relayUndo(message.tabId).then(sendResponse, () => sendResponse(null));
         return true;
       }
 
@@ -184,6 +219,14 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
           (field) => sendResponse(field ?? undefined),
           () => sendResponse(undefined),
         );
+        return true;
+      }
+
+      case 'fields:read': {
+        const { tabId, fields } = message;
+        if (!fromPage || !isIndex(tabId) || !Array.isArray(fields)) return false;
+        if (!fields.every((f) => typeof f === 'object' && f !== null && isIndex(f.frameId) && typeof f.fieldId === 'string')) return false;
+        relayRead(tabId, fields).then(sendResponse, () => sendResponse([]));
         return true;
       }
 
@@ -237,6 +280,18 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
         if (!isIndex(tabId)) return false;
         (deps.stopAdvance ?? defaultRouterDeps.stopAdvance)?.(tabId);
         return false;
+      }
+
+      case 'job:read': {
+        if (!fromPage || !isIndex(message.tabId)) return false;
+        readTabJob(message.tabId).then(sendResponse, () => sendResponse(null));
+        return true;
+      }
+
+      case 'cursor:insert': {
+        if (!fromPage || !isIndex(message.tabId) || typeof message.text !== 'string' || message.text === '') return false;
+        insertAtCursor(message.tabId, message.text, typeof message.allowed === 'string' ? message.allowed : undefined).then(sendResponse, () => sendResponse({ status: 'none' }));
+        return true;
       }
 
       case 'inspector:start': {

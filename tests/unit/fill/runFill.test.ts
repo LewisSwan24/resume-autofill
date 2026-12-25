@@ -61,6 +61,19 @@ describe('runFill', () => {
     expect(controls.get(report.fields.find((f) => f.label === '姓名')!.fieldId)?.el).toBe(document.getElementById('nm'));
   });
 
+  it('keeps the number off a page that shows another country’s code and does not offer the applicant’s', async () => {
+    const en = createSampleProfile().resumes.find((r) => r.id === 'sample-en')!;
+    const page = (codes: string[]) => `<h2>Contact</h2><label for="cc">Country code</label><select id="cc">${codes.map((c) => `<option>${c}</option>`).join('')}</select><label for="ph">Phone number</label><input id="ph">`;
+    document.body.innerHTML = page(['+1 US - United States', '+44 GB - United Kingdom']);
+    const { report } = await runFill(document, { resume: en, files });
+    expect(value('ph')).toBe('');
+    expect(report.fields.find((f) => f.fieldKey === 'contact.phone')?.outcome).toBe('needs_review');
+    document.body.innerHTML = page(['+1 US - United States', '+61 AU - Australia', '+61 CC - Cocos (Keeling) Islands', '+61 CX - Christmas Island']);
+    await runFill(document, { resume: en, files });
+    expect(value('cc')).toBe('+61 AU - Australia');
+    expect(value('ph')).not.toBe('');
+  });
+
   it('leaves an unrecognised field (verification code) empty and reports it unmatched', async () => {
     mount();
     const { report } = await runFill(document, { resume: zh, files });

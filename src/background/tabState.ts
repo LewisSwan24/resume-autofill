@@ -29,6 +29,10 @@ export function saveReport(tabId: number, report: FillReport): Promise<void> {
   return exclusive(() => browser.storage.session.set({ [reportKey(tabId)]: report }));
 }
 
+export function clearReport(tabId: number): Promise<void> {
+  return exclusive(() => browser.storage.session.remove(reportKey(tabId)));
+}
+
 export async function loadPreview(tabId: number): Promise<FillPreview | null> {
   const key = previewKey(tabId);
   const stored = await browser.storage.session.get(key);

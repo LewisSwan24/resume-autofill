@@ -1,7 +1,10 @@
 // Background wiring: listeners are registered synchronously (required for MV3 service workers).
 import { browser } from 'wxt/browser';
 import { seedSamplesIfEmpty } from './seed';
+import { registerReminders } from './reminders';
 import { createRouter, type BgSender } from './router';
+import { forgetNextBox } from './nextBox';
+import { registerShortcuts } from './shortcuts';
 import { clearTabState } from './tabState';
 import { clearWizardSession, handleWizardNavigation } from './wizardSession';
 import { WELCOME_PAGE, openExtensionPage } from '../ui/pages';
@@ -10,6 +13,7 @@ export * from './fill';
 export * from './frames';
 export * from './merge';
 export * from './relay';
+export * from './reminders';
 export * from './router';
 export * from './seed';
 export * from './tabState';
@@ -28,6 +32,9 @@ export function registerBackground(): void {
     openExtensionPage(WELCOME_PAGE);
   });
 
+  registerReminders();
+  registerShortcuts();
+
   const router = createRouter();
   browser.runtime.onMessage.addListener(
     (message: unknown, sender: BgSender, sendResponse: (response?: unknown) => void) =>
@@ -44,5 +51,6 @@ export function registerBackground(): void {
   browser.tabs.onRemoved.addListener((tabId) => {
     void clearTabState(tabId).catch(() => undefined);
     void clearWizardSession(tabId).catch(() => undefined);
+    forgetNextBox(tabId);
   });
 }

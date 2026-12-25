@@ -1,4 +1,6 @@
-// Shared title cleaning and company guessing from page title / host. Pure.
+// Shared title cleaning and company guessing from page title / address. Pure.
+import { companyFromAddress, systemOf } from '../sites/systems';
+
 const MAX_TITLE = 80;
 
 export function cleanTitle(title: string): string {
@@ -37,21 +39,6 @@ const SUFFIXES = [
 const ORG_WORDS = /公司|集团|银行|科技|证券|保险|研究院|大学|医院|inc|corp|ltd|group|bank/i;
 const POSITION_WORDS = /产品经理|工程师|设计师|管培生|实习生|intern|engineer|manager/i;
 
-const ATS_HOSTS = [
-  'mokahr.com',
-  'zhiye.com',
-  'hotjob.cn',
-  'feishu.cn',
-  'jobs.feishu.cn',
-  'myworkdayjobs.com',
-  'greenhouse.io',
-  'lever.co',
-  'smartrecruiters.com',
-  'zhaopin.com',
-  '51job.com',
-  'liepin.com',
-];
-
 const HOST_PREFIXES = /^(www|jobs|careers|campus|hr|job|zhaopin)\./;
 const PUBLIC_SUFFIXES = [
   '.com.cn', '.net.cn', '.org.cn', '.edu.cn', '.gov.cn', '.co.uk', '.com.hk',
@@ -68,12 +55,26 @@ function stripSuffixes(segment: string): string {
   }
 }
 
-function fromTitle(title: string): string {
+/** A post is 数据分析师招聘; only a company has a 招聘官网. */
+const COMPANY_PAGE = /(?:官网|校园招聘|校招|社会招聘|社招)$/;
+const HAN = /\p{Script=Han}/u;
+const letters = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** `named`: the company as the address has it. The title has it in better shape, when it has it at all. */
+function fromTitle(title: string, named: string): string {
   const segments = cleanTitle(title).split(SEPARATORS).map((s) => s.trim()).filter((s) => s !== '');
   const stripped = segments.map((s) => ({ before: s, after: stripSuffixes(s) })).filter((s) => s.after !== '');
+  const key = letters(named);
+  if (key.length >= 2) {
+    const same = stripped.map((s) => s.after.replace(/^.*\b(?:at|@)\s+/i, '')).find((s) => letters(s).startsWith(key) || (letters(s).length >= 4 && key.startsWith(letters(s))));
+    if (same) return same;
+  }
   const org = stripped.find((s) => ORG_WORDS.test(s.after));
   if (org) return org.after;
   const changed = stripped.find((s) => s.after !== s.before);
+  // 字节跳动招聘官网 on jobs.bytedance.com: the name as the page writes it.
+  if (named && changed && COMPANY_PAGE.test(changed.before) && HAN.test(changed.after) && !HAN.test(named)) return changed.after;
+  if (named) return named;
   if (changed) return changed.after;
   const plain = stripped
     .map((s) => s.after)
@@ -89,7 +90,8 @@ function fromHost(rawHost: string): string {
     .replace(/^([^:]*):\d+$/, '$1')
     .replace(/\.$/, '');
   if (!host || host.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return '';
-  if (ATS_HOSTS.some((ats) => host === ats || host.endsWith(`.${ats}`))) return '';
+  // The address of a recruitment system names the system, not the company.
+  if (systemOf(host)) return '';
   while (HOST_PREFIXES.test(host) && host.split('.').length > 2) host = host.replace(HOST_PREFIXES, '');
   const suffix = PUBLIC_SUFFIXES.find((s) => host.endsWith(s) && host.length > s.length);
   if (suffix) host = host.slice(0, -suffix.length);
@@ -97,7 +99,18 @@ function fromHost(rawHost: string): string {
   return labels.at(-1) ?? '';
 }
 
-export function guessCompany(title: string | undefined, host: string): string {
-  const named = title === undefined ? '' : fromTitle(title);
-  return cleanTitle(named || fromHost(host));
+/** `address` may be the page's full address or just its host; only the full one can name the company in its path. */
+export function guessCompany(title: string | undefined, address: string): string {
+  const named = companyFromAddress(address);
+  const host = /^https?:/i.test(address) ? hostOf(address) : address;
+  const known = title === undefined ? named : fromTitle(title, named) || named;
+  return cleanTitle(known || fromHost(host));
+}
+
+function hostOf(address: string): string {
+  try {
+    return new URL(address).host;
+  } catch {
+    return '';
+  }
 }

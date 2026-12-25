@@ -37,8 +37,10 @@ describe('guessCompany', () => {
   });
 
   it('applicant-tracking hosts give no name', () => {
-    for (const host of ['app.mokahr.com', 'example.zhiye.com', 'jobs.feishu.cn', 'example.wd1.myworkdayjobs.com', 'boards.greenhouse.io', 'jobs.lever.co'])
+    for (const host of ['app.mokahr.com', 'jobs.feishu.cn', 'boards.greenhouse.io', 'jobs.lever.co'])
       expect(guessCompany(undefined, host)).toBe('');
+    // A tenant's own part of the address does name the company.
+    expect(guessCompany(undefined, 'example.zhiye.com')).toBe('example');
     expect(guessCompany('示例科技校园招聘', 'app.mokahr.com')).toBe('示例科技');
   });
 

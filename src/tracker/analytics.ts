@@ -1,4 +1,5 @@
 // Pure offline Application Tracker funnel analytics, Variant A/B conversion comparison, and SLA aging reminders.
+import { hasEnded, stageOf } from './ending';
 import type { ApplicationRecord } from './schema';
 
 export const STALE_APPLICATION_DAYS = 14;
@@ -67,8 +68,10 @@ export function computeTrackerAnalytics(
   for (const rec of records) {
     reachedWish++;
     const isOffer = rec.outcome === 'offer';
-    const isInterview = rec.status === 'interview' || isOffer;
-    const isSubmitted = rec.status === 'submitted' || isInterview || (rec.status === 'closed' && rec.outcome === 'rejected');
+    // A no after an interview still got that far.
+    const reached = hasEnded(rec) ? stageOf(rec) : null;
+    const isInterview = rec.status === 'interview' || isOffer || reached === 'interview' || reached === 'later' || reached === 'offer';
+    const isSubmitted = rec.status === 'submitted' || isInterview || reached !== null;
     const isFilling = rec.status === 'filling' || isSubmitted;
 
     if (isFilling) reachedFilling++;

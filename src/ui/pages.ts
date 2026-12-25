@@ -30,6 +30,11 @@ export function openProfileAt(target: ProfileTarget | null): void {
   browser.storage.session.set({ [PROFILE_FOCUS_KEY]: request }).then(openProfilePage, openProfilePage);
 }
 
+/** Open one application in the list on the profile page. */
+export function openApplicationRecord(id: string): void {
+  browser.tabs.create({ url: browser.runtime.getURL(`/options.html#tracker/${encodeURIComponent(id)}`) }).catch(() => undefined);
+}
+
 /** Open one of the extension's pages in a new tab. */
 export function openExtensionPage(page: ExtensionPage): void {
   browser.tabs.create({ url: browser.runtime.getURL(page) }).catch(() => undefined);

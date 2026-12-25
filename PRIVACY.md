@@ -17,7 +17,14 @@ are free and open source. Neither has a server, an account, analytics or ads.
 **Where your data lives.** Resumes and settings are kept in the browser's own extension storage
 (`chrome.storage.local`), attachments in the extension's IndexedDB, both inside your browser profile. You can lock
 them with a password of your own (Encrypted Storage Vault: AES-256-GCM, key derived with PBKDF2-SHA256). The key is
-cleared after a time without use.
+cleared after a time without use. Cover letters, notes and interview records are encrypted with them; the rest of the
+application list (company, job, dates, job description) is not, so that reminders still work while the vault is locked.
+The extension also keeps recent earlier versions of each resume, on this computer only, so that you can go back.
+
+If you turn on "Keep long answers as I write", the long answers you type by hand on application pages you have filled
+are kept too, on this computer only and for seven days, so that a page that times out does not lose them. It is off
+until you turn it on. Questions about passwords, identity papers and bank details are left out. With the vault on they
+are held only in the browser's memory, and go when it closes.
 
 **What goes over the network.** The scripts that run in web pages and in the background make no network requests.
 The extension's own pages may connect to one address only: a local Ollama on `127.0.0.1:11434` or
@@ -38,6 +45,8 @@ Next is pressed.
 | `storage`, `unlimitedStorage` | To keep your resumes and attachments in the browser. Attachments can be larger than the default quota. |
 | `sidePanel` | To show the side panel with the fill report. |
 | `webNavigation` | To find the frames of a page, so forms inside embedded frames can be filled too. |
+| `alarms` | To update the number on the toolbar icon and give the reminders you turned on. |
+| `notifications` (optional) | Asked for only when you turn on reminders in the application list. The browser shows them on this computer, with the company and the job. |
 | Access to all sites | Application forms are on thousands of different sites. The extension looks at a page's form fields to count what it can fill, and writes into them only when you press Fill. |
 
 ## Android app

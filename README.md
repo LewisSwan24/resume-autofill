@@ -40,9 +40,25 @@ Open `resume-autofill-<version>-android.apk` on the phone and allow the install.
 - Campus portals in China: Beisen, Tencent, ByteDance and Nowcoder.
 - Applicant tracking systems: PageUp, SmartRecruiters and SuccessFactors.
 
-Other sites go through the general engine. It handles plain HTML forms, Ant Design, Element Plus, `react-select` and common dropdowns and button groups.
+**Known by address, filled by the general rules, not yet checked on a real page**
+
+- In China: Dayee, Gllue, MoSeeker, Zhaopin, 51job, YingJieSheng, Liepin, BOSS Zhipin, Lagou, Shixiseng, Guopin and NCSS.
+- Elsewhere: iCIMS, Taleo, Avature, Dayforce, UKG, Eightfold, Phenom, BrassRing, Cornerstone, ADP and others. The extension's help page has the full list.
+
+Other sites go through the general engine. It handles plain HTML forms, Ant Design, Element Plus, `react-select` and common dropdowns and button groups. Dropdowns from Arco, Semi, TDesign, Naive UI, iView, layui, Select2, Chosen, bootstrap-select, Vant and Ant Design Mobile are supported from those libraries' published source, and have not been tried on a real application page.
 
 To check it, real application pages are recorded once, replayed offline and filled with a made-up resume. On 17 December 2026 that was 31 pages from 20 platforms. It filled 560 of the 574 boxes it should, got none wrong, and left alone all 293 that should stay empty.
+
+## Besides filling
+
+- **Applications.** A list of what you applied for, with deadlines, tests and interviews, reminders, and a calendar or table export. A list you keep in Excel can be brought in, and so can a group message with several jobs. Paste a recruitment e-mail and its time and link become a date, or a rejection or offer updates the record. Jobs can be added from a careers page that lists them, or from a job message pasted whole.
+- **Writing.** Cover letters, interview sheets and e-mails start from what your resume and the application say. You change them and send them yourself. Written answers are kept for the next similar question, and so is what you filled in by hand, if you say so.
+- **Your resume on paper.** Six templates, with your own order, size, colour and photo, saved as Word or PDF. A proofreader points out dates, wording and gaps, and the Chinese and English versions can be checked against each other. JSON Resume files can be read and written, and the data LinkedIn lets you download can be read in.
+- **The job beside your resume.** What a job asks for, such as a degree, a major, days a week or work rights, is set next to what your resume says. Where the resume is silent, one press answers it. A resume can be tailored to a job as a version that keeps only what differs, and any two versions can be compared.
+- **Between devices.** Resumes and applications sync over your own network or through an encrypted file. A single application can go to the phone as a QR code or a short text.
+- **Offers.** Note down what each one gives and see them side by side.
+
+All of it stays on your device, like the resume.
 
 ## On your phone
 

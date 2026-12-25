@@ -1,9 +1,11 @@
 // Help page (使用说明): how filling works, what each side-panel status means, supported sites, privacy, common problems.
 // Opened from the side panel toolbar, the options page header and the welcome page. Statuses are drawn from the same
 // table as the side panel (src/ui/status.ts), so a new outcome cannot be missing here without a type error.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { browser } from 'wxt/browser';
 import type { Outcome } from '../../src/engine/types';
-import { useT, type MessageKey } from '../../src/i18n';
+import { useLanguage, useT, type MessageKey } from '../../src/i18n';
+import { RECRUITMENT_SYSTEMS, systemName, type SystemStatus } from '../../src/sites/systems';
 import { Icon } from '../../src/ui/Icon';
 import { LanguageToggle } from '../../src/ui/LanguageToggle';
 import { openProfilePage } from '../../src/ui/pages';
@@ -18,6 +20,8 @@ import '../../src/ui/docPage.css';
 const SECTIONS = [
   { id: 'how', title: 'help.how.title' },
   { id: 'statuses', title: 'help.status.title' },
+  { id: 'more', title: 'help.more.title' },
+  { id: 'shortcuts', title: 'help.shortcuts.title' },
   { id: 'sites', title: 'help.sites.title' },
   { id: 'privacy', title: 'help.privacy.title' },
   { id: 'faq', title: 'help.faq.title' },
@@ -36,8 +40,55 @@ const STATUS_TEXT: Record<Outcome, MessageKey> = {
 };
 
 /** The manifest's permissions, each with what it is for (the stores ask the same). */
-const PERMISSIONS = ['help.privacy.perm.storage', 'help.privacy.perm.sidePanel', 'help.privacy.perm.webNavigation', 'help.privacy.perm.allSites'] as const;
+const PERMISSIONS = ['help.privacy.perm.storage', 'help.privacy.perm.sidePanel', 'help.privacy.perm.webNavigation', 'help.privacy.perm.alarms', 'help.privacy.perm.notifications', 'help.privacy.perm.allSites'] as const;
+const MORE = ['help.more.import', 'help.more.keep', 'help.more.tracker', 'help.more.jobs', 'help.more.asks', 'help.more.via', 'help.more.mail', 'help.more.write', 'help.more.library', 'help.more.stories', 'help.more.offers', 'help.more.templates', 'help.more.check', 'help.more.drafts', 'help.more.times', 'help.more.pack', 'help.more.pick'] as const satisfies readonly MessageKey[];
 const FAQ = ['button', 'missed', 'wrong', 'file', 'stale', 'language'] as const;
+
+const SITE_GROUPS: readonly { status: SystemStatus; title: MessageKey }[] = [
+  { status: 'recorded', title: 'help.sites.recorded' },
+  { status: 'adapted', title: 'help.sites.adapted' },
+  { status: 'general', title: 'help.sites.byRules' },
+];
+
+/** Every recruitment system the app knows, under how far it has been tried there. */
+function SiteLists() {
+  const t = useT();
+  const language = useLanguage();
+  return (
+    <>
+      {SITE_GROUPS.map(({ status, title }) => (
+        <div key={status}>
+          <h3 className="raf-doc-h3">{t(title)}</h3>
+          <p>
+            {RECRUITMENT_SYSTEMS.filter((s) => s.status === status)
+              .map((s) => systemName(s, language))
+              .join(language === 'zh' ? '、' : ', ')}
+          </p>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** The keys as they are now: the applicant may have changed them, or the browser dropped one that was taken. */
+function Shortcuts() {
+  const t = useT();
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  useEffect(() => {
+    void browser.commands
+      ?.getAll?.()
+      .then((all) => setKeys(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))))
+      .catch(() => undefined);
+  }, []);
+  return (
+    <>
+      <p>{t('help.shortcuts.fill', { keys: keys['fill-page'] || t('help.shortcuts.none') })}</p>
+      <p>{t('help.shortcuts.panel', { keys: keys['open-panel'] || t('help.shortcuts.none') })}</p>
+      <p>{t('help.shortcuts.next', { keys: keys['next-box'] || t('help.shortcuts.none') })}</p>
+      <p className="raf-doc-muted">{t('help.shortcuts.change')}</p>
+    </>
+  );
+}
 
 function Section({ id, children }: { id: SectionId; children: ReactNode }) {
   const t = useT();
@@ -113,14 +164,22 @@ export default function App() {
           </ul>
         </Section>
 
+        <Section id="more">
+          <ul>
+            {MORE.map((key) => (
+              <li key={key}>{t(key)}</li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section id="shortcuts">
+          <Shortcuts />
+        </Section>
+
         <Section id="sites">
           <p>{t('help.sites.lead')}</p>
-          <ul className="raf-doc-list">
-            <li>{t('help.sites.moka')}</li>
-            <li>{t('help.sites.beisen')}</li>
-            <li>{t('help.sites.feishu')}</li>
-          </ul>
-          <p>{t('help.sites.generic')}</p>
+          <SiteLists />
+          <p>{t('help.sites.widgets')}</p>
           <p className="raf-doc-muted">{t('help.sites.unknown')}</p>
         </Section>
 

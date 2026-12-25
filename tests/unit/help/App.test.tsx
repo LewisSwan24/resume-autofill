@@ -25,16 +25,17 @@ async function renderHelp(profile: Profile = makeProfile()) {
   return view;
 }
 
-const SECTIONS = ['How filling works', 'What the statuses mean', 'Supported sites', 'Privacy', 'Troubleshooting'];
+const SECTIONS = ['How filling works', 'What the statuses mean', 'What it does besides filling', 'Keyboard shortcuts', 'Supported sites', 'Privacy', 'Troubleshooting'];
 const section = (name: string) => screen.getByRole('region', { name });
 
 beforeEach(() => {
   fakeBrowser.reset();
+  vi.spyOn(fakeBrowser.commands, 'getAll').mockImplementation((async () => [{ name: 'fill-page', shortcut: 'Alt+Shift+F' }]) as never);
   setLanguage('en');
 });
 afterEach(() => {
-  vi.restoreAllMocks();
   cleanup();
+  vi.restoreAllMocks();
   setLanguage('en');
 });
 
@@ -88,9 +89,10 @@ describe('Help page', () => {
     const privacy = section('Privacy');
     expect(privacy.textContent).toMatch(/make no network requests/);
     const permissions = within(privacy).getAllByRole('listitem').map((li) => li.textContent ?? '');
-    expect(permissions).toHaveLength(4);
+    expect(permissions).toHaveLength(6);
     expect(permissions[0]).toMatch(/^storage, unlimitedStorage: /);
-    expect(permissions[3]).toMatch(/^Access to all sites: /);
+    expect(permissions.some((x) => /^Access to all sites: /.test(x))).toBe(true);
+    expect(permissions.some((x) => /^notifications \(optional\): /.test(x))).toBe(true);
     const full = within(privacy).getByRole('link', { name: 'Full privacy policy' });
     expect(full.getAttribute('href')).toBe('https://github.com/LewisSwan24/resume-autofill/blob/main/PRIVACY.md');
     expect(full.getAttribute('target')).toBe('_blank');

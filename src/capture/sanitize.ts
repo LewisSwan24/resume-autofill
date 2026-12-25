@@ -76,7 +76,9 @@ function endsName(escape: string): boolean {
   return !/[\w.+-]/.test(ch);
 }
 const ASSET_SUFFIX = /\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|mjs|map|woff2?|ttf|json|html?)$/i;
-const EMAIL_PLACEHOLDER = /^redacted-\d+@example\.invalid$/i;
+// Not anchored at the start: a local part longer than 64 characters is matched by its last 64 only, and the front
+// it leaves behind runs straight into the placeholder.
+const EMAIL_PLACEHOLDER = /redacted-\d+@example\.invalid$/i;
 
 // A key starts where a run of letters starts: a key found further in is found from the run's start too, and a run
 // read from every point of it takes time growing with its length squared.

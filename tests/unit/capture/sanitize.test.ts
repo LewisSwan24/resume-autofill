@@ -43,6 +43,16 @@ describe('Scrubber.text', () => {
     expect(findings.map((f) => f.kind)).toEqual(expect.arrayContaining(['email', 'phone']));
   });
 
+  // Ashby's job page carries an id longer than an address's 64-character local part, joined by an @ to a domain.
+  // Only its last 64 characters are taken as the address; the front stays, and must not turn the placeholder
+  // into an address the audit then reports.
+  it('passes its own audit when an address has a local part longer than 64 characters', () => {
+    const text = `x="i-${'a1b2'.repeat(25)}@corp.example"`;
+    const out = new Scrubber().text(text);
+    expect(out).not.toContain('corp.example');
+    expect(auditText(out, 'page')).toEqual([]);
+  });
+
   it('replaces addresses that follow one another with only a dash between them', () => {
     const out = new Scrubber().text('a@b-corp.example-c@d-corp.example');
     expect(out).not.toMatch(/corp\.example/);

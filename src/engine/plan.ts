@@ -1,5 +1,10 @@
 // Plan: turn contexts + classifications + resume into fill steps, reports for everything that will not
 // be filled, and the number of cards each repeated section needs.
+import { askKey } from '../library/askKey';
+import { rightsAskedNear } from './rightsCountry';
+import { ASKED_OF_RESUME, answerFromResume, askedOfResume } from './askedOfResume';
+import { askedWithUnit } from './unitBeside';
+import { OWN_ANSWER_KEY, oneOfAKind, ownAnswer } from './ownAnswers';
 import {
   draftLongText, isDraftKind, langOf, lengthLimitOf, longTextKindOf, type JobContext, type TemplateLang, type Templates,
 } from '../answers';
@@ -16,6 +21,7 @@ import { everySkill } from './allSkills';
 import { FILL_THRESHOLD, REVIEW_THRESHOLD } from './classify';
 import { schoolingAt } from './schoolingOptions';
 import type { Classification, FieldContext, FieldKey, FieldReport, SectionKey } from './types';
+import { languageOf } from './languageAsked';
 import { classYearOf, entryCount, everyEnglishTest, resolveValue, toIntent } from './values';
 
 export type { FillStep };
@@ -49,6 +55,9 @@ export function fieldKeyLabel(key: FieldKey, locale: Locale): string {
 }
 
 const UNNAMED_REQUIRED = { 'zh-CN': '未命名的必填项', 'en-AU': 'Required field with no name' };
+
+/** What was asked, whole: the country, the unit or the year may be its last words, which a row's label cuts off. */
+const askedInFull = (ctx: FieldContext, shown: string): string => ctx.evidence[0]?.text.slice(0, 400) ?? shown;
 
 const MAX_REPORT_LABEL = 80;
 /** A row is named by a label. All there may be to name it by is a passage, and a row does not show a passage. */
@@ -102,6 +111,12 @@ export function planFill(
   const steps: FillStep[] = [];
   const reports: FieldReport[] = [];
   let skillsInOneBox = false;
+  let once: ReadonlySet<string> | undefined;
+  const asking = contexts.map((c, i) => ({ key: classifications[i]?.fieldKey ?? null, // An answer such as "Australian citizen" says the country as well as the question would.
+    label: [c.evidence[0]?.text ?? '', ...(c.control.options ?? []).slice(0, 20).map((o) => o.label)].join(' ') }));
+  /** Worked out only when there is an answer to give. */
+  const onlyOnes = (): ReadonlySet<string> =>
+    (once ??= resume.customAnswers.length === 0 ? new Set() : oneOfAKind(contexts.flatMap((c, i) => (c.evidence.length > 0 && classifications[i] ? [baseReport(c, classifications[i], resume.locale).label] : []))));
 
   contexts.forEach((ctx, i) => {
     const cls = classifications[i];
@@ -121,7 +136,7 @@ export function planFill(
         section: cls.section,
         hasInternshipSection,
         files,
-        askedAs: report.label,
+        askedAs: askedInFull(ctx, report.label),
         ...(opts.now ? { now: opts.now } : {}),
         ...(opts.presetId ? { presetId: opts.presetId } : {}),
         ...(opts.pageTitle ? { pageTitle: opts.pageTitle } : {}),
@@ -152,6 +167,11 @@ export function planFill(
     }
     const def = cls.fieldKey ? getFieldKeyDef(cls.fieldKey) : undefined;
     if (!cls.fieldKey || !def || cls.confidence < REVIEW_THRESHOLD - EPS) {
+      const intent = !ctx.group && onlyOnes().has(askKey(report.label)) ? ownAnswer(report.label, ctx.control, resume) : null;
+      if (intent) {
+        steps.push({ fieldId: ctx.control.id, fieldKey: OWN_ANSWER_KEY, intent, confidence: 1, source: OWN_ANSWER_KEY, label: report.label, section: cls.section });
+        return;
+      }
       reports.push({ ...report, fieldKey: null });
       return;
     }
@@ -194,15 +214,30 @@ export function planFill(
       }
     }
 
+    if (ASKED_OF_RESUME.has(cls.fieldKey)) {
+      // The applicant's own answer to this very question goes before one worked out.
+      const own = onlyOnes().has(askKey(report.label)) ? ownAnswer(report.label, ctx.control, resume) : null;
+      const asked = own ? null : askedOfResume(ctx.evidence[0]?.text ?? '');
+      const answer = asked ? answerFromResume(asked, resume, localDay(opts.now ?? new Date())) : null;
+      const intent = own ?? (answer ? toIntent(def, answer.raw, ctx.control, resume.locale, {}) : null);
+      if (intent) steps.push({ fieldId: ctx.control.id, fieldKey: own ? OWN_ANSWER_KEY : cls.fieldKey, intent, confidence: own ? 1 : cls.confidence, source: own ? OWN_ANSWER_KEY : answer!.source, label: report.label, section: cls.section });
+      // The resume does not say: a question like any other the page has.
+      else reports.push({ ...report, fieldKey: null });
+      return;
+    }
+
+    const askedAs = askedWithUnit(askedInFull(ctx, report.label), cls.fieldKey, ctx);
     const resolved =
       cls.fieldKey === 'contact.inNamedCountry'
         ? inNamedCountry(ctx, resume)
-        : resolveValue(cls.fieldKey, resume, entryIndex, askedOnItsOwn(ctx, cls) ? 'other' : cls.section, {
+        : resolveValue(meantBy(cls.fieldKey, report.label, classifications), resume, entryIndex, askedOnItsOwn(ctx, cls) ? 'other' : cls.section, {
             hasInternshipSection,
-            askedAs: report.label,
+            askedAs,
+            ...rightsNear(asking, i),
             ...(ctx.sectionNote ? { sectionNote: ctx.sectionNote } : {}),
+            ...(ctx.sectionTitle ? { sectionTitle: ctx.sectionTitle } : {}),
             ...(opts.now ? { now: opts.now } : {}),
-            ...classYearFor(report.label, opts.pageTitle),
+            ...classYearFor(askedInFull(ctx, report.label), opts.pageTitle),
             ...(opts.sensitiveFields ? { sensitiveFields: opts.sensitiveFields } : {}),
           });
     if (!resolved) {
@@ -225,9 +260,12 @@ export function planFill(
     const intent = toIntent(def, resolved.raw, ctx.control, resume.locale, {
       files,
       home: resume.contact.address,
+      ...(cls.fieldKey === 'jobIntention.salaryMin' && resolved.raw === resume.jobIntention.salaryMin && resume.jobIntention.salaryMax !== null ? { salaryTop: resume.jobIntention.salaryMax } : {}),
       dialCode: resume.contact.phoneCountryCode.trim(),
       genderAnswer: resume.diversity.genderAnswer,
-      askedAs: report.label,
+      rights: resume.workRights.status,
+      english: resume.languages.find((l) => languageOf(l) === 'en' && l.proficiency)?.proficiency ?? null,
+      askedAs,
       schooling: schoolingAt(resume, resolved.source),
       ...(opts.presetId ? { presetId: opts.presetId } : {}),
       presetCtx: { resume, ...(opts.pageTitle ? { pageTitle: opts.pageTitle } : {}), ...(opts.pageUrl ? { pageUrl: opts.pageUrl } : {}) },
@@ -277,7 +315,18 @@ export function planFill(
   return { steps, reports, cardDemand: demand };
 }
 
+/** 中文名 beside 中文姓 is the given name; alone it is the whole name. */
+const meantBy = (key: FieldKey, label: string, page: readonly Classification[]): FieldKey =>
+  key === 'basics.givenName' && /^\s*(?:\d{1,2}\s*[.、．)）]\s*)?(?:请问)?(?:(?:您|你)的)?(?:中文名|名字|中文名字)(?:是什么)?\s*[:：*＊?？]*\s*$/.test(label) && !page.some((c) => c.fieldKey === 'basics.familyName') ? 'basics.fullName' : key;
+
+const localDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /** The class the question or the page names (2026届), for 应届/往届. */
+function rightsNear(asking: { key: string | null; label: string }[], i: number): { rightsNear?: string } {
+  const near = rightsAskedNear(asking, i);
+  return near ? { rightsNear: near } : {};
+}
+
 function classYearFor(label: string, pageTitle = ''): { classYear?: number } {
   const year = classYearOf(label) ?? classYearOf(pageTitle);
   return year ? { classYear: year } : {};
@@ -327,7 +376,7 @@ function cardDemand(
 }
 
 const ARRAY_SECTIONS: ReadonlySet<SectionKey> = new Set<SectionKey>([
-  'education', 'work', 'internship', 'projects', 'works', 'campus', 'awards', 'languages', 'certificates', 'skills',
+  'education', 'work', 'internship', 'projects', 'works', 'papers', 'training', 'campus', 'awards', 'languages', 'certificates', 'skills',
   'family', 'referees',
 ]);
 const isArraySection = (s: SectionKey) => ARRAY_SECTIONS.has(s);

@@ -296,10 +296,8 @@ describe('matchOption: free text values', () => {
 });
 
 describe('matchOption: ambiguity, none, placeholders', () => {
-  it('two options that say the value are ambiguous, and two that say more are neither', () => {
-    const r = matchOption(null, '计算机', opts('计算机专业', '1. 计算机', '软件工程'));
-    expect(r.status).toBe('ambiguous');
-    if (r.status === 'ambiguous') expect(r.candidates).toEqual([0, 1]);
+  it('the option that is the value beats one with its kind added, and two that say more are neither', () => {
+    expect(pick(null, '计算机', opts('计算机专业', '1. 计算机', '软件工程'))).toBe('1. 计算机');
     expect(pick(null, '计算机', opts('计算机科学', '计算机技术', '软件工程'))).toBe('none');
   });
   it('containment below length ratio 0.5 is not accepted', () => {

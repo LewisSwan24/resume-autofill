@@ -18,9 +18,14 @@ describe('FIELD_SYNONYMS coverage', () => {
     expect(FIELD_SYNONYMS['contact.phoneFull']).toBeDefined();
   });
 
+  const ONE_WORD = new Set(['questions.bloodType', 'education.degreeNumber', 'family.age']);
   it('every key has >= 3 synonyms in total, with both zh and en entries', () => {
     for (const { key } of FIELD_KEYS) {
       const e = FIELD_SYNONYMS[key]!;
+      // Read from the question itself (askedOfResume.ts, certificateAsked.ts): the words are only a name for the report.
+      if (/\.(?:asked|askedYears|dayTime|named)$/.test(key)) continue;
+      // 血型, 年龄 and a degree number have no second word on one side.
+      if (ONE_WORD.has(key)) continue;
       expect(e.zh.length + e.en.length, key).toBeGreaterThanOrEqual(3);
       expect(e.zh.length, `${key} zh`).toBeGreaterThanOrEqual(2);
       expect(e.en.length, `${key} en`).toBeGreaterThanOrEqual(2);

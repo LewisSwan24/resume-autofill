@@ -3,6 +3,8 @@
 // the drivers (Tasks 15/16) use the remaining selectors. Selector values other than
 // `root` are best-effort hints that the driver tasks may refine.
 import type { ControlKind, UiLib } from '../engine/types';
+import { isPopupDateRange, POPUP_DATES, POPUP_LISTS } from './popupSpecs';
+import { asksSheetDate, asksSheetPlace, SHEET_ROOT, SHEETS } from './sheetSpecs';
 
 export interface LibraryWidget {
   lib: UiLib;
@@ -43,6 +45,8 @@ export const GRANULARITY_ATTR = 'data-granularity';
 
 /** The wrappers of Moka's phone lists, by what they ask: one answer, yes or no, or several. */
 export const MOKA_PHONE_LISTS = ['select', 'select_info', 'bool_info', 'multi_select_info'];
+
+const SHEETS_OFF = Object.values(SHEETS).map((s) => s.disabled).join(', ');
 
 // NOTE: antd v5 Cascader root is `.ant-select.ant-cascader`, so cascader must precede select.
 export const LIBRARY_WIDGETS: LibraryWidget[] = [
@@ -173,6 +177,15 @@ export const LIBRARY_WIDGETS: LibraryWidget[] = [
   { lib: 'element', kind: 'radio', root: '.el-radio-group', input: 'input[type=radio]' },
   { lib: 'element', kind: 'checkbox', root: '.el-checkbox-group', input: 'input[type=checkbox]' },
   { lib: 'element', kind: 'file', root: '.el-upload', input: 'input[type=file]', disabled: '.is-disabled' },
+
+  // ---- iView, Arco, Semi, TDesign, Naive UI, layui, Select2, Chosen, bootstrap-select ----
+  ...Object.values(POPUP_DATES).map(({ root, disabled }): LibraryWidget => ({ lib: 'popup', kind: 'date', root, disabled, granularityAttr: GRANULARITY_ATTR })),
+  ...Object.values(POPUP_LISTS).map(({ root, disabled, multiple }): LibraryWidget => ({ lib: 'popup', kind: 'select', root, disabled, multiple })),
+
+  // ---- Vant and Ant Design Mobile: one kind of row for everything, so its words say what it asks ----
+  { lib: 'sheet', kind: 'date', root: SHEET_ROOT, disabled: SHEETS_OFF, when: asksSheetDate },
+  { lib: 'sheet', kind: 'cascader', root: SHEET_ROOT, disabled: SHEETS_OFF, when: asksSheetPlace },
+  { lib: 'sheet', kind: 'select', root: SHEET_ROOT, disabled: SHEETS_OFF },
 ];
 
 /** Checked before LIBRARY_WIDGETS. Time and multi-date pickers are out of scope. */
@@ -200,13 +213,59 @@ export const LIBRARY_OVERLAY_SELECTOR = [
   '.ud__select__dropdown',
   '.common-unmodeled-layer__layerContent',
   '.atsx-drawer',
+  '.select2-dropdown',
+  '.chosen-drop',
+  '.bootstrap-select .dropdown-menu',
+  '.ivu-select-dropdown',
+  '.arco-select-popup',
+  '.arco-select-dropdown',
+  '.arco-picker-container',
+  '.semi-select-option-list-wrapper',
+  '.semi-datepicker-container',
+  '.t-select__dropdown',
+  '.t-date-picker__panel',
+  '.t-date-range-picker__panel',
+  '.n-base-select-menu',
+  '.n-date-panel',
+  // The sheets themselves can hold a form, so only what a sheet picks from.
+  '.van-picker',
+  '.van-cascader',
+  '.van-calendar',
+  '.van-action-sheet',
+  '.adm-picker',
+  '.adm-cascader-view',
+  '.adm-action-sheet',
 ].join(', ');
 
-/** Selector matching every library root (widgets + unsupported), for one querySelectorAll. */
-export const LIBRARY_ROOT_SELECTOR = [
-  ...LIBRARY_UNSUPPORTED.map((u) => u.root),
-  ...LIBRARY_WIDGETS.map((w) => w.root),
-].join(', ');
+/**
+ * Every library root (widgets + unsupported) as a few selectors: one of them all is longer than some engines take
+ * (jsdom stops at 2048 characters).
+ */
+const LIBRARY_ROOTS: readonly string[] = [...LIBRARY_UNSUPPORTED.map((u) => u.root), ...LIBRARY_WIDGETS.map((w) => w.root)].reduce<string[]>((parts, root) => {
+  const last = parts.at(-1);
+  if (last !== undefined && last.length + root.length < 1500) parts[parts.length - 1] = `${last}, ${root}`;
+  else parts.push(root);
+  return parts;
+}, []);
+
+/** Every library root under `scope`, in page order. */
+export function libraryRootsIn(scope: ParentNode): HTMLElement[] {
+  const found = LIBRARY_ROOTS.map((part) => Array.from(scope.querySelectorAll<HTMLElement>(part))).filter((list) => list.length > 0);
+  if (found.length <= 1) return found[0] ?? [];
+  return [...new Set(found.flat())].sort((a, b) => (a.compareDocumentPosition(b) & 4 /* b follows */ ? -1 : 1));
+}
+
+export const isLibraryRoot = (el: Element): boolean => LIBRARY_ROOTS.some((part) => el.matches(part));
+
+/** The nearest library root around `el`, itself included. */
+export function closestLibraryRoot(el: Element | null | undefined): Element | null {
+  let nearest: Element | null = null;
+  for (const part of LIBRARY_ROOTS) {
+    const at = el?.closest(part) ?? null;
+    if (at && (!nearest || nearest.contains(at))) nearest = at;
+  }
+  return nearest;
+}
 
 /** A text box that suggests answers as you type and keeps whatever is typed: its combobox is no list. */
 export const FREE_TEXT_SUGGESTIONS = 'lyte-autocomplete';
@@ -273,7 +332,8 @@ export const isDateRangeRoot = (el: Element): boolean => el.matches('.ant-picker
   // Two lists for each end. Ticking the 至今 box beside them takes the end's two off the page.
   (el.matches('.month-range-select') && isMokaSpan(el)) ||
   el.matches('.throne-biz-date-range-picker-wrapper, .atsx-mperiod, .atsx-date-picker-period-month') ||
-  (el.matches('.old-style-hack') && el.querySelector('.mobile-text-input.end-date') !== null);
+  (el.matches('.old-style-hack') && el.querySelector('.mobile-text-input.end-date') !== null) ||
+  isPopupDateRange(el);
 
 export function isUnsupportedLibraryRoot(el: Element): UnsupportedWidget | undefined {
   return LIBRARY_UNSUPPORTED.find((u) => el.matches(u.root));
@@ -326,9 +386,13 @@ export function detectDateGranularity(root: Element, widget: Pick<LibraryWidget,
     if (isGranularity(forced)) return forced;
   }
   if (widget.lib === 'moka') return mokaAsksDay(root) ? 'day' : 'month';
-  if (root.matches('.throne-biz-date-range-picker-wrapper, .atsx-mperiod, .atsx-date-picker-period-month, .atsx-mdatepicker')) return 'month';
+  if (root.matches('.throne-biz-date-range-picker-wrapper, .atsx-mperiod, .atsx-date-picker-period-month')) return 'month';
+  // Feishu's drawer on a phone has one wheel, two or three, and only opening it tells: ask for the day.
+  if (root.matches('.atsx-mdatepicker')) return 'day';
   // Beisen's box opens a day calendar or a month panel, and only opening it tells which: ask for the day.
   if (widget.lib === 'beisen') return 'day';
+  // So does a sheet: its wheels say how much of a date they take.
+  if (widget.lib === 'sheet') return 'day';
   if (widget.lib === 'element') {
     if (root.classList.contains('el-date-editor--month') || root.classList.contains('el-date-editor--monthrange')) return 'month';
     if (root.classList.contains('el-date-editor--year') || root.classList.contains('el-date-editor--yearrange')) return 'year';

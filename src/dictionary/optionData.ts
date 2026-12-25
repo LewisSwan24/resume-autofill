@@ -10,8 +10,8 @@ const g = (spec: Record<string, string>): Record<string, string[]> =>
 
 export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
   gender: g({
-    male: '男|男性|男生|Male|Man|M',
-    female: '女|女性|女生|Female|Woman|F',
+    male: '男|男性|男生|先生|男士|Male|Man|M',
+    female: '女|女性|女生|女士|Female|Woman|F',
     nonbinary: '非二元|非二元性别|Non-binary|Nonbinary|Gender diverse|Genderqueer|Another term|Self-described',
     undisclosed: '不愿透露|保密|不愿意透露|不想说|不公开|未说明|不便透露|不方便透露|不透露|不想透露|拒绝回答|不愿回答|不愿说明|Prefer not to say|Prefer not to disclose|Not specified|Undisclosed|Rather not say|Decline to answer|Decline to self-identify|Decline to identify|Decline to state|Do not wish to disclose|Prefer not to respond|Prefer not to answer|I don\'t wish to answer|I do not wish to answer',
   }),
@@ -22,6 +22,68 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     hk_macau_permit: '港澳居民来往内地通行证|港澳通行证|回乡证|港澳居民居住证|Hong Kong/Macau permit|HK Macau Travel Permit|Home return permit',
     taiwan_permit: '台湾居民来往大陆通行证|台胞证|台湾通行证|Taiwan permit|Taiwan Compatriot Permit',
     other: '其他|其他证件|其它|Other|Other ID|Other document',
+  }),
+
+  // Where a job was found: written in words in the resume, chosen from a list on many forms.
+  jobSource: g({
+    company_site: '公司官网|官网|企业官网|公司网站|公司招聘官网|招聘官网|Company website|Corporate website|Company careers page|Careers page|Career site|Careers website|Company career site|Our website|Your website',
+    referral: '内推|内部推荐|员工推荐|员工内推|内部员工推荐|Employee referral|Referral|Referred by an employee|Internal referral|Staff referral|Current employee|Referred by employee',
+    campus_talk: '校园宣讲会|宣讲会|校园宣讲|空中宣讲会|线上宣讲会|Campus talk|Campus event|University event|On-campus event|Information session|Campus presentation|Campus recruitment event',
+    job_fair: '双选会|招聘会|校园招聘会|校园双选会|现场招聘会|Job fair|Career fair|Careers fair|Career expo|Careers expo|Recruitment fair',
+    job_board: '招聘网站|第三方招聘网站|求职网站|招聘平台|第三方招聘平台|网络招聘平台|Job board|Online job board|Job site|Job website|Jobs board|Online job site|Online job advertisement|Job search website',
+    linkedin: '领英|LinkedIn|LinkedIn Jobs',
+    seek: 'SEEK|Seek.com.au|SEEK.com',
+    indeed: 'Indeed|Indeed.com',
+    gradconnection: 'GradConnection|Grad Connection',
+    prosple: 'Prosple|Prosple Australia',
+    glassdoor: 'Glassdoor|Glassdoor.com',
+    zhaopin: '智联招聘|智联|Zhaopin',
+    job51: '前程无忧|51job|前程无忧51job',
+    boss: 'BOSS直聘|Boss|BOSS Zhipin',
+    liepin: '猎聘|猎聘网|Liepin',
+    nowcoder: '牛客|牛客网|Nowcoder',
+    shixiseng: '实习僧|Shixiseng',
+    yingjiesheng: '应届生求职网|应届生|应届生网|YingJieSheng',
+    school_site: '学校就业网|学校就业信息网|就业网|就业指导中心|学校就业指导中心|高校就业网|校园BBS|University careers site|University career centre|University career center|University careers service|Career services|University job board|University careers hub|School career center',
+    teacher: '老师推荐|学校老师推荐|导师推荐|Lecturer|Professor|University staff|Faculty recommendation',
+    friend: '朋友推荐|亲友推荐|朋友介绍|亲友介绍|同学推荐|朋友|Friend|Friend or family|Family or friend|Friends or family|Word of mouth|Friend referral',
+    wechat: '微信公众号|公众号|微信|WeChat|WeChat official account',
+    xiaohongshu: '小红书|RED|Xiaohongshu',
+    social_media: '社交媒体|公众号或社交媒体|社交网络|社交平台|新媒体|Social media|Social network|Social networks|Social networking site',
+    headhunter: '猎头|猎头推荐|猎头公司|Recruiter|Recruitment agency|Headhunter|Agency|Recruitment consultant|Staffing agency|Contacted by a recruiter',
+    search_engine: '搜索引擎|网络搜索|百度|谷歌|Search engine|Google|Google search|Internet search|Web search|Online search',
+    other: '其他|其它|其他渠道|其他途径|Other|Others|Other source',
+  }),
+
+  paperKind: g({
+    paper: '论文|期刊论文|会议论文|学术论文|Paper|Journal article|Conference paper|Article|Publication',
+    patent: '专利|发明专利|实用新型专利|外观设计专利|Patent',
+    software_copyright: '软件著作权|软著|计算机软件著作权|Software copyright',
+    book: '著作|专著|书籍|出版物|Book|Book chapter|Monograph',
+    report: '研究报告|调研报告|报告|Report|Technical report',
+    other: '其他|其它|Other|Others',
+  }),
+
+  schoolType: g({
+    p985: '985|985工程|985院校|985高校|985大学|Project 985',
+    p211: '211|211工程|211院校|211高校|211大学|Project 211',
+    double_first_class: '双一流|双一流院校|双一流高校|双一流大学|Double First-Class|Double First Class university',
+    public: '普通公办|普通本科|公办本科|普通院校|一般院校|公办院校|普通高校|其他公办院校|Public university|Public',
+    private: '民办|民办院校|民办高校|独立学院|民办本科|Private university|Private',
+    overseas: '海外院校|海外高校|国外院校|境外院校|海外|国外|境外高校|港澳台及海外院校|留学院校|Overseas university|Overseas|International university',
+  }),
+
+  companyType: g({
+    state_owned: '国企|国有企业|央企|中央企业|国有|国有独资|国有控股|央企/国企|国企/央企|State-owned|State-owned enterprise',
+    private: '民营|民营企业|私企|私营企业|民企|私营|民营/私企|民营/私营|Private company|Private|Privately held',
+    foreign: '外企|外资|外资企业|外商独资|外资(欧美)|外资(非欧美)|外商投资企业|Foreign company|Foreign-owned|Multinational',
+    joint_venture: '合资|合资企业|中外合资|合资(欧美)|合资(非欧美)|Joint venture',
+    listed: '上市公司|股份制企业|已上市|Public company|Listed company|Publicly listed',
+    government: '政府机关|国家机关|机关|党政机关|政府部门|政府|Government|Government agency|Public sector',
+    public_institution: '事业单位|科研院所|学校/科研院所|Public institution',
+    non_profit: '非营利组织|非盈利组织|社会团体|非营利机构|公益组织|Non-profit|Not-for-profit|Nonprofit|NGO|Charity',
+    startup: '创业公司|初创公司|初创企业|Startup|Start-up',
+    other: '其他|其它|Other|Others',
   }),
 
   maritalStatus: g({
@@ -41,13 +103,13 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
   }),
 
   workRightsStatus: g({
-    citizen: '澳大利亚公民|澳洲公民|公民|Australian citizen|Australian Citizen|Citizen|Citizen of Australia|Citizenship|Australian citizen or permanent resident|Citizen/PR|Australian citizen/PR|Citizen or PR|Citizen or permanent resident|Australian or New Zealand citizen|Australian Citizen / Permanent Resident|I have permanent work rights with no restrictions|I have permanent work right no restritions|Permanent work rights',
-    permanent_resident: '永久居民|澳洲永久居民|澳大利亚永居|永居|Permanent resident|Australian permanent resident|PR|Permanent residency|Permanent Resident of Australia|Lawful permanent resident|Australian citizen or permanent resident|Citizen/PR|Australian citizen/PR|Citizen or PR|Citizen or permanent resident|Australian Citizen / Permanent Resident|I have permanent work rights with no restrictions|I have permanent work right no restritions|Permanent work rights',
-    graduate_visa: '毕业生签证|485签证|毕业生临时签证|毕业工作签证|Graduate visa|Temporary Graduate visa|Temporary Graduate visa (subclass 485)|Subclass 485|485 visa|Post-study work visa|Temporary visa with full work rights|Temporary resident with full work rights|Temporary visa - full work rights|Visa with full work rights|OPT|On a Working/Student Visa|Working/Student Visa|I have temporary work rights with no restrictions|I have tempory work rights with no restrictions|Temporary work rights with no restrictions',
-    student_visa: '学生签证|留学生签证|有限工作权利的临时签证|Student visa|Student visa (subclass 500)|Subclass 500|500 visa|Temporary visa with limited work rights|Visa with limited work rights|Limited work rights|International student|Student visa with work restrictions|On a Working/Student Visa|Working/Student Visa|I have temporary work rights with restrictions|I have tempory work rights with restrictions|Temporary work rights with restrictions',
+    citizen: "澳大利亚公民|Australian citizen|I'm an Australian citizen|I am an Australian citizen|" + '澳洲公民|公民|Australian citizen|Australian Citizen|Citizen|Citizen of Australia|Citizenship|Australian citizen or permanent resident|Citizen/PR|Australian citizen/PR|Citizen or PR|Citizen or permanent resident|Australian or New Zealand citizen|Australian Citizen / Permanent Resident|I have permanent work rights with no restrictions|I have permanent work right no restritions|Permanent work rights',
+    permanent_resident: "永久居民|Permanent resident|I'm a permanent resident and/or NZ citizen|I'm a permanent resident|I am a permanent resident|I'm an Australian permanent resident|" + '澳洲永久居民|澳大利亚永居|永居|Permanent resident|Australian permanent resident|PR|Permanent residency|Permanent Resident of Australia|Lawful permanent resident|Australian citizen or permanent resident|Citizen/PR|Australian citizen/PR|Citizen or PR|Citizen or permanent resident|Australian Citizen / Permanent Resident|I have permanent work rights with no restrictions|I have permanent work right no restritions|Permanent work rights',
+    graduate_visa: '毕业生签证|485签证|毕业生临时签证|毕业工作签证|Graduate visa|I have a graduate temporary work visa|I have a graduate visa|I am on a graduate visa|Temporary Graduate visa|Temporary Graduate visa (subclass 485)|Subclass 485|485 visa|Post-study work visa|Temporary visa with full work rights|Temporary resident with full work rights|Temporary visa - full work rights|Visa with full work rights|OPT|On a Working/Student Visa|Working/Student Visa|I have temporary work rights with no restrictions|I have tempory work rights with no restrictions|Temporary work rights with no restrictions',
+    student_visa: '学生签证|留学生签证|有限工作权利的临时签证|Student visa|I have a student visa|I am on a student visa|I have a temporary visa with restrictions on hours worked|Student visa (subclass 500)|Subclass 500|500 visa|Temporary visa with limited work rights|Visa with limited work rights|Limited work rights|International student|Student visa with work restrictions|On a Working/Student Visa|Working/Student Visa|I have temporary work rights with restrictions|I have tempory work rights with restrictions|Temporary work rights with restrictions',
     working_holiday: '打工度假签证|打工度假|工作假期签证|Working holiday visa|Working holiday maker|Subclass 417|Subclass 462|WHV|Work and holiday visa|On a Working/Student Visa|Working/Student Visa|I have temporary work rights with restrictions|I have tempory work rights with restrictions|Temporary work rights with restrictions',
     other_temporary: '其他临时签证|临时签证|工作签证|其他签证|Other temporary visa|Temporary visa|Temporary resident|Temporary work visa|Skilled work visa|Subclass 482|TSS visa|Employer sponsored visa|Other visa|Visa holder|Bridging visa|On a Working/Student Visa|Working/Student Visa',
-    no_rights: '无工作权利|无工作许可|无工作资格|No work rights|No right to work|Do not have work rights|Not eligible to work|Not authorised to work|Not authorized to work|No work authorisation',
+    no_rights: '无工作权利|无工作许可|无工作资格|No work rights|I do not have the right to work|I do not have work rights|No right to work|Do not have work rights|Not eligible to work|Not authorised to work|Not authorized to work|No work authorisation',
   }),
 
   employmentType: g({
@@ -107,7 +169,12 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
   diversity: g({
     yes: '是|有|Yes|Yes, Aboriginal|Yes, Torres Strait Islander|Yes, Aboriginal and Torres Strait Islander|Yes, both|Yes, I am|Yes, I do|Yes, I have a disability|Yes, I identify|Yes, I have',
     no: '否|无|没有|No|None|No, neither|Neither|No, I am not|No, I do not|No, I don\'t have a disability|I am not|No, I am not Aboriginal or Torres Strait Islander|Not Aboriginal or Torres Strait Islander',
-    prefer_not_to_say: '不愿透露|不愿回答|不想回答|拒绝回答|不便透露|I decline to self-identify|Decline to self-identify|I decline to self-identify for protected veteran status|Prefer not to say|Prefer not to answer|I don\'t wish to answer|I do not wish to answer|Decline to answer|Decline to state|Decline to disclose|Choose not to disclose|Prefer not to disclose|Not disclosed|Rather not say|I prefer not to say|Prefer not to respond',
+    prefer_not_to_say: '不愿透露|不愿回答|不想回答|拒绝回答|不便透露|I decline to self-identify|Decline to self-identify|I decline to self-identify for protected veteran status|Prefer not to say|Prefer not to answer|I don\'t wish to answer|I do not wish to answer|Decline to answer|Decline to state|Decline to disclose|Choose not to disclose|Prefer not to disclose|Not disclosed|Rather not say|I prefer not to say|Prefer not to respond|I do not want to answer|I don\'t want to answer|I do not want to disclose|I would rather not say|I\'d rather not say|I choose not to answer|I do not wish to disclose|I do not wish to self-identify|I don\'t wish to self-identify',
+  }),
+
+  studentType: g({
+    domestic: '本地学生|本国学生|国内学生|Domestic|Domestic student|Local student|Australian citizen or permanent resident|Australian or New Zealand citizen or permanent resident|Domestic (Australian/NZ citizen or PR)',
+    international: '国际学生|留学生|海外学生|International|International student|Overseas student|Student visa holder|On a student visa',
   }),
 
   yesNo: g({
@@ -124,6 +191,8 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
   salaryPeriod: g({
     month: '月|月薪|每月|每月薪资|按月|月度|元/月|/月|Month|Monthly|Per month|A month|/month|Per mo',
     year: '年|年薪|每年|按年|年度|元/年|/年|Year|Yearly|Annual|Annually|Per year|Per annum|p.a.|PA|Annum|/year',
+    hour: '小时|时薪|每小时|按小时|按时计薪|元/小时|/小时|Hour|Hourly|Per hour|An hour|/hour|p.h.|Hourly rate',
+    day: '天|日|日薪|每天|每日|按天|按日|元/天|/天|元/日|Day|Daily|Per day|A day|/day|Day rate|Daily rate',
   }),
 
   workArrangement: g({
@@ -145,6 +214,36 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     pv: '正面审查|绝密级审查|PV|Positive Vetting|Positive Vetting (PV)|TSPV|Top Secret Positive Vetting',
   }),
 
+  employmentState: g({
+    student: '在校|在读|在校学生|在校生|在校-考虑机会|学生|Student|Current student|Studying|Full-time student',
+    employed_looking: '在职-考虑机会|在职，考虑机会|在职考虑机会|在职-考虑新机会|在职，考虑新机会|在职看机会|在职|Employed and looking|Employed, open to opportunities|Employed|Currently employed',
+    employed_month: '在职-月内到岗|在职，月内到岗|在职月内到岗|月内到岗|在职-一个月内到岗|一个月内到岗|Employed, available within a month|Available within a month|Available within one month',
+    available_now: '离职-随时到岗|离职，随时到岗|离职随时到岗|随时到岗|离职|待业|已离职|Available immediately|Available now|Unemployed|Not currently employed|Between jobs|Not employed',
+  }),
+
+  weekday: g({
+    mon: '周一|星期一|礼拜一|Monday|Mon|Mondays',
+    tue: '周二|星期二|礼拜二|Tuesday|Tue|Tues|Tuesdays',
+    wed: '周三|星期三|礼拜三|Wednesday|Wed|Wednesdays',
+    thu: '周四|星期四|礼拜四|Thursday|Thu|Thur|Thurs|Thursdays',
+    fri: '周五|星期五|礼拜五|Friday|Fri|Fridays',
+    sat: '周六|星期六|礼拜六|Saturday|Sat|Saturdays',
+    sun: '周日|星期日|星期天|周天|礼拜天|Sunday|Sun|Sundays',
+  }),
+
+  householdType: g({
+    urban: '城镇户口|城镇|非农业户口|非农业|非农户口|非农|城市户口|城市|本地城镇|Urban|Non-agricultural',
+    rural: '农村户口|农村|农业户口|农业|Rural|Agricultural',
+    resident: '居民户口|居民|居民户|统一居民户口|Resident',
+  }),
+
+  bloodType: g({
+    a: 'A型|A|A型血|Type A|A+',
+    b: 'B型|B|B型血|Type B|B+',
+    ab: 'AB型|AB|AB型血|Type AB|AB+',
+    o: 'O型|O|O型血|Type O|O+',
+  }),
+
   // ---- extra domains (not in ENUM_VALUES)
   languageCert: g({
     cet4: 'CET-4|CET4|CET 4|英语四级|大学英语四级|四级|大学英语四级考试|全国大学英语四级|College English Test Band 4|CET-4 (College English Test Band 4)',
@@ -159,6 +258,17 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     jlpt_n1: '日语N1|日语一级|JLPT N1|N1',
     jlpt_n2: '日语N2|日语二级|JLPT N2|N2',
     jlpt_n3: '日语N3|日语三级|JLPT N3|N3',
+    jlpt_n4: '日语N4|日语四级|JLPT N4|N4',
+    jlpt_n5: '日语N5|日语五级|JLPT N5|N5',
+    topik: '韩语能力考试|韩国语能力考试|韩语等级考试|TOPIK|Test of Proficiency in Korean',
+    bec: '商务英语|剑桥商务英语|商务英语证书|BEC|Business English Certificate|Cambridge Business English',
+    catti: '翻译专业资格|全国翻译专业资格(水平)考试|翻译资格证|CATTI|China Accreditation Test for Translators and Interpreters',
+    gre: 'GRE|GRE考试|Graduate Record Examination',
+    gmat: 'GMAT|GMAT考试|Graduate Management Admission Test',
+    testdaf: '德福|德福考试|TestDaF|Test Deutsch als Fremdsprache',
+    delf: '法语DELF|法语DALF|DELF/DALF|DELF|DALF',
+    hsk: '汉语水平考试|HSK|Chinese Proficiency Test',
+    putonghua: '普通话水平测试|普通话等级|普通话证书|普通话水平测试等级证书|PSC|Putonghua Proficiency Test',
     none: '无|未考|没有|暂无|None|No certificate|Not taken|N/A',
     other: '其他|其它|Other|Others',
   }),
@@ -222,6 +332,8 @@ export const SAYS_MORE: Record<string, Record<string, string[]>> = {
   }),
   diversity: g({ yes: 'Yes, Aboriginal|Yes, Torres Strait Islander|Yes, Aboriginal and Torres Strait Islander|Yes, both' }),
   workArrangement: g({ onsite: '驻场', hybrid: 'Flexible' }),
+  employmentState: g({ employed_looking: '在职|Employed|Currently employed', available_now: '待业' }),
+  bloodType: g({ a: 'A+', b: 'B+', ab: 'AB+', o: 'O+' }),
   graduateStatus: g({ fresh_graduate: '今年毕业|Graduating this year|Class of this year', past_graduate: '社会人士|Experienced' }),
   languageCert: g({ ielts: 'IELTS Academic|IELTS General Training', toefl: 'TOEFL ITP' }),
 };

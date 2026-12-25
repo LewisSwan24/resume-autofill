@@ -1,7 +1,7 @@
 // Lists about schooling that do not say things the way a resume does. Many are written for the mainland's own system:
 // 统招 or 国内 is a statement about the school, which only the resume's country can back. An option that says more than the
 // resume does is never picked for it (../dictionary/sameAnswer.ts); here is what else the resume may say.
-import { matchOption, sameWords, withoutShortForm } from '../dictionary';
+import { matchOption, resolveCode, sameWords, withoutShortForm } from '../dictionary';
 import { livesInCountry, withoutCountry } from '../dictionary/places';
 import type { OptionMatch, OptionMatcher } from '../drivers/types';
 import type { Resume } from '../schema';
@@ -17,6 +17,8 @@ export interface Schooling {
   mode: string;
   /** The school under each of its names. */
   names: string[];
+  /** What the grade is out of; null when the resume does not say. */
+  scale?: number | null;
 }
 
 const UNSAID: Schooling = { country: '', mode: '', names: [] };
@@ -24,7 +26,7 @@ const UNSAID: Schooling = { country: '', mode: '', names: [] };
 /** The school a resume path is about: education[1].educationType. */
 export function schoolingAt(resume: Resume, source: string): Schooling {
   const e = resume.education[Number(/^education\[(\d+)\]/.exec(source)?.[1] ?? -1)];
-  return e ? { country: e.country, mode: e.educationType ?? '', names: [e.school, e.schoolEn].filter((n) => n.trim()) } : UNSAID;
+  return e ? { country: e.country, mode: e.educationType ?? '', names: [e.school, e.schoolEn].filter((n) => n.trim()), scale: Number(e.gpaScale) || null } : UNSAID;
 }
 
 // ---- where and how it was studied ----------------------------------------------------------------------------------
@@ -44,9 +46,28 @@ const EITHER_WAY = /香港|澳门|澳門|台湾|台灣|hong ?kong|maca[ou]|taiwa
 type Where = 'mainland' | 'abroad' | null;
 
 /** Where a school in `country` was. Null when the resume does not say, or forms would not agree. */
-function whereStudied(country: string): Where {
+export function whereStudied(country: string): Where {
   if (!country.trim() || EITHER_WAY.test(country)) return null;
   return livesInCountry(country, 'China') ? 'mainland' : 'abroad';
+}
+
+/** 海外学历 and 国内学历, two parts of one form: which schooling belongs in each. */
+export function studiedWhereAsked(title: string): Where {
+  const text = title.normalize('NFKC').trim();
+  if (/^(?:海外|境外|国外|留学)(?:学历|教育|学习|院校|高校|就读|求学)|^(?:overseas|international) (?:education|study|qualifications?)\b/i.test(text)) return 'abroad';
+  return /^(?:国内|境内)(?:学历|教育|学习|院校|高校|就读|求学)/.test(text) ? 'mainland' : null;
+}
+
+/** The entries of that schooling. One with no country counts as at home only where no entry speaks of another. */
+export function studiedIn<T extends { entry: unknown }>(rows: readonly T[], where: Exclude<Where, null>): T[] {
+  const of = (r: T) => r.entry as { country?: string; school?: string; schoolEn?: string };
+  const place = (r: T): Where => whereStudied(of(r).country ?? '');
+  const han = (r: T): boolean => /\p{Script=Han}/u.test(of(r).school ?? '');
+  const latin = (r: T): boolean => !han(r) && !!(of(r).school ?? '').trim();
+  const unsaid = (r: T): boolean => !(of(r).country ?? '').trim();
+  if (where === 'abroad') return rows.filter((r) => place(r) === 'abroad' || (unsaid(r) && latin(r)));
+  const anyAbroad = rows.some((r) => !unsaid(r) && place(r) !== 'mainland');
+  return rows.filter((r) => place(r) === 'mainland' || (unsaid(r) && han(r) && !anyAbroad));
 }
 
 interface AddedWords {
@@ -94,8 +115,30 @@ function withBacking(domain: string, code: string, { backed, possible }: AddedWo
   };
 }
 
+const LEVELS: Readonly<Record<string, number>> = { high_school: 1, associate: 2, bachelor: 3, master: 4, phd: 5 };
+const LEVEL_BOUND = /^(.+?)\s*(及以上|及以下|or above|or higher|and above|or below|or lower|and below)(?:学历|学位)?$/i;
+
+/** 硕士及以上 for a master's, 本科及以下 for a diploma. Two that both hold it are shown and not taken. */
+function levelBound(degree: string, options: OptionInfo[]): OptionMatch {
+  const mine = LEVELS[degree];
+  if (mine === undefined) return NONE;
+  const hits = options.flatMap((o, i) => {
+    const m = LEVEL_BOUND.exec(o.label.normalize('NFKC').trim());
+    const level = m && LEVELS[resolveCode('degree', m[1]!) ?? ''];
+    if (!m || level === undefined || level === null || o.disabled) return [];
+    return (/以上|above|higher/i.test(m[2]!) ? mine >= level : mine <= level) ? [i] : [];
+  });
+  return hits.length === 1 ? taken(hits[0]!) : hits.length > 1 ? { status: 'ambiguous', candidates: hits } : NONE;
+}
+
 /** The option for a degree: 本科, or 统招本科 only where the resume backs it. */
-export const degreeMatcher = (degree: string, about: Schooling = UNSAID): OptionMatcher => withBacking('degree', degree, addedWords(about));
+export const degreeMatcher = (degree: string, about: Schooling = UNSAID): OptionMatcher => {
+  const named = withBacking('degree', degree, addedWords(about));
+  return (options) => {
+    const m = named(options);
+    return m.status === 'none' ? levelBound(degree, options) : m;
+  };
+};
 
 /** The option for how a school was attended. */
 export function studyModeMatcher(mode: string, about: Schooling = UNSAID): OptionMatcher {

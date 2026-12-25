@@ -53,7 +53,7 @@ const asked: [string, string, string?][] = [
   ["Do you hold a current driver's licence?", 'questions.driversLicence', YES_NO],
   ['英语是否可作为工作语言', 'questions.englishWorkingLanguage', YES_NO],
   ['Are you fluent in English (speaking, writing, reading)?', 'questions.englishWorkingLanguage', YES_NO],
-  ['Are you fluent in English?', 'questions.englishWorkingLanguage', YES_NO],
+  ['Are you fluent in English?', 'languages.asked', YES_NO],
   ['工作年限', 'questions.yearsExperience'],
   ['How many years of professional experience do you have?', 'questions.yearsExperience'],
   ['带团队年限', 'questions.yearsLeading'],

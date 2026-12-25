@@ -1,7 +1,15 @@
 // Classify: score every control against the field-key dictionary, then assign keys globally (assign.ts).
+import { askedOfResume } from './askedOfResume';
+import { certificateAsked } from './certificateAsked';
+import { GRADE_AND_SCALE } from './whichOne';
+import { settleDatesByNeighbours } from './neighbourDates';
+import { settlePlacesByNeighbours } from './neighbourPlaces';
+import { datePartOf, type DatePart } from './datePart';
+import { relativeAsked, whoseSection } from './relativeAsked';
 import {
   FIELD_SYNONYMS,
   askedFor,
+  plainLabelOf,
   isExactOnlySynonym,
   isExcluded,
   countryAskedAbout,
@@ -45,6 +53,11 @@ const MIN_BARE_LABELS_FOR_ONE_PERSON = 3;
 /** Similarities below this are ignored. */
 const MIN_SIMILARITY = 0.45;
 const MIN_CANDIDATE = 0.3;
+/** The whole of a question, word for word. */
+const WORD_FOR_WORD = 0.98;
+/** "Willing to relocate?", 是否接受加班: enough words to mean one thing under any heading. */
+const saysItAll = (text: string): boolean => (/\p{Script=Han}/u.test(text) ? (text.match(/\p{Script=Han}/gu) ?? []).length >= 6 : text.trim().split(/\s+/).length >= 3);
+const ASKED_ANYWHERE: ReadonlySet<string> = new Set(['questions', 'diversity', 'jobIntention']);
 /** Inferred sections (no usable heading) are reported with a discount. */
 const INFERRED_SECTION_FACTOR = 0.8;
 
@@ -104,7 +117,8 @@ const MAX_SIM_CACHE = 4000;
 function similarityHits(text: string): SimHit[] {
   const norm = normalizeLabel(text);
   if (!norm) return [];
-  const asked = askedFor(text);
+  if (GRADE_AND_SCALE.test(text)) return similarityHits('GPA');
+  const asked = plainLabelOf(text);
   const askedNorm = asked ? normalizeLabel(asked) : '';
   const viaAsk = askedNorm !== '' && askedNorm !== norm;
   const cacheKey = viaAsk ? JSON.stringify([norm, askedNorm]) : norm;
@@ -142,8 +156,8 @@ function isSingleCheckbox(c: Control): boolean {
   return c.kind === 'checkbox' && !c.options;
 }
 
-/** 1 when a control of this kind can hold the key's value, else TYPE_MISMATCH_FACTOR. */
-export function typeFactor(def: FieldKeyDef, control: Control): number {
+/** 1 when a control of this kind can hold the key's value, else TYPE_MISMATCH_FACTOR. `part`: the piece of a date it takes. */
+export function typeFactor(def: FieldKeyDef, control: Control, part: DatePart | null = null): number {
   const t = def.type;
   const kind = control.kind;
   if (kind === 'file') return t === 'file' ? 1 : TYPE_MISMATCH_FACTOR;
@@ -155,9 +169,11 @@ export function typeFactor(def: FieldKeyDef, control: Control): number {
     case 'bool':
       return text || kind === 'cascader' ? TYPE_MISMATCH_FACTOR : 1;
     case 'longtext':
+      // The whole resume as text goes into no single line.
+      if (def.key === 'misc.resumeText' && kind === 'text') return TYPE_MISMATCH_FACTOR;
       return kind === 'textarea' || kind === 'richtext' || kind === 'text' ? 1 : TYPE_MISMATCH_FACTOR;
     case 'date':
-      return kind === 'text' ? 1 : TYPE_MISMATCH_FACTOR;
+      return kind === 'text' || part ? 1 : TYPE_MISMATCH_FACTOR;
     case 'period':
       return text ? 1 : TYPE_MISMATCH_FACTOR;
     default:
@@ -187,18 +203,20 @@ export interface FieldScores {
 
 /** A question that names its country and only that: clear enough to fill, on a list with the answers on it. */
 const ASKED_COUNTRY_CONFIDENCE = 0.85;
+const RELATIVE_CONFIDENCE = 0.95;
 /** Where a question about a place is about where the applicant is, not a job, a school or a project. */
 const ABOUT_THE_APPLICANT = new Set<SectionKey>(['basics', 'contact', 'jobIntention', 'workRights', 'diversity', 'selfIntro', 'other']);
 
 const ASKED_WITH_THE_NAME = new Set<FieldKey>(['education.degree', 'education.endDate', 'education.school', 'education.major']);
 
 const WHOSE_IS_UNSAID = /^联系人(?:信息)?$/;
+const BARE_COUNTRY = /^(?:所在)?国家(?:\s*[/／和或]?\s*地区)?\s*[*：:]?$|^country(?:\s*(?:\/|or)\s*region)?\s*[*:]?$/i;
 const BARE_PLACE = /^所在地点?$/;
 
 /** A key of a part of the form other than `section`, that no word in a label could bring here. */
 function belongsElsewhere(def: FieldKeyDef, section: SectionKey | null): boolean {
   if (!section || def.sections.length === 0 || def.sections.includes(section)) return false;
-  if (section === 'basics' && ASKED_WITH_THE_NAME.has(def.key)) return false;
+  if ((section === 'basics' || section === 'jobIntention') && ASKED_WITH_THE_NAME.has(def.key)) return false;
   const module = def.key.split('.')[0];
   return module !== 'basics' && module !== 'contact';
 }
@@ -207,7 +225,14 @@ function belongsElsewhere(def: FieldKeyDef, section: SectionKey | null): boolean
  * Modules whose words are shared with fields asked anywhere (作品附件 is the portfolio file on its own): their keys
  * count only inside their own section, and anywhere else, a page with no heading included, stand back.
  */
-const SECTION_BOUND_MODULES: ReadonlySet<string> = new Set(['works']);
+const SECTION_BOUND_MODULES: ReadonlySet<string> = new Set(['works', 'papers', 'training']);
+/** Keys of other modules with words that mean the applicant, or the job sought, anywhere outside their own section. */
+const SECTION_BOUND_KEYS: ReadonlySet<string> = new Set([
+  'work.kind', 'work.companyIndustry', 'work.companySize', 'work.salary', 'work.reportsTo', 'work.teamSize', 'work.referenceName', 'work.referencePhone', 'work.mayContact',
+  'projects.company', 'projects.teamSize', 'projects.tools', 'certificates.expiryDate', 'skills.years',
+  'family.birthDate', 'family.age', 'family.education', 'family.address',
+]);
+const isSectionBound = (key: string): boolean => SECTION_BOUND_MODULES.has(key.split('.')[0]!) || SECTION_BOUND_KEYS.has(key);
 
 /** Parts of a form with one entry per job, where a referee (证明人) and how to reach them may be asked. */
 const REFEREE_ENTRY_SECTIONS: ReadonlySet<SectionKey> = new Set<SectionKey>(['work', 'internship']);
@@ -215,7 +240,7 @@ const REFEREE_ENTRY_SECTIONS: ReadonlySet<SectionKey> = new Set<SectionKey>(['wo
 const NOT_A_REFEREES_PHONE: ReadonlySet<string> = new Set(['contact.phone', 'family.phone', 'emergencyContact.phone']);
 
 function sectionAdjust(def: FieldKeyDef, raw: number, section: SectionKey | null): number {
-  if (!section) return SECTION_BOUND_MODULES.has(def.key.split('.')[0]!) ? raw * OUT_OF_SECTION_FACTOR : raw;
+  if (!section) return isSectionBound(def.key) ? raw * OUT_OF_SECTION_FACTOR : raw;
   if (def.sections.includes(section)) {
     if (raw < BONUS_MIN_RAW) return raw;
     return raw + IN_SECTION_BONUS + (def.sections[0] === section ? PRIMARY_SECTION_BONUS : 0);
@@ -230,8 +255,18 @@ function sectionAdjust(def: FieldKeyDef, raw: number, section: SectionKey | null
   if (NOT_A_REFEREES_PHONE.has(def.key) && REFEREE_ENTRY_SECTIONS.has(section)) return Math.min(raw * GLOBAL_MODULE_FACTOR, AMBIGUOUS_CAP);
   // 最高学历 and 毕业院校 sit with the name on many Chinese forms, about the latest schooling.
   if (section === 'basics' && ASKED_WITH_THE_NAME.has(def.key)) return raw;
+  // Gender is asked with the voluntary questions as often as with the name.
+  if (section === 'diversity' && def.key === 'basics.gender') return raw;
+  // 投递信息 and 应聘信息 often head a whole short form, name and school included.
+  if (section === 'jobIntention' && (module === 'basics' || module === 'contact' || ASKED_WITH_THE_NAME.has(def.key))) return raw;
   return raw * (module === 'basics' || module === 'contact' ? GLOBAL_MODULE_FACTOR : OUT_OF_SECTION_FACTOR);
 }
+
+/** A heading that is one other person, and nothing else. */
+const OTHER_PERSON_TITLE = /^(?:担保人|保证人|介绍人|内推人|内部推荐人|引荐人|推荐老师|导师|指导老师|指导教师|辅导员|班主任|直属上级|直接上级|上级|部门负责人|室友|同行人|经办人|代理人|受益人|referrer|referred by|employee referral|supervisor|manager|line manager|current manager|guarantor|academic advisor|advisor|mentor|teacher|principal|representative|agent|beneficiary)(?:的)?(?:信息|情况|资料|基本信息|(?:'s)? ?(?:details|information|info|contact details))?$/i;
+
+/** Words in a label that say it is about a relative, a referee or a person to call. */
+const NAMES_SOMEONE_ELSE = /紧急|应急|家人|relative|relation to|member name|推荐人|证明人|介绍人|家属|家庭|家长|监护|亲属|成员|父|母|配偶|爱人|子女|关系|emergency|refer(?:ee|ence)|next of kin|family|parent|guardian|father|mother|spouse|partner|sibling|relationship/i;
 
 /** Candidates for one control within `section` (null = unknown section: no bonus / penalty). */
 const RANGE_CONFIDENCE = 0.9;
@@ -262,6 +297,24 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
     return { neverFill: false, candidates: [{ fieldKey: 'contact.inNamedCountry', confidence: ASKED_COUNTRY_CONFIDENCE, weight: 1, score: ASKED_COUNTRY_CONFIDENCE }] };
   }
 
+  // Questions with a name in them: a tool, a language, a degree. Worked out from the resume in the plan.
+  if (!ctx.group) {
+    const asked = askedOfResume(ctx.evidence[0]?.text ?? '');
+    const fits = asked && (asked.key === 'jobIntention.dayTime' ? ctx.control.kind === 'text' || ctx.control.kind === 'textarea' || ctx.control.kind === 'select' : asked.key === 'skills.askedYears' ? ctx.control.kind !== 'checkbox' && ctx.control.kind !== 'file' : ctx.control.kind === 'select' || ctx.control.kind === 'radio');
+    if (asked && fits) return { neverFill: false, candidates: [{ fieldKey: asked.key, confidence: ASKED_COUNTRY_CONFIDENCE, weight: 1, score: ASKED_COUNTRY_CONFIDENCE }] };
+  }
+
+  // 教师资格证编号: the certificate is named, and which part of it is wanted.
+  if (!ctx.group && (ctx.control.kind === 'text' || ctx.control.kind === 'textarea') && certificateAsked(ctx.evidence[0]?.text ?? '')) {
+    return { neverFill: false, candidates: [{ fieldKey: 'certificates.named', confidence: ASKED_COUNTRY_CONFIDENCE, weight: 1, score: ASKED_COUNTRY_CONFIDENCE }] };
+  }
+
+  // 父亲姓名 is that relative's, on any part of the form and beside 母亲姓名.
+  const relative = relativeAsked(ctx.evidence[0]?.text ?? '', ctx.sectionTitle);
+  if (relative && ctx.control.kind !== 'file' && typeFactor(getFieldKeyDef(relative.key)!, ctx.control, datePartOf(ctx.control, ctx.evidence[0]?.text ?? '')) === 1) {
+    return { neverFill: false, candidates: [{ fieldKey: relative.key, confidence: RELATIVE_CONFIDENCE, weight: 1, score: RELATIVE_CONFIDENCE }] };
+  }
+
   // A legend / nearby heading that merely repeats the section title says nothing about the field itself
   // (unless it is all we have).
   const title = ctx.sectionTitle ? normalizeLabel(ctx.sectionTitle) : null;
@@ -275,14 +328,17 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
 
   // Asked of the applicant ("What's your email?", "请填写你的邮箱"), outside a section about someone else.
   const askedOfYou = (!section || !ABOUT_SOMEONE_ELSE.has(section)) && evidence.some((e) => askedFor(e.text) !== null);
+  const part = datePartOf(ctx.control, ctx.evidence[0]?.text ?? '');
   const parts = new Map<FieldKey, { miss: number; weight: number }>();
+  const whole = new Set<FieldKey>();
   for (const e of evidence) {
     for (const hit of similarityHits(e.text)) {
       const def = getFieldKeyDef(hit.key);
       if (!def) continue;
       const weight = e.source === 'name-id' && hit.distinct ? NAME_ID_DISTINCT_WEIGHT : e.weight;
-      const s = hit.sim * weight * typeFactor(def, ctx.control);
+      const s = hit.sim * weight * typeFactor(def, ctx.control, part);
       const acc = parts.get(hit.key) ?? { miss: 1, weight: 0 };
+      if (hit.sim >= WORD_FOR_WORD && s > 0 && typeFactor(def, ctx.control, part) === 1 && saysItAll(e.text)) whole.add(hit.key);
       acc.miss *= 1 - s; // noisy-OR
       acc.weight = Math.max(acc.weight, weight);
       parts.set(hit.key, acc);
@@ -295,15 +351,30 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
     // Under a project or an award the bare word is where that was, and the resume has no such place.
     if (fieldKey === 'basics.currentLocation' && section && !def.sections.includes(section) && evidence.some((e) => BARE_PLACE.test(normalizeLabel(e.text)))) continue;
     // 导师 under an internship, a project or a club is the mentor there, not anyone from school.
-    if (fieldKey === 'education.supervisor' && section !== 'education') continue;
+    // Among someone's own details it is the one from school.
+    if (fieldKey === 'education.supervisor' && section !== 'education' && section !== 'basics') continue;
+    // 英语水平 outside a card of languages asks for the whole of it: every test with its score. Boxes to tick are ticked test by test.
+    if (section !== 'languages' && parts.has('languages.english') && fieldKey === (ctx.control.multiple ? 'languages.english' : 'languages.certificate') && parts.has('languages.certificate')) continue;
+    // 姓名（中文） beside 姓名拼音 or 英文名: the name in Chinese, and no other.
+    if (/^basics\.(?:fullName|givenName|familyName)$/.test(fieldKey) && parts.has('basics.chineseName') && evidence.some((e) => /^(?:姓名|名字|name)\s*[(（]?\s*(?:中文|chinese)\s*[)）]?$/i.test(e.text.trim()))) continue;
+    // A country with no heading above it is where the applicant lives, not where a school is.
+    if (fieldKey === 'education.country' && !section && parts.has('contact.addressCountry') && evidence.some((e) => BARE_COUNTRY.test(e.text.trim()))) continue;
     const someoneElses = def.sections.length > 0 && def.sections.every((s) => ABOUT_SOMEONE_ELSE.has(s));
-    const score = round3(sectionAdjust(def, Math.min(1, 1 - miss), section) * (askedOfYou && someoneElses ? YOURS_FACTOR : 1));
-    if (score >= MIN_CANDIDATE) candidates.push({ fieldKey, confidence: Math.min(1, score), weight, score, ...(belongsElsewhere(def, section) ? { elsewhere: true as const } : {}) });
+    // A yes or no asked in full means the same under Eligibility, Availability or a heading of the site's own.
+    const raw = Math.min(1, 1 - miss);
+    const anywhere = whole.has(fieldKey) && ASKED_ANYWHERE.has(fieldKey.split('.')[0]!) && !isSectionBound(fieldKey) && (!section || !ABOUT_SOMEONE_ELSE.has(section));
+    const adjusted = round3((anywhere ? Math.max(raw, sectionAdjust(def, raw, section)) : sectionAdjust(def, raw, section)) * (askedOfYou && someoneElses ? YOURS_FACTOR : 1));
+    // Where neither a heading nor the label speaks of anyone else, a relative's job or a referee's phone is only a guess.
+    // It still ties with the applicant's own: a bare 姓名 may be anyone's.
+    const guess = someoneElses && !section && !evidence.some((e) => NAMES_SOMEONE_ELSE.test(e.text));
+    const score = adjusted;
+    if (score >= MIN_CANDIDATE) candidates.push({ fieldKey, confidence: guess ? Math.min(score, AMBIGUOUS_CAP) : Math.min(1, score), weight, score, ...(belongsElsewhere(def, section) ? { elsewhere: true as const } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score || b.weight - a.weight);
   if (ctx.control.dateRange) return { neverFill: false, candidates: rangeCandidates(candidates, section) };
   // 联系人 could be the applicant being reached or someone else to reach. Whoever is looking can tell; the page does not say.
-  if (title && WHOSE_IS_UNSAID.test(title)) {
+  // 担保人, 内推人信息, 导师信息: a name and a phone there are that person's.
+  if (title && (WHOSE_IS_UNSAID.test(title) || (OTHER_PERSON_TITLE.test(title) && !section))) {
     for (const c of candidates) c.confidence = Math.min(c.confidence, AMBIGUOUS_CAP);
   }
   // A span with no part of the file around it does not say whose.
@@ -336,6 +407,7 @@ export interface SectionResult {
  */
 export function classifySection(ctx: FieldContext): SectionResult {
   if (ctx.sectionTitle) {
+    if (whoseSection(ctx.sectionTitle)) return { section: 'family', confidence: 1 };
     const m = matchSection(ctx.sectionTitle);
     if (m) return { section: m.section, confidence: m.confidence };
   }
@@ -406,6 +478,26 @@ function settleRanks(contexts: FieldContext[], scores: FieldScores[], sections: 
   }
 }
 
+/**
+ * 紧急联系人, 与本人关系, 紧急联系人电话 among the applicant's own details: the relationship is that person's, as the boxes
+ * on either side say.
+ */
+function settleRelationship(contexts: FieldContext[], scores: FieldScores[]): void {
+  const about = (i: number): boolean => {
+    const top = scores[i]?.candidates[0];
+    return !!top && top.confidence >= FILL_THRESHOLD && top.fieldKey.startsWith('emergencyContact.') && contexts[i]!.sectionRoot === contexts[i - 1]?.sectionRoot;
+  };
+  contexts.forEach((ctx, i) => {
+    const own = scores[i]!.candidates.find((c) => c.fieldKey === 'emergencyContact.relationship');
+    if (!own || own.confidence > AMBIGUOUS_CAP || scores[i]!.candidates[0]!.score - own.score >= AMBIGUITY_MARGIN || i === 0) return;
+    const before = scores[i - 1]!.candidates[0];
+    const named = !!before && before.confidence >= FILL_THRESHOLD && before.fieldKey.startsWith('emergencyContact.') && contexts[i - 1]!.sectionRoot === ctx.sectionRoot;
+    if (!named && !about(i + 1)) return;
+    own.confidence = FILL_THRESHOLD + 0.05;
+    scores[i]!.candidates = [own, ...scores[i]!.candidates.filter((c) => c !== own && c.fieldKey !== 'family.relationship')];
+  });
+}
+
 /** The widget always takes the number with its code, and any other box that says so by example or in words. */
 function takesDialCode(el: HTMLElement): boolean {
   if (el.closest('.PhoneInput')) return true;
@@ -423,6 +515,9 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   const scores = contexts.map((ctx, i) => scoreField(ctx, sections[i]!.inferred ? null : sections[i]!.section));
   settleBareLabels(contexts, scores, sections);
   settleRanks(contexts, scores, sections);
+  settleRelationship(contexts, scores);
+  settleDatesByNeighbours(contexts, scores, sections);
+  settlePlacesByNeighbours(contexts, scores, sections);
   const assigned = assign(
     contexts,
     scores,

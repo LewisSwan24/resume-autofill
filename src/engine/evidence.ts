@@ -6,7 +6,8 @@ import {
   ANSWER_BUTTON_SELECTOR,
   ARIA_COMBOBOX_SELECTOR,
   LIBRARY_OVERLAY_SELECTOR,
-  LIBRARY_ROOT_SELECTOR, isMokaDialCode } from '../drivers/libraries';
+  isMokaDialCode, libraryRootsIn } from '../drivers/libraries';
+import { backingSelect } from '../drivers/popupSpecs';
 import { groupInputs } from './discover';
 import { remember } from './passMemo';
 import { collectShadowHostAttributes, findExternalHostLabels, parentElementOrHost, resolveByIdAcrossRoots } from './shadow';
@@ -21,7 +22,16 @@ export const FIELD_SELECTOR =
 export const STRICT_HEADING_SELECTOR =
   'caption, h1, h2, h3, h4, h5, h6, legend, [role=heading], .ant-card-head-title, .el-card__header, .ant-divider-inner-text, [class^="blockTitle-"], .applyFormModuleWrapper-text';
 
-export const FORM_ITEM_SELECTOR = '.ant-form-item, .el-form-item, [class^="apply-field-"], .ud-formily-item, .formily-m-item';
+export const FORM_ITEM_SELECTOR =
+  '.ant-form-item, .el-form-item, [class^="apply-field-"], .ud-formily-item, .formily-m-item, ' +
+  '.arco-form-item, .semi-form-field, .ivu-form-item, .t-form__item, .n-form-item, .layui-form-item, .van-field, .adm-form-item';
+/** Where each of those libraries writes the label, and how it marks a field that must be filled. */
+const OTHER_ITEM_LABELS =
+  '.arco-form-label-item label, .arco-form-item-label, .semi-form-field-label-text, .ivu-form-item-label, .t-form__label label, ' +
+  '.n-form-item-label__text, .layui-form-label, .van-field__label, .adm-form-item-label';
+const OTHER_REQUIRED =
+  '.arco-form-item-symbol, .arco-form-item-label-required-symbol, .semi-form-field-label-required, .t-form__label--required, ' +
+  '.n-form-item-label__asterisk, .van-field__label--required, .adm-form-item-required-asterisk';
 const MAX_TEXT = 80;
 /** Forms ask whole questions, and a label or the line above a control is meant to be read as one. */
 const MAX_LABEL_TEXT = 200;
@@ -88,9 +98,8 @@ const LABEL_ADVICE = '.customResumeForm-fieldName-desc';
 
 export function textWithoutControls(el: Element | DocumentFragment): string {
   const clone = el.cloneNode(true) as Element | DocumentFragment;
-  clone
-    .querySelectorAll(`input, select, textarea, option, button, script, style, svg, [contenteditable], ${LIBRARY_ROOT_SELECTOR}, ${LABEL_ADVICE}`)
-    .forEach((n) => n.remove());
+  for (const n of libraryRootsIn(clone)) n.remove();
+  clone.querySelectorAll(`input, select, textarea, option, button, script, style, svg, [contenteditable], ${LABEL_ADVICE}`).forEach((n) => n.remove());
   return clone.textContent ?? '';
 }
 
@@ -139,6 +148,7 @@ function rootOf(el: Element): Document | ShadowRoot {
 
 function makeCtx(control: Control): Ctx {
   const el = control.el;
+  const behind = control.lib === 'popup' ? backingSelect(el) : null;
   const optionGroup = control.kind === 'radio' || (control.kind === 'checkbox' && !!control.options);
   const elIsField = el.matches(FIELD_SELECTOR);
   let hosts: Element[];
@@ -156,6 +166,8 @@ function makeCtx(control: Control): Ctx {
     }
   } else {
     hosts = elIsField ? [el] : [el, ...Array.from(el.querySelectorAll(FIELD_SELECTOR))];
+    // The label, the name and "required" are still on the <select> the box stands in for.
+    if (behind && !hosts.includes(behind)) hosts.push(behind);
     for (const h of hosts) if (h.id) ids.add(h.id);
   }
   return {
@@ -163,7 +175,7 @@ function makeCtx(control: Control): Ctx {
     el,
     root: rootOf(el),
     optionGroup,
-    inputs: optionGroup ? groupInputs(control) : [el],
+    inputs: optionGroup ? groupInputs(control) : behind ? [el, behind] : [el],
     hosts,
     ids,
   };
@@ -236,7 +248,8 @@ function formItemLabel(item: Element): Element | null {
     own(item.querySelector('[class^="title-"]')) ??
     own(item.querySelector(':scope > .ud-formily-item-label label')) ??
     // Feishu on a phone: the same row, with the label in a div.
-    own(item.querySelector(':scope > .formily-m-item-label .formily-m-item-label-content'))
+    own(item.querySelector(':scope > .formily-m-item-label .formily-m-item-label-content')) ??
+    own(item.querySelector(OTHER_ITEM_LABELS))
   );
 }
 
@@ -473,7 +486,8 @@ export function analyzeControl(control: Control): EvidenceAnalysis {
     const raw = textWithoutControls(itemLabel);
     if (matched || !hasOtherFields(item, c)) {
       if (!matched) push('label-for', raw, { label: true });
-      labelClassRequired = itemLabel.classList.contains('ant-form-item-required');
+      labelClassRequired =
+        itemLabel.classList.contains('ant-form-item-required') || item.matches('.ivu-form-item-required') || item.querySelector(OTHER_REQUIRED) !== null;
     } else {
       // The label belongs to a sibling control (phone number next to its country code): keep it, weaker.
       labelOwned = false;
@@ -489,7 +503,7 @@ export function analyzeControl(control: Control): EvidenceAnalysis {
   if (!c.optionGroup) {
     // placeholders
     for (const h of c.hosts) push('placeholder', h.getAttribute('placeholder'));
-    for (const p of Array.from(c.el.querySelectorAll('.ant-select-selection-placeholder, .el-select__placeholder'))) {
+    for (const p of Array.from(c.el.querySelectorAll('.ant-select-selection-placeholder, .el-select__placeholder, .select2-selection__placeholder, .chosen-default > span, .ivu-select-placeholder, .semi-select-selection-placeholder, .n-base-selection-placeholder__inner'))) {
       // Element Plus reuses .el-select__placeholder for the selected label; only the transparent one is a placeholder.
       if (p.classList.contains('el-select__placeholder') && !p.classList.contains('is-transparent')) continue;
       push('placeholder', p.textContent);

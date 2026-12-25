@@ -9,7 +9,8 @@ import { coverageOf, type TriageCounts, type TriageTag } from './coverageTriage.
 import type { ReplayOptions } from './harReplay.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const CAPTURED_DIR = path.join(ROOT, 'fixtures', 'captured');
+/** RAF_CAPTURED_DIR: the samples of another checkout, read where they are. */
+export const CAPTURED_DIR = process.env.RAF_CAPTURED_DIR || path.join(ROOT, 'fixtures', 'captured');
 export const ACCURACY_FILE = path.join(ROOT, 'test-results', 'captured-accuracy.json');
 
 export interface CapturedField {

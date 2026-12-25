@@ -1,15 +1,22 @@
 // `frame:needs`: what this frame could fill, computed by the same scan runFill uses but without any resume.
 // The background answers with a minimal resume subset (see background/subset.ts), so everything listed
 // here must cover what a fill run may touch, and nothing more.
+import { ASKED_OF_RESUME } from '../engine/askedOfResume';
 import { resolveAdapter } from '../adapters/resolve';
 import { FILL_THRESHOLD, REVIEW_THRESHOLD } from '../engine/classify';
 import {
+  ASKED_LENGTH_MAX,
+  ASKED_MAX,
   REPEAT_SECTIONS,
   isAttachmentKey,
   type AttachmentKey,
   type FrameNeeds,
 } from '../engine/fieldDeps';
+import { oneOfAKind } from '../engine/ownAnswers';
+import { baseReport } from '../engine/plan';
+import { askKey } from '../library/askKey';
 import { scanDocument } from '../engine/scan';
+import { CITY_WITH_POSTCODE } from '../engine/values';
 import type { FieldKey, SectionKey } from '../engine/types';
 import { findAddButtons } from '../fill/ensureCards';
 import { getFieldKeyDef } from '../schema/fieldKeys';
@@ -40,6 +47,7 @@ export function computeFrameNeeds(doc: Document, idFor?: (el: HTMLElement) => st
       if (cls.confidence >= FILL_THRESHOLD - EPS && contexts[i]?.control.kind === 'file') attachmentKeys.add(cls.fieldKey);
     } else {
       fieldKeys.add(cls.fieldKey);
+      if (cls.fieldKey === 'contact.addressCity' && contexts[i]?.evidence.some((e) => CITY_WITH_POSTCODE.test(e.text))) fieldKeys.add('contact.postcode');
       // A work with no file of its own takes the portfolio file.
       if (cls.fieldKey === 'works.fileId' && cls.confidence >= FILL_THRESHOLD - EPS && contexts[i]?.control.kind === 'file') {
         attachmentKeys.add('attachments.portfolio');
@@ -63,5 +71,13 @@ export function computeFrameNeeds(doc: Document, idFor?: (el: HTMLElement) => st
     for (const key of editor.fields) fieldKeys.add(key);
   }
 
-  return { fieldKeys: [...fieldKeys], repeatSections: [...sections], attachmentKeys: [...attachmentKeys] };
+  // Controls the plan would leave as not recognised, each named once on the page.
+  const labels = contexts.map((ctx, i) => (ctx.evidence.length > 0 ? baseReport(ctx, classifications[i]!, 'zh-CN').label : ''));
+  const once = oneOfAKind(labels.filter(Boolean));
+  const asked = labels.filter((label, i) => {
+    const cls = classifications[i]!;
+    return once.has(askKey(label)) && label.length <= ASKED_LENGTH_MAX && cls.reason !== 'never_fill' && !contexts[i]!.group && (!cls.fieldKey || ASKED_OF_RESUME.has(cls.fieldKey) || !getFieldKeyDef(cls.fieldKey) || cls.confidence < REVIEW_THRESHOLD - EPS);
+  });
+
+  return { fieldKeys: [...fieldKeys], repeatSections: [...sections], attachmentKeys: [...attachmentKeys], ...(asked.length > 0 ? { asked: asked.slice(0, ASKED_MAX) } : {}) };
 }

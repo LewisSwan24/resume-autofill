@@ -82,7 +82,7 @@ function leaves(value: unknown, path = ''): Leaf[] {
     if (value.length === 0 || value.every((v) => typeof v !== 'object' || v === null)) return [[path, value]];
     return value.flatMap((v, i) => leaves(v, `${path}[${i}]`));
   }
-  if (/^basics\.(nativePlace|studentOrigin|household|currentLocation)$/.test(path)) return [[path, value]];
+  if (/^basics\.(nativePlace|birthPlace|studentOrigin|household|currentLocation)$/.test(path)) return [[path, value]];
   if (typeof value === 'object' && value !== null) {
     const entries = Object.entries(value);
     return entries.flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k));

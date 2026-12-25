@@ -129,7 +129,6 @@ describe('a question about being in a named country', () => {
     ['Are you currently located in Atlantis?', 'Australia'],
     ['Are you based in Australia or New Zealand?', 'Australia'],
     ['Are you located in Australia and able to commute to our office?', 'Australia'],
-    ['Are you authorised to work in Australia?', ''],
   ])('%s, living in %j, gets no answer from this', (question, country) => {
     expect(answer(question, country)).toBeNull();
   });

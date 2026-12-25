@@ -30,7 +30,7 @@ function read(label: string): { key: string | null; confidence: number; reason?:
 
 describe('labels that mean the field they name', () => {
   it.each([
-    ['姓名（中文）', 'basics.fullName'],
+    ['姓名（中文）', 'basics.chineseName'],
     ['真实姓名', 'basics.fullName'],
     ['英文姓名', 'basics.englishName'],
     ['联系方式', 'contact.phone'],
@@ -61,6 +61,10 @@ describe('labels that mean the field they name', () => {
     ['家乡', 'basics.nativePlace'],
     ['成绩单', 'attachments.transcript'],
     ['作品链接', 'contact.portfolio'],
+    ['公司规模', 'work.companySize'],
+    ['公司性质', 'work.companyType'],
+    ['户籍类型', 'questions.householdType'],
+    ['学校类型', 'education.schoolType'],
   ])('%s is %s', (label, key) => {
     expect(read(label).key).toBe(key);
   });
@@ -69,16 +73,12 @@ describe('labels that mean the field they name', () => {
 describe('labels about something else that merely start with a field’s name', () => {
   // Chinese puts what a phrase is about at its end: 公司规模 is a size, not a company.
   it.each([
-    ['公司规模', 'company'],
-    ['公司性质', 'company'],
     ['公司地址', 'company'],
-    ['户籍类型', 'household'],
     ['专业类别', 'major'],
     ['专业排名方式', 'major'],
     ['工作年限', 'work.'],
     ['工作经验', 'work.'],
     ['职位类别', 'position'],
-    ['学校类型', 'school'],
     ['学校所在地', 'school'],
     ['学校所在地点', 'currentLocation'],
     ['公司所在地点', 'currentLocation'],
@@ -98,7 +98,7 @@ describe('labels about something else that merely start with a field’s name', 
     expect(read(label).key ?? '').not.toContain(wrong);
   });
 
-  it.each(['公司规模', '公司性质', '户籍类型', '专业类别', '工作经验', '职位类别', '学校类型'])('%s fills nothing and asks nothing', (label) => {
+  it.each(['专业类别', '工作经验', '职位类别'])('%s fills nothing and asks nothing', (label) => {
     const { key, confidence } = read(label);
     expect(key === null || confidence < REVIEW_THRESHOLD, `${label}: ${key} ${confidence}`).toBe(true);
   });

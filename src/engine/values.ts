@@ -1,15 +1,28 @@
 // Values: resume data for a field key (resolveValue) and its translation into a driver intent (toIntent).
-import { formatByPattern, isDatePattern } from './dateFormat';
-import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isOnlyOf, isPlaceholderOption, matchNumber, matchOption, namesOtherState, namesPlace, placeOptions, placeSpellings, toSimplified } from '../dictionary';
-import { asksBesidesEnglish, asksPartScore, bestEnglish, isEnglishTest, languageNamed, languageOf, testOf, testsNamed } from './languageAsked';
+import { formatByPattern, readDateHint } from './dateFormat';
+import { OPTION_SYNONYMS, hasCjk, isInOtherCountry, isOnlyOf, isPlaceholderOption, matchNumber, matchOption, matchSection, namesOtherState, namesPlace, placeOptions, placeSpellings, resolveCode, toSimplified } from '../dictionary';
+import { ENGLISH_LADDER, asksBesidesEnglish, asksPartScore, bestEnglish, isEnglishTest, languageNamed, languageOf, testOf, testsNamed } from './languageAsked';
 import type { FileData, FillIntent, OptionMatch, OptionMatcher } from '../drivers/types';
 import type { GenderAnswer, LanguageEntry, Locale, Region, Resume } from '../schema';
 import { LANGUAGE_TEST_LABELS, isLanguageTestCode } from '../schema/languageTests';
 import { getFieldKeyDef, type FieldKeyDef } from '../schema/fieldKeys';
 import { endLike } from '../schema/optionalDay';
 import { isSensitiveFieldKey, type SensitiveFieldMode } from '../schema/sensitive';
+import { renderResumeText } from '../templates/renderText';
+import { certificateAnswer, certificateAsked } from './certificateAsked';
+import { degreeClassMatcher, degreeClassOf } from './degreeClass';
+import { awardsText, englishText, familyText, otherLanguages, putonghuaLevel, timelineText } from './summaries';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
-import { degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher, type Schooling } from './schoolingOptions';
+import { studiedIn, studiedWhereAsked, degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher, type Schooling } from './schoolingOptions';
+import { relativeAsked, whoseSection } from './relativeAsked';
+import { decodeStudyYear, encodeStudyYear, studiedAt, studyYearMatcher, studyYearOf, studyYearText, type StudyRow } from './studyYear';
+import { weekText } from '../editor/week';
+import { askedOfOtherCountry } from './rightsCountry';
+import { matchJob } from './jobOption';
+import { datePartOf, partOption, pieceOf } from './datePart';
+import { MAIN_OF_CODE, countryAt } from '../dictionary/countries';
+import { GRADE_AND_SCALE, choiceAsked, levelAsked, sectionLevel, studyModeAsked, type LevelAsked } from './whichOne';
+import { lengthAsked, noticeAsked, placeOf, rankAsked } from './amounts';
 import type { Control, FieldKey, OptionInfo, SectionKey } from './types';
 
 
@@ -29,13 +42,20 @@ export interface ResolveOptions {
   now?: Date;
   /** The question as the page words it: one about English, or about one test, picks its language entry. */
   askedAs?: string;
+  /** The question beside this one that says which country the right to work is asked for. */
+  rightsNear?: string;
   /** Advice under the section's title, which can narrow it: 除英语外的其他外语能力. */
   sectionNote?: string;
+  /** The heading over the box: 本科教育 says which schooling is meant. */
+  sectionTitle?: string;
   /** The applicant's choice for sensitive fields: only 'fill' gives their values. */
   sensitiveFields?: SensitiveFieldMode;
   /** The graduating class the page recruits (2026届), for 应届/往届. Absent: the class recruited now. */
   classYear?: number;
 }
+
+const STUDYING_NOW = /\bcurrent(?:ly)?\b[^?]*\b(?:stud(?:y|ying)|enrolled|undertaking|pursuing|attend(?:ing)?)\b|(?:目前|当前|现在?)(?:正)?在读/i;
+const localDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The class a page names: 2026届校园招聘 → 2026. */
 export function classYearOf(text: string): number | null {
@@ -50,6 +70,7 @@ const classRecruitedAt = (now: Date): number => (now.getMonth() >= 7 ? now.getFu
 const DOMAIN_OVERRIDES: Record<FieldKey, string> = {
   'languages.certificate': 'languageCert',
   'basics.pronouns': 'pronouns',
+  'jobIntention.howDidYouHear': 'jobSource',
 };
 
 export function domainFor(def: FieldKeyDef): string | null {
@@ -57,6 +78,13 @@ export function domainFor(def: FieldKeyDef): string | null {
 }
 
 // ---- helpers --------------------------------------------------------------------------------------------
+
+/** 手机号码, "Mobile / cell phone": a mobile and nothing more. 工作手机 or 家人手机 is another number. */
+const isMobileOnly = (label: string): boolean =>
+  /mobile|cell|手机|移动/i.test(label) && label.replace(/mobile|cell(?:ular)?|(?:tele)?phone|number|personal|手机|移动|电话|号码|个人|本人|[号\s/()（）.·-]/gi, '') === '';
+
+/** "Suburb, state and postcode" in one box. */
+export const CITY_WITH_POSTCODE = /\b(?:suburb|city|town)\b.*\bpost ?code\b/i;
 
 const ADDRESS_FIELDS: Record<string, keyof Resume['contact']['address']> = {
   addressCountry: 'country',
@@ -72,13 +100,17 @@ const ATTACHMENT_FIELDS: Record<string, keyof Resume['attachments']> = {
   photo: 'photoFileId',
   transcript: 'transcriptFileId',
   portfolio: 'portfolioFileId',
+  coverLetter: 'coverLetterFileId',
+  diploma: 'diplomaFileId',
+  languageCert: 'languageCertFileId',
+  certificates: 'certificatesFileId',
 };
 
 type ArrayModule =
-  | 'education' | 'work' | 'projects' | 'works' | 'campus' | 'awards' | 'languages' | 'certificates' | 'skills' | 'family'
+  | 'education' | 'work' | 'projects' | 'works' | 'papers' | 'training' | 'campus' | 'awards' | 'languages' | 'certificates' | 'skills' | 'family'
   | 'referees';
 const ARRAY_MODULES: ReadonlySet<string> = new Set<ArrayModule>([
-  'education', 'work', 'projects', 'works', 'campus', 'awards', 'languages', 'certificates', 'skills', 'family', 'referees',
+  'education', 'work', 'projects', 'works', 'papers', 'training', 'campus', 'awards', 'languages', 'certificates', 'skills', 'family', 'referees',
 ]);
 
 function clean(v: unknown): RawValue | null {
@@ -159,6 +191,25 @@ function highestSchooling<T extends { entry: unknown }>(rows: T[]): T | undefine
   return best && rows.some((r) => rank(r) === 0 && endOfSchooling(r) > endOfSchooling(best)) ? undefined : best;
 }
 
+/** The relative a box names. Two of one kind: it does not say which. */
+function onlyRelative<T extends { entry: unknown }>(rows: T[], who: string): T | undefined {
+  const same = rows.filter((r) => (r.entry as { relationship?: string | null }).relationship === who);
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** The one entry of that level; 第一学历 is the first one finished after school. Two of one level: the label does not say which. */
+function schoolingOfLevel<T extends { entry: unknown }>(rows: T[], level: LevelAsked): T | undefined {
+  const degree = (r: T) => (r.entry as { degree?: string }).degree ?? '';
+  if (level === 'first' || level === 'second') {
+    // An entry with no level or no end may be the earlier one.
+    if (rows.some((r) => !degree(r) || !endOfSchooling(r))) return undefined;
+    const after = rows.filter((r) => degree(r) !== 'high_school').sort((a, b) => endOfSchooling(a).localeCompare(endOfSchooling(b)));
+    return after[level === 'first' ? 0 : 1];
+  }
+  const same = rows.filter((r) => degree(r) === level);
+  return same.length === 1 ? same[0] : undefined;
+}
+
 // ---- Language entries -----------------------------------------------------------------------------------
 
 /**
@@ -204,12 +255,22 @@ function withTestRows(rows: EntryRef<unknown>[]): LanguageRow[] {
   });
 }
 
+/** "Current or most recent" takes the last one, whether or not it has ended. */
+const HELD_NOW = /^(?:您|你)?(?:的)?(?:现|目前|当前|现在)(?!居|住)|^(?:your |present |what is your )?current\b(?!.*\b(?:recent|last|previous)\b)/i;
+function stillHeld(entry: Record<string, unknown>, now: Date): boolean {
+  const day = now.toISOString().slice(0, 10);
+  return entry.current === true || (typeof entry.endDate === 'string' && entry.endDate !== '' && entry.endDate >= day.slice(0, entry.endDate.length));
+}
+
+/** 证书 and 分数 beside 语言, with no name in them: the test on that language's own list. */
+const BARE_TEST_LABEL = /^(?:(?:语言|外语)?(?:证书|证书名称|考试|考试名称|等级考试|成绩|分数|考试成绩|证书成绩)|(?:language )?(?:certificate|certification|test|test name|test score|score))\s*[*＊:：]*$/i;
+
 /** A certificate or score question that names a test or a language: the one a test list answers. */
 const asksAboutTests = (field: string, opts: ResolveOptions): boolean =>
   (field === 'certificate' || field === 'score') &&
   !asksBesidesEnglish(opts.askedAs ?? '') &&
   !asksBesidesEnglish(opts.sectionNote ?? '') &&
-  (testsNamed(opts.askedAs ?? '').length > 0 || languageNamed(opts.askedAs ?? '') !== undefined);
+  (testsNamed(opts.askedAs ?? '').length > 0 || languageNamed(opts.askedAs ?? '') !== undefined || BARE_TEST_LABEL.test((opts.askedAs ?? '').trim()));
 
 /**
  * For an English level on a list that takes several answers: every English test the resume holds, from the test lists
@@ -255,6 +316,13 @@ function supervisorAt(school: Record<string, unknown>, resume: Resume): Resolved
   return hits.length === 1 ? { raw: hits[0]!.name, source: `referees[${hits[0]!.index}].name` } : null;
 }
 
+/** 证明人 of a job that names none: the one referee who works at that company. */
+function refereeAt(job: Record<string, unknown>, field: 'name' | 'phone', resume: Resume): ResolvedValue | null {
+  const company = schoolName(job.company);
+  const hits = company ? resume.referees.flatMap((r, index) => (schoolName(r.company) === company && r[field].trim() ? [{ raw: r[field].trim(), source: `referees[${index}].${field}` }] : [])) : [];
+  return hits.length === 1 ? hits[0]! : null;
+}
+
 const lastSchooling = <T extends { entry: unknown }>(rows: T[]): T | undefined =>
   rows.reduce<T | undefined>((last, r) => (!last || endOfSchooling(r) > endOfSchooling(last) ? r : last), undefined);
 
@@ -286,11 +354,15 @@ function periodText(start: string, end: string, locale: Locale): string | null {
   return `${start} - ${end === STILL_GOING ? 'Present' : last}`;
 }
 
-const ASKS_PER_YEAR = /年薪|[（(]\s*年\s*[)）]|每年|annual|per annum|p\.\s?a\.|yearly|per year|a year/i;
-const ASKS_PER_MONTH = /月薪|[（(]\s*月\s*[)）]|每月|monthly|per month|a month/i;
+const ASKS_PER_HOUR = /时薪|每小时|[/／]\s*小时|hourly|per hour|an hour|[/／]\s*h(?:ou)?r\b|p\.\s?h\./i;
+const ASKS_PER_DAY = /日薪|每天|每日|[/／]\s*[天日]|daily|per day|day rate|[/／]\s*day\b/i;
+const ASKS_PER_YEAR = /年薪|[/／]\s*年|[/／]\s*(?:year|annum)\b|[（(]\s*年\s*[)）]|每年|annual|per annum|p\.\s?a\.|yearly|per year|a year/i;
+const ASKS_PER_MONTH = /月薪|[/／]\s*月|[/／]\s*month\b|[（(]\s*月\s*[)）]|每月|monthly|per month|a month/i;
 
 /** The period a salary box says it wants (期望年薪, per month), or null when it does not say. */
-export function salaryPeriodAsked(askedAs: string): 'year' | 'month' | null {
+export function salaryPeriodAsked(askedAs: string): 'year' | 'month' | 'hour' | 'day' | null {
+  if (ASKS_PER_HOUR.test(askedAs)) return 'hour';
+  if (ASKS_PER_DAY.test(askedAs)) return 'day';
   if (ASKS_PER_YEAR.test(askedAs)) return 'year';
   if (ASKS_PER_MONTH.test(askedAs)) return 'month';
   return null;
@@ -300,17 +372,110 @@ export function salaryPeriodAsked(askedAs: string): 'year' | 'month' | null {
  * A salary figure in the period its box asks for: a monthly figure times twelve for 期望年薪, a yearly one over twelve
  * for 期望月薪. Null when nothing needs converting: no figure, or a box or a resume that does not say its period.
  */
-function salaryIn(fieldKey: 'jobIntention.salaryMin' | 'jobIntention.salaryMax', resume: Resume, askedAs: string): ResolvedValue | null {
-  const field = fieldKey === 'jobIntention.salaryMin' ? 'salaryMin' : 'salaryMax';
-  const kept = resume.jobIntention[field];
+function salaryIn(fieldKey: string, resume: Resume, askedAs: string): ResolvedValue | null {
+  // The current salary is kept in the same period and currency as the one sought; its label in the editor says so.
+  const kept = fieldKey === 'questions.currentSalary' ? resume.questions.currentSalary : resume.jobIntention[fieldKey === 'jobIntention.salaryMin' ? 'salaryMin' : 'salaryMax'];
   const from = resume.jobIntention.salaryPeriod;
   const to = salaryPeriodAsked(askedAs);
-  if (typeof kept !== 'number' || !from || !to || from === to) return null;
-  const raw = to === 'year' ? kept * 12 : Math.round(kept / 12);
-  return { raw, source: `jobIntention.${field}` };
+  if (typeof kept !== 'number') return null;
+  const amount = from === 'month' && to === 'year' ? kept * 12 : from === 'year' && to === 'month' ? Math.round(kept / 12) : kept;
+  // 期望月薪（K）, 年薪（万元）: the box counts in thousands or in ten thousands.
+  const raw = IN_THOUSANDS.test(askedAs) && amount >= 1000 ? round2(amount / 1000) : IN_TEN_THOUSANDS.test(askedAs) && amount >= 1000 ? round2(amount / 10_000) : amount;
+  return raw === kept ? null : { raw, source: fieldKey };
 }
 
+// An example in the brackets (如 20万) says how to write it, not what to count in.
+const IN_THOUSANDS = /[（(](?![^()（）]*(?:如|例|e\.?g))[^()（）]*(?:千元?|(?<![a-z])k)(?![a-z])[^()（）]*[)）]|单位\s*[:：]?\s*(?:千|k(?![a-z]))|in thousands/i;
+const IN_TEN_THOUSANDS = /[（(](?![^()（）]*(?:如|例|e\.?g))[^()（）]*万[^()（）]*[)）]|单位\s*[:：]?\s*万/;
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+const ASKED_CURRENCY: Readonly<Record<string, RegExp>> = {
+  CNY: /人民币|(?<![a-z])(?:rmb|cny)(?![a-z])/i,
+  AUD: /澳元|澳币|(?<![a-z])aud(?![a-z])|A\$/i,
+  USD: /美元|美金|(?<![a-z])usd(?![a-z])|US\$/i,
+};
+
+/**
+ * A box for an hourly or a daily rate, or for another currency, has no answer in a resume that names a salary by the
+ * month: how many hours that was, and at what rate, is not written anywhere.
+ */
+function salaryMisfits(resume: Resume, askedAs: string): boolean {
+  const { salaryPeriod: from, salaryCurrency: currency } = resume.jobIntention;
+  const to = salaryPeriodAsked(askedAs);
+  const byTime = (p: string | null): boolean => p === 'hour' || p === 'day';
+  if (to && to !== from && (byTime(to) || byTime(from))) return true;
+  const named = Object.keys(ASKED_CURRENCY).filter((c) => ASKED_CURRENCY[c]!.test(askedAs));
+  return !!currency && named.length > 0 && !named.includes(currency);
+}
+
+const ZH_PERIOD: Record<string, string> = { year: '年', month: '月', hour: '小时', day: '天' };
 const ZH_CURRENCY: Record<string, string> = { CNY: '元', AUD: '澳元', USD: '美元' };
+
+/** Kept in centimetres and kilograms. A box may count in metres, in 斤 or in pounds. Null when it is as kept. */
+function measureIn(fieldKey: 'basics.height' | 'basics.weight', resume: Resume, askedAs: string): ResolvedValue | null {
+  const asked = askedAs.normalize('NFKC').toLowerCase();
+  const { height, weight } = resume.basics;
+  if (fieldKey === 'basics.height') {
+    if (typeof height !== 'number' || height < 100 || /cm|厘米|公分|centi/.test(asked) || !/米|\(\s*m\s*\)|\/\s*m\b|met(?:re|er)s?/.test(asked)) return null;
+    return { raw: height / 100, source: fieldKey };
+  }
+  if (typeof weight !== 'number' || /kg|公斤|千克|kilo/.test(asked)) return null;
+  if (/斤/.test(asked)) return { raw: Math.round(weight * 2), source: fieldKey };
+  return /(?<![a-z])(?:lbs?|pounds?)(?![a-z])/.test(asked) ? { raw: Math.round(weight * 2.20462), source: fieldKey } : null;
+}
+
+const SYLLABLE = '(?:(?:[bpmfdtnlgkhjqxryw]|[zcs]h?)?(?:iang|iong|uang|ang|eng|ing|ong|iao|ian|uai|uan|ai|ei|ao|ou|an|en|er|in|un|ia|ie|iu|ua|uo|ui|ue|a|o|e|i|u)|[ln]v|[ln]ue?)';
+/** Two or three words that all read as pinyin. */
+const PINYIN_NAME = new RegExp(`^${SYLLABLE}{1,2}(?:[ ,-]+${SYLLABLE}{1,3}){1,2}$`, 'i');
+
+const SCALE_WORDS: Readonly<Record<string, number>> = { 四: 4, 五: 5, 七: 7, 十: 10, 百: 100 };
+
+/** What a grade is counted out of, where a text says so: 4分制, 满分5.0, out of 7, 百分制, 3.6/4.0. */
+export function gradeScaleIn(text: string): number | null {
+  const t = text.normalize('NFKC');
+  const word = /([四五七十百])分制/.exec(t);
+  if (word) return SCALE_WORDS[word[1]!]!;
+  const said = /(?:满分|out of|scale of|\/)\s*(?:为|是|:)?\s*(\d{1,3}(?:\.\d+)?)/i.exec(t) ?? /(\d{1,3}(?:\.\d+)?)\s*(?:分制|分满分|[- ]?point|\s*scale)/i.exec(t);
+  const n = said ? Number(said[1]) : NaN;
+  return n >= 4 && n <= 100 ? n : null;
+}
+
+/** 3.6 of 4 is no answer to "GPA (out of 7)", and there is no one rule for turning one into the other. */
+function gradeMisfits(entry: Record<string, unknown>, askedAs: string): boolean {
+  const asked = gradeScaleIn(askedAs);
+  if (asked === null) return false;
+  const scale = String(entry.gpaScale ?? '').trim();
+  const own = gradeScaleIn(String(entry.gpa ?? '')) ?? gradeScaleIn(scale) ?? (/^\d{1,3}(?:\.\d+)?$/.test(scale) ? Number(scale) : null);
+  // A grade whose scale is not written down could be on either.
+  return own !== asked;
+}
+
+/**
+ * A grade point and an average mark are two answers. "成绩" or "Marks" takes whichever the resume has; a box that names
+ * one of them, or a scale, gets nothing of the other kind.
+ */
+function gradeOf(entry: Record<string, unknown>, field: 'gpa' | 'averageMark', askedAs: string, at: string): ResolvedValue | null {
+  const valueAt = (raw: unknown, name: string): ResolvedValue | null => {
+    const value = clean(raw);
+    return value === null ? null : { raw: value, source: `${at}.${name}` };
+  };
+  const average = valueAt(entry.averageMark, 'averageMark');
+  const point = valueAt(entry.gpa, 'gpa');
+  if (field === 'averageMark') {
+    if (average) return average;
+    // An average written into the grade box before there was one of its own.
+    const n = Number(String(entry.gpa ?? '').replace(/[%分]\s*$/, '').trim());
+    return n > 10 && n <= 100 && /^(?:100(?:\.0+)?|百分制)?$/.test(String(entry.gpaScale ?? '').trim()) ? point : null;
+  }
+  // GPA/满分, 绩点/总分: the two in one box.
+  if (GRADE_AND_SCALE.test(askedAs)) {
+    const scale = clean(entry.gpaScale);
+    return point && scale !== null ? { raw: `${String(point.raw)}/${String(scale)}`, source: point.source } : null;
+  }
+  if (gradeScaleIn(askedAs) === 100 && average) return average;
+  if (point) return gradeMisfits(entry, askedAs) ? null : point;
+  return average && gradeScaleIn(askedAs) === null && !/绩点|gpa|grade point/i.test(askedAs) ? average : null;
+}
 
 /** The resume's salary as one answer: AUD 90,000-110,000 per year, 15000-20000 元/月. Null with no figure. */
 function salaryRangeText(resume: Resume): string | null {
@@ -323,7 +488,7 @@ function salaryRangeText(resume: Resume): string | null {
   const span = low !== null && high !== null && high !== low ? `${figure(low)}-${figure(high)}` : figure((low ?? high)!);
   const upTo = low === null;
   if (zh) {
-    const unit = `${currency ? ` ${ZH_CURRENCY[currency]}` : ''}${period ? `/${period === 'year' ? '年' : '月'}` : ''}`;
+    const unit = `${currency ? ` ${ZH_CURRENCY[currency]}` : ''}${period ? `/${ZH_PERIOD[period]}` : ''}`;
     return `${upTo ? '最高 ' : ''}${span}${unit}`;
   }
   const amount = `${currency ? `${currency} ` : ''}${span}${period ? ` per ${period}` : ''}`;
@@ -335,8 +500,19 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
   switch (fieldKey) {
     case 'jobIntention.salaryMin':
     case 'jobIntention.salaryMax':
+    case 'questions.currentSalary':
       return salaryIn(fieldKey, resume, opts.askedAs ?? '');
+    case 'basics.height':
+    case 'basics.weight':
+      return measureIn(fieldKey, resume, opts.askedAs ?? '');
     case 'jobIntention.salaryRange': {
+      if (salaryMisfits(resume, opts.askedAs ?? '')) return null;
+      // 元/月 stands beside the box already: the figures alone, in what it counts.
+      if (salaryPeriodAsked(opts.askedAs ?? '') && /[（(][^()（）]*[)）]$/.test(opts.askedAs ?? '')) {
+        const figure = (key: 'jobIntention.salaryMin' | 'jobIntention.salaryMax') => salaryIn(key, resume, opts.askedAs ?? '')?.raw ?? resume.jobIntention[key === 'jobIntention.salaryMin' ? 'salaryMin' : 'salaryMax'];
+        const [low, high] = [figure('jobIntention.salaryMin'), figure('jobIntention.salaryMax')].filter((n): n is number => typeof n === 'number');
+        return low === undefined ? null : { raw: high === undefined || high === low ? String(low) : `${low}-${high}`, source: 'jobIntention.salaryMin' };
+      }
       const text = salaryRangeText(resume);
       return text === null ? null : { raw: text, source: 'jobIntention.salaryMin' };
     }
@@ -347,6 +523,23 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
       const middle = basics.middleName.trim();
       const raw = isCjkResume(resume) ? `${family}${given}` : [given, middle, family].filter(Boolean).join(' ');
       return raw ? { raw, source: 'basics.familyName+givenName' } : null;
+    }
+    case 'basics.familyNamePinyin':
+    case 'basics.givenNamePinyin': {
+      // An English resume has the name in these letters already.
+      const part = fieldKey === 'basics.familyNamePinyin' ? 'familyName' : 'givenName';
+      if (clean(basics[`${part}Pinyin`]) !== null || hasCjk(basics[part]) || !basics[part].trim()) return null;
+      return { raw: basics[part].trim(), source: `basics.${part}` };
+    }
+    case 'basics.namePinyin':
+    case 'basics.englishName': {
+      if (fieldKey === 'basics.englishName' && (clean(basics.englishName) !== null || /first|given|last|surname/i.test(opts.askedAs ?? ''))) return null;
+      const latin = (own: string, name: string) => own.trim() || (hasCjk(name) ? '' : name.trim());
+      const family = latin(basics.familyNamePinyin, basics.familyName);
+      const given = latin(basics.givenNamePinyin, basics.givenName);
+      if (family && given) return { raw: isCjkResume(resume) ? `${family} ${given}` : `${given} ${family}`, source: 'basics.familyNamePinyin+givenNamePinyin' };
+      // "Zhang San" kept as the English name is the pinyin; "Kevin" is not.
+      return fieldKey === 'basics.namePinyin' && PINYIN_NAME.test(basics.englishName.trim()) ? { raw: basics.englishName.trim(), source: 'basics.englishName' } : null;
     }
     case 'basics.currentLocation': {
       // Asked as "where are you based": the home address answers it, but only down to the city.
@@ -366,9 +559,21 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
       if (latest.educationType === 'part_time') return { raw: false, source: 'education.educationType' };
       return latest.educationType === 'full_time' ? { raw: true, source: 'education.educationType' } : null;
     }
+    case 'basics.chineseName': {
+      const name = `${basics.familyName.trim()}${basics.givenName.trim()}`;
+      return /^\p{Script=Han}{2,8}$/u.test(name) ? { raw: name, source: 'basics.familyName' } : null;
+    }
+    case 'questions.wonScholarship':
+      // A scholarship among the prizes answers it. None there says nothing: people leave some out.
+      return resume.questions.wonScholarship === null && resume.awards.some((a) => /奖学金|奖助金|scholarship/i.test(a.name)) ? { raw: true, source: 'awards[0].name' } : null;
     case 'questions.employedHereNow':
       // Someone who worked there before may or may not still be there; only a plain No follows.
       return resume.questions.workedHereBefore === false ? { raw: false, source: 'questions.workedHereBefore' } : null;
+    case 'questions.isFreshGraduate': {
+      const own = resume.questions.graduateStatus;
+      const status = own ? { raw: own, source: 'questions.graduateStatus' } : derived('questions.graduateStatus', resume, opts);
+      return status ? { raw: status.raw === 'fresh_graduate', source: status.source } : null;
+    }
     case 'questions.graduateStatus': {
       // The applicant's own answer comes first; only an empty one is worked out from the latest schooling.
       if (resume.questions.graduateStatus) return null;
@@ -397,6 +602,11 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
       const status = resume.workRights.status;
       return status ? { raw: status === 'citizen', source: 'workRights.status' } : null;
     }
+    case 'workRights.studentType': {
+      const { status } = resume.workRights;
+      if (status === 'citizen' || status === 'permanent_resident') return { raw: 'domestic', source: 'workRights.status' };
+      return status === 'student_visa' ? { raw: 'international', source: 'workRights.status' } : null;
+    }
     case 'workRights.citizenOrResident': {
       const status = resume.workRights.status;
       if (status === 'citizen' || status === 'permanent_resident') return { raw: true, source: 'workRights.status' };
@@ -411,6 +621,31 @@ function derived(fieldKey: FieldKey, resume: Resume, opts: ResolveOptions): Reso
     case 'basics.age': {
       const age = ageOf(basics.birthDate, opts.now ?? new Date());
       return age === null ? null : { raw: age, source: 'basics.birthDate' };
+    }
+    case 'basics.birthAndAge': {
+      const age = ageOf(basics.birthDate, opts.now ?? new Date());
+      if (age === null) return null;
+      const month = basics.birthDate.slice(0, 7);
+      return { raw: isCjkResume(resume) ? `${month.replace('-', '.')}（${age}岁）` : `${month.slice(5)}/${month.slice(0, 4)} (${age})`, source: 'basics.birthDate' };
+    }
+    case 'emergencyContact.nameAndPhone': {
+      const { name, phone, relationship } = resume.emergencyContact;
+      if (!name.trim() || !phone.trim()) return null;
+      const kin = /关系|relationship/i.test(opts.askedAs ?? '') && relationship ? optionLabel('relationship', relationship, resume.locale) : '';
+      const who = kin ? `${name.trim()} (${kin})` : name.trim();
+      return { raw: `${who} ${phone.trim()}`, source: 'emergencyContact.name' };
+    }
+    case 'contact.phoneType': {
+      // Only a number that can be nothing else.
+      const phone = contact.phone.replace(/\D/g, '');
+      const code = contact.phoneCountryCode.replace(/\D/g, '');
+      const mobile = code === '86' || (!code && isCjkResume(resume)) ? /^1[3-9]\d{9}$/.test(phone) : code === '61' || !code ? /^0?4\d{8}$/.test(phone) : false;
+      return mobile ? { raw: 'mobile', source: 'contact.phone' } : null;
+    }
+    case 'contact.portfolio': {
+      // "Personal website or portfolio": either answers it.
+      const site = contact.website.trim();
+      return !contact.portfolio.trim() && site && /website|personal site|个人网站|主页/i.test(opts.askedAs ?? '') ? { raw: site, source: 'contact.website' } : null;
     }
     case 'contact.phoneFull': {
       const phone = contact.phone.trim();
@@ -451,6 +686,30 @@ export function resolveValue(
   const module = fieldKey.slice(0, dot);
   const field = fieldKey.slice(dot + 1);
 
+  if ((fieldKey === 'jobIntention.salaryMin' || fieldKey === 'jobIntention.salaryMax' || fieldKey === 'questions.currentSalary') && salaryMisfits(resume, opts.askedAs ?? '')) return null;
+
+  if (fieldKey === 'jobIntention.cities' || fieldKey === 'jobIntention.positions') {
+    // 第二志愿 is the second one written down, and nothing when there is no second.
+    const nth = choiceAsked(opts.askedAs ?? '');
+    if (nth > 0) {
+      const list = fieldKey === 'jobIntention.cities' ? resume.jobIntention.cities : resume.jobIntention.positions;
+      const one = list[nth - 1]?.trim();
+      return one ? { raw: [one], source: `${fieldKey}[${nth - 1}]` } : null;
+    }
+  }
+
+  const elsewhere = askedOfOtherCountry(fieldKey, opts.askedAs ?? '', resume, opts.rightsNear);
+  if (elsewhere) return elsewhere === 'leave' ? null : { raw: elsewhere.answer, source: 'basics.nationality' };
+
+  // 通讯地址及邮编: only whole. The postcode of an address in China is said apart.
+  if (fieldKey === 'contact.addressFull' && /邮编|邮政编码/.test(opts.askedAs ?? '')) {
+    const { postcode } = resume.contact.address;
+    const whole = resolveValue('contact.addressFull', resume, entryIndex, section)?.raw;
+    return typeof whole === 'string' && whole && postcode ? { raw: whole.includes(postcode) ? whole : `${whole} ${postcode}`, source: 'contact.address' } : null;
+  }
+  // "Given Name(s) - Local Script": 小川, and nothing for a name that has no other script.
+  if ((fieldKey === 'basics.givenName' || fieldKey === 'basics.familyName') && /local script/i.test(opts.askedAs ?? '') && !hasCjk(resume.basics[field as 'givenName' | 'familyName'])) return null;
+
   const viaDerived = derived(fieldKey, resume, opts);
   if (viaDerived) return viaDerived;
 
@@ -459,6 +718,34 @@ export function resolveValue(
     return value === null ? null : { raw: value, source };
   };
 
+  if (fieldKey === 'misc.resumeText') {
+    const text = renderResumeText(resume);
+    // A name alone is no resume.
+    return text.includes('\n\n') ? wrap(text, 'work') : null;
+  }
+  // "Suburb and postcode", "Suburb/State/Postcode": only whole, a box half filled looks done.
+  if (fieldKey === 'contact.addressCity' && CITY_WITH_POSTCODE.test(opts.askedAs ?? '')) {
+    const { city, province, postcode } = resume.contact.address;
+    return city && postcode ? wrap([city, province, postcode].filter(Boolean).join(' '), 'contact.address.city') : null;
+  }
+  if (fieldKey === 'jobIntention.week') return wrap(weekText(resume.jobIntention.week, resume.locale === 'zh-CN' ? 'zh' : 'en'), 'jobIntention.week');
+  if (fieldKey === 'misc.timeline') return wrap(timelineText(resume, `${opts.sectionTitle ?? ''} ${opts.askedAs ?? ''}`), 'education[0].startDate');
+  if (fieldKey === 'misc.awardsText') return wrap(awardsText(resume, opts.askedAs ?? ''), 'awards[0].name');
+  if (fieldKey === 'misc.familyText') return wrap(familyText(resume, opts.askedAs ?? ''), 'family[0].name');
+  if (fieldKey === 'languages.putonghua') return putonghuaLevel(resume);
+  if (fieldKey === 'languages.others') return otherLanguages(resume);
+  // "WAM or GPA": whichever the resume has, the one named first if it has both.
+  if (fieldKey === 'education.gpa' && /\bWAM\b/i.test(opts.askedAs ?? '') && /\bGPA\b/i.test(opts.askedAs ?? '')) {
+    const e = resume.education[entryIndex];
+    const pair: [string, string][] = [['gpa', e?.gpa ?? ''], ['averageMark', e?.averageMark ?? '']];
+    const [key, value] = (/WAM.*GPA/i.test(opts.askedAs ?? '') ? pair.reverse() : pair).find(([, v]) => v.trim()) ?? ['', ''];
+    return value ? { raw: value.trim(), source: `education[${entryIndex}].${key}` } : null;
+  }
+  if (fieldKey === 'languages.english') return englishText(resume, opts.askedAs ?? '');
+  if (fieldKey === 'certificates.named') {
+    const asked = certificateAsked(opts.askedAs ?? '');
+    return asked && certificateAnswer(asked, resume);
+  }
   if (module === 'misc') {
     const raw = (resume as unknown as Record<string, unknown>)[field];
     return wrap(raw, field);
@@ -473,10 +760,26 @@ export function resolveValue(
   }
   // The resume holds one score per test; a box for one skill's part of it (听力成绩) has no answer there.
   if (fieldKey === 'languages.score' && asksPartScore(opts.askedAs ?? '')) return null;
+  // 亲属姓名 beside 是否与本单位职工有亲属关系 asks for a relative who works there, and the resume cannot say which that is.
+  if (module === 'family' && /亲属|亲戚|relative/i.test(opts.askedAs ?? '') && matchSection(opts.sectionTitle ?? '')?.section !== 'family') return null;
+  // 参加工作时间: the first job that was no internship.
+  if (fieldKey === 'work.firstStart') {
+    const jobs = resume.work.map((w, index) => ({ index, kind: w.kind, from: w.startDate ?? '' })).filter((w) => w.kind !== 'internship');
+    if (jobs.length === 0 || jobs.some((w) => !w.kind || !w.from)) return null;
+    const first = jobs.reduce((a, b) => (b.from < a.from ? b : a));
+    return { raw: first.from, source: `work[${first.index}].startDate` };
+  }
+  // 专业英文名称: a subject kept in Chinese is no English name.
+  if (fieldKey === 'education.major' && /英文|\(en(?:glish)?\)|in english/i.test(opts.askedAs ?? '')) {
+    const own = resume.education[entryIndex]?.major ?? '';
+    if (hasCjk(own)) return null;
+  }
   // A supervisor at school belongs to one school's card. Away from it, a mentor is someone else's.
   if (fieldKey === 'education.supervisor' && section !== 'education') return null;
   if (ARRAY_MODULES.has(module)) {
-    const rows = sectionEntries(resume, module as ArrayModule, section, opts.hasInternshipSection);
+    const every = sectionEntries(resume, module as ArrayModule, section, opts.hasInternshipSection);
+    const place = module === 'education' ? (studiedWhereAsked(opts.askedAs ?? '') ?? studiedWhereAsked(opts.sectionTitle ?? '')) : null;
+    const rows = place ? studiedIn(every, place) : every;
     // A resume with no works still answers a works card with the portfolio's link and file.
     if (module === 'works' && rows.length === 0) {
       if (entryIndex !== 0) return null;
@@ -484,31 +787,93 @@ export function resolveValue(
       if (field === 'fileId') return wrap(resume.attachments.portfolioFileId, 'attachments.portfolioFileId');
       return null;
     }
+    // 本科院校 beside 硕士院校: each is that schooling or nothing.
+    const level = module === 'education' ? levelAsked(opts.askedAs ?? '') ?? sectionLevel(opts.sectionTitle) : null;
+    const mode = module === 'education' && !level ? studyModeAsked(opts.askedAs ?? '') : null;
+    const relative = module === 'family' ? (relativeAsked(opts.askedAs ?? '', opts.sectionTitle)?.who ?? whoseSection(opts.sectionTitle) ?? undefined) : undefined;
     // Away from the cards, as on 最高学历 next to the name, a question about schooling means the highest.
-    const row =
-      module === 'education' && section && section !== 'education' && entryIndex === 0
+    // 现工作单位, "Current employer": the job still held, and nobody's once the last one has ended.
+    const nowOnly = module === 'work' && entryIndex === 0 && field !== 'current' && (HELD_NOW.test(opts.askedAs ?? '') || (field === 'companyAndPosition' && section !== 'work' && section !== 'internship'));
+    const today = localDay(opts.now ?? new Date());
+    // "What is your current level of study?" is about a degree still going, and has no answer after the last one.
+    const studying = module === 'education' && entryIndex === 0 && !level && !mode && field !== 'current' && STUDYING_NOW.test(opts.askedAs ?? '');
+    const row = studying
+      ? rows.find((r) => studiedAt(r.entry as unknown as StudyRow, today))
+      : nowOnly
+      ? rows.find((r) => stillHeld(r.entry as Record<string, unknown>, opts.now ?? new Date()))
+      : module === 'education' && entryIndex === 0 && level
+        ? schoolingOfLevel(rows, level)
+        : mode && entryIndex === 0
+        ? highestSchooling(rows.filter((r) => ((r.entry as { educationType?: string | null }).educationType === 'part_time') === (mode === 'part_time')))
+        : module === 'education' && section && section !== 'education' && entryIndex === 0
         ? highestSchooling(rows)
         : module === 'languages'
           ? languageRow<LanguageRow>(asksAboutTests(field, opts) ? withTestRows(rows) : rows, entryIndex, opts.askedAs, opts.sectionNote)
-          : rows[entryIndex];
+          : relative
+            ? onlyRelative(rows, relative)
+            : rows[entryIndex];
     if (!row) return null;
     const entry = row.entry as Record<string, unknown>;
     const path = (row as LanguageRow).path;
     // A test from an entry's list is found at its own place there: its name is `test`.
     const source = path ? `${path}.${field === 'certificate' ? 'test' : field}` : `${module}[${row.index}].${field}`;
+    if (module === 'education' && (field === 'gpa' || field === 'averageMark')) return gradeOf(entry, field, opts.askedAs ?? '', `${module}[${row.index}]`);
+    if (field === 'rankTotal') {
+      const place = placeOf(String(entry.ranking ?? ''));
+      return place ? { raw: place.of, source: `${module}[${row.index}].ranking` } : null;
+    }
+    if (field === 'degreeClass') {
+      const said = degreeClassOf(entry);
+      return said && { raw: said.raw, source: `${module}[${row.index}].${said.field}` };
+    }
+    if (field === 'studyYears') {
+      const [from, to] = [String(entry.startDate ?? ''), String(entry.endDate ?? '')];
+      if (from.length < 7 || to.length < 7) return null;
+      const months = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 2;
+      // September to June is a year, and so is February to November.
+      const years = Math.round(months / 6) / 2;
+      return years >= 1 && years <= 8 ? { raw: String(years), source: `${module}[${row.index}].endDate` } : null;
+    }
+    if (field === 'yearOfStudy') {
+      const found = studyYearOf(rows.map((r) => ({ ...(r.entry as unknown as StudyRow), index: r.index })), today);
+      return found ? { raw: encodeStudyYear(found.at), source: `${module}[${found.row.index}].startDate` } : null;
+    }
+    // 毕业院校系及专业, 工作单位及职务: two facts in one box, or none of them.
+    const pair = field === 'schoolAndMajor' ? ['school', 'major'] : field === 'companyAndPosition' ? ['company', 'position'] : field === 'employerAndPosition' ? ['employer', 'position'] : null;
+    if (pair) {
+      const [a, b] = pair.map((name) => String(entry[name] ?? '').trim());
+      const between = field === 'schoolAndMajor' && /系|学院|department|faculty/i.test(opts.askedAs ?? '') ? String(entry.department ?? '').trim() : '';
+      // "Current role and company" names the role first.
+      if (a && b && field === 'companyAndPosition' && /\b(?:role|title|position)\b.*\b(?:company|employer)\b/i.test(opts.askedAs ?? '')) return { raw: `${b}, ${a}`, source: `${module}[${row.index}].position` };
+      return a && b ? { raw: [a, between, b].filter(Boolean).join(' '), source: `${module}[${row.index}].${pair[0]}` } : null;
+    }
     if (field === 'classYear') {
       // Which class someone belongs to, wherever it is asked: the schooling they are finishing, not this card's.
       const latest = lastSchooling(rows) ?? row;
       const year = /^(\d{4})/.exec(String((latest.entry as { endDate?: string | null }).endDate ?? ''))?.[1];
       return year ? { raw: year, source: `${module}[${latest.index}].endDate` } : null;
     }
+    // 是否在读: a degree with its end still to come is being studied for, whether or not 至今 was ticked. Only for a question
+    // that asks it: beside an end date, 至今 would shut the box the date goes in.
+    if (module === 'education' && field === 'current' && entry.current !== true && /在读|在校|就读|enrol|stud(?:y|ent)/i.test(opts.askedAs ?? '')) {
+      const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
+      const [from, to] = [String(entry.startDate ?? ''), String(entry.endDate ?? '')];
+      if (from && to && from <= day && to > day) return { raw: true, source: `${module}[${row.index}].endDate` };
+    }
     if (field === 'endDate' && entry.current === true && !entry.endDate) return null;
     if (field === 'period') return periodOf(entry, source);
+    if (field === 'age') {
+      const age = typeof entry.birthDate === 'string' ? ageOf(entry.birthDate, opts.now ?? new Date()) : null;
+      return age === null ? null : { raw: age, source: `${module}[${row.index}].birthDate` };
+    }
     if (field === 'supervisor') return supervisorAt(entry, resume);
     if (field === 'isHighest') {
       // Whether this card is the highest schooling: unsaid when which one is highest cannot be told.
       const top = highestSchooling(rows);
       return top ? { raw: top.index === row.index, source: `${module}[${top.index}].degree` } : null;
+    }
+    if (module === 'work' && (field === 'referenceName' || field === 'referencePhone') && clean(entry[field]) === null) {
+      return refereeAt(entry, field === 'referenceName' ? 'name' : 'phone', resume);
     }
     // A work with no file of its own goes in with the portfolio file.
     if (module === 'works' && field === 'fileId') {
@@ -567,8 +932,14 @@ export interface IntentOptions {
   files?: Record<string, FileData>;
   /** The home address, to tell which of several places of one name is meant. */
   home?: Region;
+  /** The most asked for, beside the least: which of two bands that meet at the least is meant. */
+  salaryTop?: number;
   /** What the resume says of the school the value is about, for a list that says more than the value. */
   schooling?: Schooling;
+  /** The right to work the resume states, for a list that names it in its yes: "Yes - Australian citizen". */
+  rights?: string | null;
+  /** How well the resume says English is spoken, for a list of levels. */
+  english?: string | null;
   /** How to answer a gender question that offers a way to decline. Without it: from the resume. */
   genderAnswer?: GenderAnswer;
   /** Optional autofill text formatting / interpolation preset. */
@@ -613,6 +984,26 @@ function dateIntent(raw: string, control: Control, exactDay = false): FillIntent
 
 function choice(domain: string | null, value: string | boolean, label: string): FillIntent {
   return { kind: 'choice', display: label, query: label, match: (options) => matchOption(domain, value, options) };
+}
+
+const JOB_BOARDS: ReadonlySet<string> = new Set(['seek', 'indeed', 'gradconnection', 'prosple', 'glassdoor', 'zhaopin', 'job51', 'boss', 'liepin', 'nowcoder', 'shixiseng', 'yingjiesheng']);
+/** SEEK is a job board, for a list that names kinds of places and not the places. */
+function widerSource(text: string): string[] {
+  const code = resolveCode('jobSource', text);
+  if (!code) return [];
+  if (JOB_BOARDS.has(code)) return ['Job board'];
+  return code === 'wechat' || code === 'xiaohongshu' ? ['Social media'] : [];
+}
+
+/** 江苏-苏州, 江苏省/苏州市: a list that writes the province before the city. */
+function matchCity(city: string, options: OptionInfo[]): OptionMatch {
+  const m = matchOption(null, city, options);
+  if (m.status !== 'none' || !hasCjk(city)) return m;
+  const hits = options.flatMap((o, i) => {
+    const parts = o.label.split(/\s*[-–—/／>·]\s*/).filter(Boolean);
+    return !o.disabled && parts.length > 1 && isSamePlace(city, parts[parts.length - 1]!, 'city') ? [i] : [];
+  });
+  return hits.length === 1 ? { status: 'matched', index: hits[0]!, confidence: 0.9 } : hits.length > 1 ? { status: 'ambiguous', candidates: hits } : m;
 }
 
 function multiOrChoice(domain: string | null, values: string[], control: Control): FillIntent {
@@ -801,9 +1192,13 @@ export function toIntent(
     return text === null ? null : { kind: 'text', text };
   }
   if (kind === 'date') {
-    // Moka's boxes to the day are for certificates and the like too: none is given a day the resume does not hold.
-    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control, DAY_MATTERS.has(def.key) || control.lib === 'moka') : null;
+    // Moka's and Feishu's boxes to the day are for certificates and the like too: none is given a day the resume does not hold.
+    const exact = DAY_MATTERS.has(def.key) || control.lib === 'moka' || control.lib === 'feishu';
+    return def.type === 'date' && !control.dateRange && typeof raw === 'string' ? dateIntent(raw, control, exact) : null;
   }
+
+  // 往届毕业生 beside 在职人员: someone who graduated before and has a job is the second, and the resume cannot rule that out.
+  if (def.key === 'questions.graduateStatus' && raw === 'past_graduate' && (control.options ?? []).some((o) => /在职|employed/i.test(o.label))) return null;
 
   // A written-out range fits only a box for words: a number box or a list of bands is left to the applicant.
   if (def.key === 'jobIntention.salaryRange' && (!isTextLike(control) || control.el.getAttribute('type') === 'number')) return null;
@@ -812,6 +1207,24 @@ export function toIntent(
     case 'bool': {
       if (typeof raw !== 'boolean') return null;
       const label = optionLabel('yesNo', raw ? 'yes' : 'no', locale);
+      if (def.key === 'questions.isFreshGraduate' && hasPickList(control) && !control.multiple) {
+        // 是否应届生 on a list of 应届生 and 往届生.
+        const match: OptionMatcher = (options) => {
+          const m = matchOption('yesNo', raw, options);
+          return m.status === 'none' ? matchOption('graduateStatus', raw ? 'fresh_graduate' : 'past_graduate', options) : m;
+        };
+        return { kind: 'choice', display: label, query: label, match };
+      }
+      if (def.key === 'workRights.hasFullWorkRights' && raw && opts.rights && hasPickList(control) && !control.multiple) {
+        const status = opts.rights;
+        const match: OptionMatcher = (options) => {
+          const m = matchOption('yesNo', raw, options);
+          if (m.status !== 'none') return m;
+          const yes = options.map((o) => ({ ...o, label: /^\s*(?:yes|是|有)\s*[-–—,，:：(（]\s*(.+?)\s*[)）]?\s*$/i.exec(o.label)?.[1] ?? '' }));
+          return matchOption('workRightsStatus', status, yes.map((o) => (o.label ? o : { ...o, disabled: true })));
+        };
+        return { kind: 'choice', display: label, query: label, match };
+      }
       if (hasPickList(control)) return choice('yesNo', raw, label);
       return isTextLike(control) ? { kind: 'text', text: label } : null;
     }
@@ -841,7 +1254,12 @@ export function toIntent(
       if (hasPickList(control)) {
         const named = award ?? label;
         const match: OptionMatcher =
-          def.key === 'education.educationType' ? studyModeMatcher(raw, opts.schooling)
+          def.key === 'education.educationType'
+            ? (o) => {
+                const m = studyModeMatcher(raw, opts.schooling)(o);
+                // 是否全日制, with 是 and 否 to pick from.
+                return m.status === 'none' && /^\s*是否(?:为|是)?\s*全日制/.test(opts.askedAs ?? '') && (raw === 'full_time' || raw === 'part_time') ? matchOption('yesNo', raw === 'full_time', o) : m;
+              }
           : def.key === 'education.degree' ? degreeMatcher(raw, opts.schooling)
           : (o) => matchOption(domain, raw, o);
         return control.multiple
@@ -855,8 +1273,18 @@ export function toIntent(
     case 'list': {
       const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : null;
       if (!items || items.length === 0) return null;
+      if (def.key === 'jobIntention.cities' && hasPickList(control) && !control.multiple) {
+        const [one, ...rest] = items.map((city) => ({ query: city, match: (options: OptionInfo[]) => matchCity(city, options) }));
+        return { kind: 'choice', display: items[0]!, ...one!, ...(rest.length > 0 ? { fallbacks: rest } : {}) };
+      }
+      if (def.key === 'jobIntention.positions' && hasPickList(control) && !control.multiple) {
+        const [one, ...rest] = items.map((job) => ({ query: job, match: (options: OptionInfo[]) => matchJob(job, options) }));
+        return { kind: 'choice', display: items[0]!, ...one!, ...(rest.length > 0 ? { fallbacks: rest } : {}) };
+      }
       if (hasPickList(control)) return multiOrChoice(domain, items, control);
       if (kind === 'cascader') return { kind: 'cascade', display: items[0]!, path: [items[0]!] };
+      // Days to work are asked for all at once; of the cities and the jobs wanted, the first is the answer.
+      if (domain === 'weekday') return { kind: 'text', text: items.join(locale === 'zh-CN' ? '、' : ', ') };
       return { kind: 'text', text: items[0]! };
     }
     case 'region': {
@@ -891,12 +1319,21 @@ export function toIntent(
       return { kind: 'text', text: regionTextAsked(region, locale, opts.askedAs) };
     }
     case 'date': {
+      const part = typeof raw === 'string' ? datePartOf(control, opts.askedAs ?? '') : null;
+      const whole = part ? parseDate(String(raw)) : null;
+      if (part && whole) {
+        const piece = pieceOf(part, whole);
+        if (piece === null) return null;
+        const figure = String(piece);
+        return hasPickList(control) ? { kind: 'choice', display: figure, query: figure, match: partOption(part, piece) } : { kind: 'text', text: figure };
+      }
       if (typeof raw !== 'string' || !isTextLike(control)) return null;
-      const pattern = control.el.getAttribute('placeholder');
-      const date = pattern && isDatePattern(pattern) ? parseDate(raw) : null;
+      // "Date of birth (DD/MM/YYYY)" says it in the label as often as in the box.
+      const hint = readDateHint(control.el.getAttribute('placeholder')) ?? readDateHint(/[(（\[]([^)）\]]{5,20})[)）\]]\s*[*＊:：]?\s*$/.exec(opts.askedAs ?? '')?.[1]);
+      const date = hint ? parseDate(raw) : null;
       // A box that shows a day in its format is a date box in all but name.
-      if (date && date.day === undefined && DAY_MATTERS.has(def.key) && /dd/i.test(pattern!)) return dateIntent(raw, control, true);
-      return { kind: 'text', text: date ? formatByPattern(pattern!, date) : raw };
+      if (date && date.day === undefined && DAY_MATTERS.has(def.key) && hint!.asksDay) return dateIntent(raw, control, true);
+      return { kind: 'text', text: date ? formatByPattern(hint!.pattern, date) : raw };
     }
     default: {
       // text, longtext, number
@@ -919,6 +1356,21 @@ export function toIntent(
       if (def.key === 'education.ranking' && hasPickList(control) && !control.multiple) {
         return { kind: 'choice', display: text, query: text, match: rankMatcher(text) };
       }
+      if (isTextLike(control)) {
+        const asked = opts.askedAs ?? '';
+        const numbersOnly = control.inputType === 'number';
+        const written =
+          def.key === 'education.ranking'
+            ? rankAsked(text, asked, numbersOnly)
+            : def.key === 'jobIntention.noticePeriod'
+              ? noticeAsked(text, asked, numbersOnly)
+              : def.key === 'questions.internshipMonths' && typeof raw === 'number'
+                ? lengthAsked(raw, 'month', asked, numbersOnly, locale === 'zh-CN')
+                : (def.key === 'questions.yearsExperience' || def.key === 'questions.yearsLeading') && typeof raw === 'number'
+                  ? lengthAsked(raw, 'year', asked, numbersOnly, locale === 'zh-CN')
+                  : undefined;
+        if (written !== undefined) return written === null ? null : { kind: 'text', text: written };
+      }
       if (def.key === 'contact.phone' && opts.dialCode && isTextLike(control)) {
         const shown = dialCodeShown(control.el);
         // A bare number would be read as a number of the country the widget shows.
@@ -932,10 +1384,24 @@ export function toIntent(
         const country = opts.home?.country ?? '';
         const match: OptionMatcher = (options) => {
           const m = matchOption(null, text, options);
-          if (m.status !== 'ambiguous' || !country) return m;
+          if (m.status !== 'ambiguous') return m;
           // +61 is also two islands, and +1 is two countries: the applicant's own country settles it.
+          const where = country || MAIN_OF_CODE[text.replace(/\D/g, '')];
+          if (!where) return m;
+          const at = countryAt(where, m.candidates.map((i) => options[i]!.label.replace(/[(（]?\s*\+\d[\d\s-]*[)）]?/g, ' ').trim()), false);
+          if (at >= 0) return { status: 'matched', index: m.candidates[at]!, confidence: 0.9 };
+          if (!country) return m;
           const own = matchOption(null, country, m.candidates.map((i) => options[i]!));
           return own.status === 'matched' ? { ...own, index: m.candidates[own.index]! } : m;
+        };
+        return { kind: 'choice', display: text, query: text, match };
+      }
+      if ((def.key === 'contact.addressCountry' || def.key === 'education.country' || def.key === 'basics.nationality') && hasPickList(control) && !control.multiple) {
+        const match: OptionMatcher = (options) => {
+          const m = matchOption(null, text, options);
+          if (m.status !== 'none') return m;
+          const at = countryAt(text, options.map((o) => (o.disabled ? '' : o.label)), def.key === 'basics.nationality');
+          return at >= 0 ? { status: 'matched', index: at, confidence: 0.95 } : m;
         };
         return { kind: 'choice', display: text, query: text, match };
       }
@@ -954,8 +1420,73 @@ export function toIntent(
       }
       // A count on a list of counts or ranges: "1-2份" holds 2, "5年以上" holds 7.
       if (def.type === 'number' && typeof raw === 'number' && hasPickList(control) && !control.multiple) {
-        return { kind: 'choice', display: text, query: text, match: (options) => matchNumber(raw, options) };
+        const top = def.key === 'jobIntention.salaryMin' ? opts.salaryTop : undefined;
+        const match: OptionMatcher = (options) => {
+          const m = matchNumber(raw, options);
+          if (m.status !== 'ambiguous' || top === undefined) return m;
+          // 12000 ends one band and begins the next; the most asked for says which.
+          const other = matchNumber(top, options);
+          const upper = other.status === 'matched' ? [other.index] : other.status === 'ambiguous' ? other.candidates : [];
+          const both = m.candidates.filter((i) => upper.includes(i));
+          return both.length === 1 ? { status: 'matched', index: both[0]!, confidence: 0.9 } : m;
+        };
+        return { kind: 'choice', display: text, query: text, match };
       }
+      if (def.key === 'contact.phoneType') {
+        const display = locale === 'zh-CN' ? '手机' : 'Mobile';
+        const match: OptionMatcher = (options) => {
+          const hits = options.flatMap((o, i) => (!o.disabled && isMobileOnly(o.label) ? [i] : []));
+          return hits.length === 1 ? { status: 'matched', index: hits[0]!, confidence: 1 } : hits.length > 1 ? { status: 'ambiguous', candidates: hits } : { status: 'none' };
+        };
+        return hasPickList(control) && !control.multiple ? { kind: 'choice', display, query: display, match } : isTextLike(control) ? { kind: 'text', text: display } : null;
+      }
+      if (def.key === 'education.degreeClass' && hasPickList(control) && !control.multiple) return { kind: 'choice', display: text, query: text, match: degreeClassMatcher(text) };
+      if (def.key === 'languages.english' && hasPickList(control) && !control.multiple) {
+        // The list is of tests, or of levels: the highest test held, or the level the resume gives.
+        const held = [...testsNamed(text)].sort((a, b) => ENGLISH_LADDER.indexOf(b) - ENGLISH_LADDER.indexOf(a));
+        const match: OptionMatcher = (options) => {
+          for (const test of held) {
+            const m = matchOption('languageCert', test, options);
+            if (m.status !== 'none') return m;
+          }
+          return opts.english ? matchOption('proficiency', opts.english, options) : { status: 'none' };
+        };
+        return { kind: 'choice', display: text, query: text, match };
+      }
+      if (def.key === 'education.studyYears') {
+        const years = Number(text);
+        const display = /[(（](?:年|years?|yrs?)[)）]/i.test(opts.askedAs ?? '') || control.inputType === 'number' ? text : locale === 'zh-CN' ? `${text}年` : `${text} years`;
+        if (!hasPickList(control) || control.multiple) return isTextLike(control) ? { kind: 'text', text: display } : null;
+        const HAN: Record<string, number> = { 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8 };
+        const lengthOf = (label: string): number | null => {
+          // 4年以上 and 约4年 say something else.
+          const m = /^(?:学制|本科|专科|大专|硕士|博士)?\s*(\d(?:\.\d)?|[一两二三四五六七八])\s*(?:年|-?\s*years?)?(半)?(?:学?制)?(?:\s*(?:program(?:me)?|course|degree))?$/i.exec(label.trim());
+          return m ? (HAN[m[1]!] ?? Number(m[1])) + (m[2] ? 0.5 : 0) : null;
+        };
+        const match: OptionMatcher = (options) => {
+          const hits = options.flatMap((o, i) => (!o.disabled && lengthOf(o.label) === years ? [i] : []));
+          return hits.length === 1 ? { status: 'matched', index: hits[0]!, confidence: 0.95 } : { status: 'none' };
+        };
+        return { kind: 'choice', display, query: display, match };
+      }
+      if (def.key === 'education.yearOfStudy') {
+        const at = decodeStudyYear(text);
+        if (!at) return null;
+        const display = studyYearText(at, locale === 'zh-CN');
+        return hasPickList(control) && !control.multiple ? { kind: 'choice', display, query: display, match: studyYearMatcher(at) } : isTextLike(control) ? { kind: 'text', text: display } : null;
+      }
+      // "6-6.9" for 6.3 out of 7, on a list that ends at the resume's own scale. On any other the number means something else.
+      const scale = def.key === 'education.averageMark' ? 100 : def.key === 'education.gpa' ? (opts.schooling?.scale ?? null) : null;
+      if (scale !== null && hasPickList(control) && !control.multiple && /^\d+(?:\.\d+)?$/.test(text)) {
+        const match: OptionMatcher = (options) => {
+          const m = matchOption(domain, text, options);
+          if (m.status !== 'none') return m;
+          const top = Math.max(0, ...options.flatMap((o) => (o.label.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)));
+          return top === scale ? matchNumber(Number(text), options) : m;
+        };
+        return { kind: 'choice', display: text, query: text, match };
+      }
+      if (def.key === 'jobIntention.howDidYouHear' && hasPickList(control) && !control.multiple) return multiOrChoice(domain, [text, ...widerSource(text)], control);
       if (hasPickList(control)) return multiOrChoice(domain, [text], control);
       if (kind === 'cascader') return { kind: 'cascade', display: text, path: [text] };
       return { kind: 'text', text };

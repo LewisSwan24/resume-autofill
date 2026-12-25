@@ -5,7 +5,7 @@ import { resolveCode } from '../dictionary';
 
 /** English tests a Chinese form ranks, lowest first. Other tests are not placed against these. */
 export const ENGLISH_LADDER: readonly string[] = ['cet4', 'cet6', 'tem4', 'tem8'];
-const ENGLISH_TESTS: ReadonlySet<string> = new Set([...ENGLISH_LADDER, 'ielts', 'toefl', 'toeic', 'pte', 'duolingo']);
+const ENGLISH_TESTS: ReadonlySet<string> = new Set([...ENGLISH_LADDER, 'ielts', 'toefl', 'toeic', 'pte', 'duolingo', 'bec']);
 
 export const isEnglishTest = (code: string | undefined): boolean => code !== undefined && ENGLISH_TESTS.has(code);
 
@@ -22,6 +22,7 @@ const TEST_NAMED: ReadonlyArray<readonly [string, RegExp]> = [
   ['toeic', /托业|TOEIC/i],
   ['pte', /培生|\bPTE\b/i],
   ['duolingo', /多邻国|Duolingo/i],
+  ['bec', /商务英语(?:证书|等级|考试)|剑桥商务英语|\bBEC\b/i],
 ];
 
 /** Each language by the names forms and resumes give it. English first: a label naming two languages means English. */
@@ -39,7 +40,7 @@ const LANGUAGE_NAMES: ReadonlyArray<readonly [string, RegExp]> = [
 ];
 
 /** A question about the languages besides English. On a Chinese form 其他外语 follows the English question. */
-const BESIDES_ENGLISH = /除(?:了)?英语|英语(?:除外|以外|之外)|非英语|其[他它]外语|other than English|besides English|apart from English/i;
+const BESIDES_ENGLISH = /除(?:了)?英语|英语(?:除外|以外|之外)|非英语|其[他它]外语|第二外语|second foreign language|other than English|besides English|apart from English/i;
 
 /** One skill's part of a test (IELTS and the like report four beside the overall score). */
 const PART_SCORE = /听力|阅读|写作|口语|\b(?:listening|reading|writing|speaking)\b/i;
@@ -100,6 +101,9 @@ export function testOf(entry: unknown): string | undefined {
   return code && ENGLISH_TESTS.has(code) && language && language !== 'en' ? undefined : code;
 }
 
+/** Tests of one other language. */
+const TEST_LANGUAGE: Readonly<Record<string, string>> = { topik: 'ko', testdaf: 'de', delf: 'fr' };
+
 /** The language of an entry, as a code: by its name, or else by the test it holds. */
 export function languageOf(entry: unknown): string | undefined {
   const byName = languageByName(entry);
@@ -107,7 +111,7 @@ export function languageOf(entry: unknown): string | undefined {
   const test = testOf(entry);
   if (!test) return undefined;
   if (ENGLISH_TESTS.has(test)) return 'en';
-  return test.startsWith('jlpt_') ? 'ja' : undefined;
+  return test.startsWith('jlpt_') ? 'ja' : TEST_LANGUAGE[test];
 }
 
 /**

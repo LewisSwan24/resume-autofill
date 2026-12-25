@@ -8,6 +8,7 @@ import { schoolingAt } from '../../../src/engine/schoolingOptions';
 import type { Control } from '../../../src/engine/types';
 import { resolveValue, toIntent } from '../../../src/engine/values';
 import { ResumeSchema, createSampleProfile, type Resume } from '../../../src/schema';
+import { ENUM_VALUES } from '../../../src/schema';
 import { FIELD_KEYS, type FieldKeyDef } from '../../../src/schema/fieldKeys';
 
 const NEAR = { province: '浙江省', city: '杭州市', district: '西湖区' };
@@ -18,11 +19,33 @@ const REST = {
   ranking: '5/120', courses: '数据结构', thesis: '示例论文', honors: '优秀毕业生',
 };
 
+/** Something made up in every answer still empty, so that a field added later is held to the rule as well. */
+function everyAnswer(resume: Resume): Resume {
+  const bag = resume as unknown as Record<string, unknown>;
+  const empty = (v: unknown): boolean =>
+    v === undefined || v === null || v === '' || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' && Object.values(v!).every(empty));
+  for (const def of FIELD_KEYS) {
+    // No country is one of the four cases here, not a gap to fill.
+    if (def.derived || def.key === 'education.country') continue;
+    const [module, field] = def.key.split('.') as [string, string];
+    const at = bag[module];
+    if (Array.isArray(at) && at.length === 0) at.push({});
+    const target = (Array.isArray(at) ? at[0] : at) as Record<string, unknown> | undefined;
+    if (!target || typeof target !== 'object' || !empty(target[field])) continue;
+    if (def.type === 'bool') target[field] = true;
+    else if (def.type === 'number') target[field] = 3;
+    else if (def.type === 'enum') target[field] = ENUM_VALUES[def.enumDomain!]![0];
+    else if (def.type === 'region') target[field] = { ...NEAR };
+    else if (def.type === 'text') target[field] = '示例';
+  }
+  return ResumeSchema.parse(resume);
+}
+
 /** A resume with something in every field a list could ask for. */
 function full(education: Record<string, unknown>[]): Resume {
   const sample = createSampleProfile().resumes.find((r) => r.id === 'sample-zh')!;
   const questions = { ...sample.questions, workArrangement: 'remote', securityClearance: 'none', canWorkOnsite: true, relativesDetail: '无亲属', referrerName: '林一', background: '开发', yearsLeading: 1, currentSalary: 10000 };
-  return ResumeSchema.parse({
+  return everyAnswer(ResumeSchema.parse({
     ...sample,
     basics: { ...sample.basics, middleName: '文', preferredName: '小林', englishName: 'Sample Lin', pronouns: 'He/him', partyJoinDate: '2022-01', height: 175, weight: 65, idNumber: '1234', nativePlace: NEAR },
     contact: {
@@ -40,7 +63,7 @@ function full(education: Record<string, unknown>[]): Resume {
     emergencyContact: { name: '林一', relationship: 'sibling', phone: '13900139000' },
     referees: [{ name: '王二', title: '教授', company: '示例大学', email: 'a@example.com', phone: '13900139001', relationship: '在校导师' }],
     diversity: { indigenous: 'no', disability: 'no', genderIdentity: 'yes', veteran: 'no', genderAnswer: 'from_resume' },
-  });
+  }));
 }
 
 const RESUMES: [string, Resume][] = [
@@ -80,11 +103,17 @@ const hedges = (said: string): string[] => [`${said}，不确定`, `${said}，�
 /** Nothing to pick from a list by name: files, dates, spans, a written-out range, and whole paragraphs. */
 const NOT_BY_NAME = new Set(['file', 'date', 'period', 'longtext']);
 /** A list is read for the number in it, whatever is around it: +86, 2024届. */
-const BY_NUMBER = new Set(['contact.phoneCountryCode', 'education.classYear']);
-const byName = FIELD_KEYS.filter((d) => !NOT_BY_NAME.has(d.type) && !BY_NUMBER.has(d.key) && d.key !== 'jobIntention.salaryRange');
+const BY_NUMBER = new Set(['contact.phoneCountryCode', 'education.classYear', 'education.studyYears']);
+/** The question itself says what is asked (askedOfResume.ts, certificateAsked.ts): tried with whole questions in askedOfResume.test.ts. */
+const BY_QUESTION = /\.(?:asked|askedYears|dayTime|named)$/;
+/** Picked by what they mean, from a list of levels, tests, years or days: askedOfResume.test.ts and languageLevels.test.ts. */
+const BY_MEANING = new Set(['languages.english', 'languages.putonghua', 'languages.others', 'education.degreeClass', 'education.yearOfStudy', 'questions.availableDays', 'family.age']);
+const byName = FIELD_KEYS.filter((d) => !NOT_BY_NAME.has(d.type) && !BY_NUMBER.has(d.key) && !BY_QUESTION.test(d.key) && !BY_MEANING.has(d.key) && d.key !== 'jobIntention.salaryRange');
 
 /** 海外硕士 is true of a school abroad: those have tests of their own (overseasDegree.test.ts). */
 const isTrue = (label: string, resume: Resume, key: string): boolean =>
+  // 在校在读 is 在校 said twice.
+  (key === 'questions.employmentState' && label === '在校在读') ||
   label.startsWith('海外') && /degree|educationType/.test(key) && resume.education.some((e) => e.country === '英国');
 
 describe('every field that picks from a list', () => {

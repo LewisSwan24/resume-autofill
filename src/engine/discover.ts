@@ -10,7 +10,7 @@ import {
   ARIA_COMBOBOX_SELECTOR,
   isPromptButton,
   LIBRARY_OVERLAY_SELECTOR,
-  LIBRARY_ROOT_SELECTOR,
+  libraryRootsIn,
   detectDateGranularity,
   isDateRangeRoot,
   FREE_TEXT_SUGGESTIONS,
@@ -20,6 +20,7 @@ import {
   matchLibraryWidget,
   type LibraryWidget,
 } from '../drivers/libraries';
+import { backingSelect } from '../drivers/popupSpecs';
 import type { Control, OptionInfo } from './types';
 import { shadowClosest } from './shadow';
 import { isInputVisible, isFarAway, isOutOfSight, isVisible } from './visibility';
@@ -126,6 +127,12 @@ function buildWidgetDraft(root: HTMLElement, widget: LibraryWidget): Draft {
   if (widget.kind === 'select' || widget.kind === 'cascader') {
     if (widget.multiple && (root.matches(widget.multiple) || root.querySelector(widget.multiple))) {
       draft.multiple = true;
+    }
+    const behind = backingSelect(root);
+    if (behind) {
+      draft.multiple = behind.multiple;
+      // A list that asks the server holds only what is chosen, which says nothing of what else it has.
+      if (behind.options.length > 1) draft.options = selectOptions(behind);
     }
   } else if (widget.kind === 'date') {
     draft.dateGranularity = detectDateGranularity(root, widget);
@@ -272,9 +279,12 @@ function scanScope(
   //    consume their inner inputs.
   const blocked = new Set<Element>();
   const candidates = new Map<Element, Draft>();
-  for (const el of Array.from(scope.querySelectorAll<HTMLElement>(LIBRARY_ROOT_SELECTOR))) {
+  for (const el of libraryRootsIn(scope)) {
     if (insideAny(el, blocked)) continue;
     blocked.add(el);
+    // The <select> a styled box stands in for is the same question.
+    const behind = backingSelect(el);
+    if (behind) blocked.add(behind);
     if (isUnsupportedLibraryRoot(el)) continue;
     const widget = matchLibraryWidget(el);
     if (!widget || widgetDisabled(el, widget) || !isVisible(el)) continue;

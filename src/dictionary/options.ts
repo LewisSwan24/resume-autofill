@@ -87,6 +87,7 @@ interface Cand {
   index: number;
   norm: string;
   key: string;
+  label: string;
 }
 
 function candidates(options: OptionInfo[]): Cand[] {
@@ -94,7 +95,7 @@ function candidates(options: OptionInfo[]): Cand[] {
   options.forEach((o, index) => {
     if (o.disabled || isPlaceholderOption(o)) return;
     const norm = normalizeLabel(o.label);
-    if (norm) out.push({ index, norm, key: compactKey(o.label) });
+    if (norm) out.push({ index, norm, key: compactKey(o.label), label: o.label });
   });
   return out;
 }
@@ -126,6 +127,40 @@ const DECLINES: ReadonlySet<string> = new Set(['undisclosed', 'prefer_not_to_say
 /** 是，但不愿透露: it has answered already. */
 const ANSWERS_FIRST = /^(?:是|有|否|无|男|女|(?:yes|no|male|female)(?![a-z]))|但|(?<![a-z])but(?![a-z])/;
 
+/** 高中/中专/技校, "Diploma or Certificate", 985/211: one of several, and the answer is among them. */
+function namesItAmongOthers(c: Cand, own: ReadonlySet<string>, more: ReadonlySet<string>): boolean {
+  const parts = c.label.split(/\s*[/／、|]\s*|或|\s+or\s+/i).filter((p) => p.trim());
+  return parts.length > 1 && parts.some((p) => own.has(compactKey(p)) && !more.has(compactKey(p)));
+}
+
+const LEADING_ANSWER = /^(yes|no)(?![a-z])[\s,.:;–—-]*/;
+const SAYS_NOT = /(?<![a-z])(?:not|no|never|cannot)(?![a-z])|n't(?![a-z])/;
+/** What a sentence and its denial differ in, beside the not: "have … or", "do not have … and". */
+const SMALL_WORDS = /(?<![a-z])(?:cannot|can't|won't|not|no|never|do|does|did|and|or|any|an?|been|will|can|currently)(?![a-z])|n't(?![a-z])/g;
+
+/**
+ * "Yes, I have a disability" beside "No, I do not have a disability": one sentence and its denial, so they say no more
+ * than yes and no. Without the yes and no in front only where the question is about the person (diversity): "I can" and
+ * "I cannot" may answer a question asked the other way round.
+ */
+function sentenceAndDenial(domain: string, code: string, cands: Cand[]): Cand | null {
+  if (code !== 'yes' && code !== 'no') return null;
+  const read = cands.map((c) => {
+    const text = c.label.normalize('NFKC').replace(/[‘’]/g, "'").toLowerCase().trim();
+    const said = LEADING_ANSWER.exec(text)?.[1] ?? '';
+    const rest = text.replace(LEADING_ANSWER, '');
+    return { c, said, denies: SAYS_NOT.test(rest), core: rest.replace(SMALL_WORDS, ' ').replace(/[^a-z0-9]+/g, ' ').trim() };
+  });
+  const pairs = read.flatMap((a) =>
+    read.flatMap((b) => {
+      if (a.denies || !b.denies || !a.core || a.core !== b.core) return [];
+      const marked = a.said === 'yes' && b.said === 'no';
+      return marked || (domain === 'diversity' && !a.said && !b.said) ? [{ yes: a.c, no: b.c }] : [];
+    }),
+  );
+  return pairs.length === 1 ? pairs[0]![code] : null;
+}
+
 /** Tier (a): options equal to a synonym of `code`, then synonym containment guarded against other codes. */
 function matchSynonymGroup(domain: string, code: string, text: string, cands: Cand[]): OptionMatch | null {
   const idx = domainIndex(domain)!;
@@ -146,7 +181,10 @@ function matchSynonymGroup(domain: string, code: string, text: string, cands: Ca
     if (DECLINES.has(code)) return !ANSWERS_FIRST.test(c.norm);
     return REPEATS_THE_QUESTION.has(domain) ? !HEDGES.test(c.norm) : isOnlyThisCode(c.norm, synNorms);
   });
-  return result(hits, CONF_SYNONYM_CONTAINMENT);
+  if (hits.length > 0) return result(hits, CONF_SYNONYM_CONTAINMENT);
+  if (!REPEATS_THE_QUESTION.has(domain)) return DECLINES.has(code) ? null : result(cands.filter((c) => namesItAmongOthers(c, own, more)), CONF_SYNONYM_CONTAINMENT);
+  const one = sentenceAndDenial(domain, code, cands);
+  return one ? result([one], CONF_SYNONYM_CONTAINMENT) : null;
 }
 
 /**

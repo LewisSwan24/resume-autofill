@@ -14,7 +14,7 @@ export type ControlKind =
   | 'richtext'
   | 'cascader';
 
-export type UiLib = 'native' | 'antd' | 'element' | 'aria' | 'search' | 'workday' | 'moka' | 'feishu' | 'beisen' | 'lyte';
+export type UiLib = 'native' | 'antd' | 'element' | 'aria' | 'search' | 'workday' | 'moka' | 'feishu' | 'beisen' | 'lyte' | 'popup' | 'sheet';
 
 export interface OptionInfo {
   label: string;
@@ -158,7 +158,9 @@ export interface FieldReport {
    * `draft`: a long-text answer drafted from the resume (`value`), written only when the applicant says so.
    * `day_missing`: the box wants a day and the resume holds only the month (`value`), so it was left to the applicant.
    */
-  note?: 'same_file_held' | 'entry_held' | 'answer_held' | 'picked_other_name' | 'sensitive_held' | 'sensitive_filled' | 'draft' | 'day_missing';
+  note?: 'same_file_held' | 'entry_held' | 'answer_held' | 'picked_other_name' | 'sensitive_held' | 'sensitive_filled' | 'draft' | 'day_missing' | 'photo_fitted' | 'file_over_limit' | 'text_cut';
+  /** With `text_cut`: what the page takes, and how much of the answer went in. */
+  limit?: { max: number; unit: 'characters' | 'words'; length: number; kept: number };
   /** Which entry of its section (0-based, in the resume's order for that section) this field belongs to. */
   entry?: number;
   /** How long filling this box took, in ms (rows the fill wrote to, or tried to). */

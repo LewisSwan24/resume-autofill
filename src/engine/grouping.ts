@@ -1,6 +1,6 @@
 // Section titles and repeated-card grouping ("教育经历 1 / 2 ...") for a discovered control.
 import { ABOUT_SOMEONE_ELSE, isAddButtonText, matchSection, normalizeLabel } from '../dictionary';
-import { LIBRARY_OVERLAY_SELECTOR, LIBRARY_ROOT_SELECTOR } from '../drivers/libraries';
+import { LIBRARY_OVERLAY_SELECTOR, closestLibraryRoot, isLibraryRoot, libraryRootsIn } from '../drivers/libraries';
 import {
   FIELD_SELECTOR,
   STRICT_HEADING_SELECTOR,
@@ -51,7 +51,12 @@ export function stripNumbering(title: string): string {
   return stripped && stripped !== plain ? stripped : t;
 }
 
-const isNumbered = (title: string): boolean => stripNumbering(title) !== title.trim();
+/** "1", "（二）", "No. 2", 第1条: a number and nothing it counts. */
+const BARE_NUMBER = /^(?:no\.?\s*)?#?\s*[(（[【]?\s*(?:第\s*)?(?:\d{1,2}|[一二三四五六七八九十]{1,3})\s*[段条项个份位名]?\s*[)）\]】.、]?$/i;
+
+const isNumbered = (title: string): boolean => BARE_NUMBER.test(title.trim()) || stripNumbering(title) !== title.trim();
+/** A title without its number; empty when the number is all of it. */
+const unnumbered = (title: string): string => (BARE_NUMBER.test(title.trim()) ? '' : stripNumbering(title));
 
 // ---- DOM helpers -----------------------------------------------------------------------------------------------
 
@@ -67,7 +72,7 @@ function fieldCount(root: Element): number {
 }
 
 function countFields(root: Element): number {
-  const boxless = Array.from(root.querySelectorAll(LIBRARY_ROOT_SELECTOR)).filter((w) => !w.querySelector(FIELD_SELECTOR));
+  const boxless = libraryRootsIn(root).filter((w) => !w.querySelector(FIELD_SELECTOR));
   return root.querySelectorAll(FIELD_SELECTOR).length + boxless.length;
 }
 
@@ -78,13 +83,13 @@ function countControls(root: Element): number {
 
 function readControlCount(root: Element): number {
   const keys = new Set<unknown>();
-  const widgets = Array.from(root.querySelectorAll(LIBRARY_ROOT_SELECTOR));
+  const widgets = libraryRootsIn(root);
   for (const w of widgets) {
-    const outer = w.parentElement?.closest(LIBRARY_ROOT_SELECTOR);
+    const outer = closestLibraryRoot(w.parentElement);
     if (!outer || !root.contains(outer)) keys.add(w);
   }
   for (const f of Array.from(root.querySelectorAll(FIELD_SELECTOR))) {
-    const lib = f.closest(LIBRARY_ROOT_SELECTOR);
+    const lib = closestLibraryRoot(f);
     if (lib && lib !== root && root.contains(lib)) continue;
     if (f.closest(LIBRARY_OVERLAY_SELECTOR)) continue;
     const type = f instanceof HTMLInputElement ? f.type.toLowerCase() : '';
@@ -209,9 +214,16 @@ function resolveSection(el: Element): { title: string; root: Element; note?: str
   const near = findSection(el);
   if (!near) return null;
   const own = matchSection(near.title)?.section;
-  if (own && ABOUT_SOMEONE_ELSE.has(own)) return { title: stripNumbering(near.title), root: near.root };
+  if (own && ABOUT_SOMEONE_ELSE.has(own)) {
+    // 成员 1 beside 成员 2: the section is the box that holds them both.
+    const several = isNumbered(near.title) && cardMembers(near.root) !== null && near.root.parentElement;
+    return { title: stripNumbering(near.title), root: several || near.root };
+  }
   if (PAGE_ROOT.test(near.root.tagName) || !(isNumbered(near.title) || cardMembers(near.root))) return near;
   const outer = findSection(near.root);
+  // Work Experience 1 and Education 1 under one "My Experience": the card's own title says which part it is. Position 1
+  // under "Employment history" is a job held.
+  if (own && outer && (matchSection(outer.title)?.section ?? 'other') === 'other') return { title: stripNumbering(near.title), root: (cardMembers(near.root) && near.root.parentElement) || near.root };
   if (outer && !PAGE_ROOT.test(outer.root.tagName) && !/^H1$/i.test(outer.heading.tagName)) return outer;
   return { title: stripNumbering(near.title), root: near.root.parentElement ?? near.root };
 }
@@ -248,7 +260,7 @@ function labelDigest(root: Element): Set<string> {
   const set = new Set<string>();
   for (const l of Array.from(root.querySelectorAll('label, th, legend, .ant-form-item-label, .el-form-item__label'))) {
     // A widget drawn as a label (Moka's lists) shows its answer there, which differs from one entry to the next.
-    if (l.matches(LIBRARY_ROOT_SELECTOR)) continue;
+    if (isLibraryRoot(l)) continue;
     const k = digestKey(textWithoutControls(l));
     if (k) set.add(k);
   }
@@ -284,8 +296,9 @@ function readCardMembers(a: Element): Element[] | null {
   const sig = signature(a);
   const digest = labelDigest(a);
   const title = ownTitle(a);
+  const numbered = numberedTitle(a);
   const members = Array.from(parent.children).filter(
-    (ch) => ch === a || (signature(ch) === sig && countControls(ch) >= 1 && similar(labelDigest(ch), digest) && sameTitle(ownTitle(ch), title)),
+    (ch) => ch === a || (signature(ch) === sig && countControls(ch) >= 1 && ((numbered !== null && numberedTitle(ch) === numbered) || (similar(labelDigest(ch), digest) && sameTitle(ownTitle(ch), title)))),
   );
   return members.length >= 2 ? members : null;
 }
@@ -294,7 +307,17 @@ function readCardMembers(a: Element): Element[] | null {
 function ownTitle(block: Element): string | null {
   const first = block.firstElementChild;
   const hit = first ? headingOf(first, block) : null;
-  return hit ? normalizeLabel(stripNumbering(hit.title)) : null;
+  return hit ? normalizeLabel(unnumbered(hit.title)) || null : null;
+}
+
+/**
+ * 教育经历 1 beside 教育经历 2 says it outright, even where the second asks for less than the first. Null for a title with
+ * no number.
+ */
+function numberedTitle(block: Element): string | null {
+  const first = block.firstElementChild;
+  const hit = first ? headingOf(first, block) : null;
+  return hit && isNumbered(hit.title) ? normalizeLabel(unnumbered(hit.title)) : null;
 }
 
 /**

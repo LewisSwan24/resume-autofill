@@ -44,6 +44,8 @@ export function toSimplified(s: string): string {
 
 // Boilerplate that carries no field meaning. Order matters: phrases first, punctuation afterwards.
 const NOISE_PHRASES: RegExp[] = [
+  // The number of a question: "3. 毕业院校", "Q2) Email".
+  /^[\s*]*(?:q\s*)?\d{1,2}\s*[.、)]\s*(?!\d)/g,
   /\b(?:required|optional)\b/g,
   // A file picker's own words: they say how to give the file, never which file it is.
   /\b(?:choose|select|browse)\s+(?:a\s+|your\s+)?files?\b|\bbrowse\b|\b(?:or\s+)?drag\s+(?:and|&)\s+drop(?:\s+(?:here|files?|it\s+here))?\b/g,
@@ -54,6 +56,10 @@ const NOISE_PHRASES: RegExp[] = [
   /请(?:输入|选择|填写|选填|上传|选)/g,
   // How to write the answer, in brackets after the question: 籍贯（填写格式：xx省xx市）. Brackets are half-width by now.
   /\((?:填写|书写)?格式(?:为)?:[^)]*\)/g,
+  // How a date is written: From (mm/yyyy), 毕业时间（yyyy年mm月）.
+  /\(\s*(?=[^)]*yy)[dmy年月日\s/.\-]+\)/g,
+  // How many answers it takes: 期望工作城市（可多选）, (多选，最多3项).
+  /\([^)]{0,6}(?:多选|单选|可选|可空|可不填)[^)]{0,8}\)/g,
   // What to do, in brackets after the question: 是否为全日制在校学生（非全日制、非在校不可参加实习，请联系您的招聘HR）.
   /\([^)]*(?:请|不可|不能|须|如有|若有)[^)]*\)/g,
   // How long the answer may be: 自我评价（200字以内）, 限500字, (max 500 characters), in no more than 150 words.

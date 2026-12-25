@@ -192,7 +192,7 @@ describe('Jobvite', () => {
     document.body.innerHTML = PAGE;
     const key = classified();
     expect(key('#file-input-0')).toBe('attachments.resume');
-    expect(key('#file-input-1')).toBe('answers.coverLetter');
+    expect(key('#file-input-1')).toBe('attachments.coverLetter');
   });
 
   it('leaves the buttons that open those menus out', () => {

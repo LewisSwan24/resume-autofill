@@ -2,13 +2,21 @@
 // to at most one control. Greedy by descending confidence; losers fall back to their next candidate.
 import type { FieldScores, ScoredCandidate } from './classify';
 import { asksPartScore, scoreSubject } from './languageAsked';
+import { ASKED_OF_RESUME } from './askedOfResume';
+import { datePartOf } from './datePart';
+import { countriesNamed } from '../dictionary/countries';
+import { getFieldKeyDef } from '../schema';
+import { studiedWhereAsked } from './schoolingOptions';
+import { sectionLevel, whichAsked } from './whichOne';
 import type { Classification, FieldContext, FieldKey, SectionKey } from './types';
 
 /**
  * Keys that may legitimately be mapped by several controls of one scope:
- * contact.email (confirm-email field) and education.degree (forms ask for both 学历 and 学位).
+ * contact.email (confirm-email field), education.degree (forms ask for both 学历 and 学位) and education.educationType
+ * (学历类别 beside 学习形式). Questions with a name
+ * in them (experience with Python, with SQL) are each a question of its own.
  */
-export const ALLOW_DUPLICATE_KEYS: ReadonlySet<FieldKey> = new Set(['contact.email', 'education.degree']);
+export const ALLOW_DUPLICATE_KEYS: ReadonlySet<FieldKey> = new Set(['contact.email', 'education.degree', 'education.educationType', 'certificates.named', ...ASKED_OF_RESUME]);
 
 /**
  * A score per test or language (四级成绩 beside 六级成绩): repeated in one scope only when each control names a
@@ -22,12 +30,19 @@ const SCORE_KEY: FieldKey = 'languages.score';
  * 目前所在地): one of each kind may take the place. Two boxes of one kind still share one answer.
  */
 const PLACE_KEYS: ReadonlySet<FieldKey> = new Set([
-  'basics.currentLocation', 'basics.nativePlace', 'basics.studentOrigin', 'basics.household',
+  'basics.currentLocation', 'basics.nativePlace', 'basics.birthPlace', 'basics.studentOrigin', 'basics.household',
 ]);
 
 /** The key as the one-per-scope rule counts it: a place on a text box and on a picker count apart. */
 function takenAs(key: FieldKey, ctx: FieldContext): string {
-  if (!PLACE_KEYS.has(key)) return key;
+  if (!PLACE_KEYS.has(key)) {
+    const label = ctx.evidence[0]?.text ?? '';
+    // Sponsorship for the US and for Australia are two questions.
+    if (key.startsWith('workRights.')) return [key, ...countriesNamed(label)].join('@');
+    // "Start date year" beside "Start date month": two pieces of one date.
+    const which = (ctx.group && !key.startsWith('family.') ? '' : whichAsked(key, label, ctx.sectionTitle)) + (getFieldKeyDef(key)?.type === 'date' ? (datePartOf(ctx.control, label) ?? '') : '');
+    return which ? `${key}@${which}` : key;
+  }
   const kind = ctx.control.kind;
   return `${key}@${kind === 'text' || kind === 'textarea' ? 'typed' : 'picked'}`;
 }
@@ -48,8 +63,21 @@ function tiedElsewhere(candidates: readonly ScoredCandidate[]): boolean {
   return !!first?.elsewhere && !!second?.elsewhere && Math.abs(first.confidence - second.confidence) < 1e-6;
 }
 
+/**
+ * Boxes that take a field only when nothing nearer to it is on the form: 家庭住址 after 通讯地址, where to write to someone;
+ * "Degree name" after "Major".
+ */
+const standsBack = (ctx: FieldContext, key: FieldKey): number => {
+  const label = ctx.evidence[0]?.text ?? '';
+  return (key === 'contact.addressFull' && /家庭|permanent|\bhome\b/i.test(label)) || (key === 'education.major' && /degree name|degree program/i.test(label)) ? 1 : 0;
+};
+
 export function scopeKey(ctx: FieldContext, section: SectionKey | null): string {
-  return ctx.group ? `g:${ctx.group.key}#${ctx.group.index}` : `s:${section ?? ''}`;
+  if (ctx.group) return `g:${ctx.group.key}#${ctx.group.index}`;
+  const level = section === 'education' ? sectionLevel(ctx.sectionTitle) : null;
+  // 海外学历 and 国内学历 each have a school of their own.
+  const where = section === 'education' ? studiedWhereAsked(ctx.sectionTitle ?? '') : null;
+  return `s:${section ?? ''}${level ? `@${level}` : ''}${where ? `@${where}` : ''}`;
 }
 
 const topThree = (cands: ScoredCandidate[]) =>
@@ -87,6 +115,7 @@ export function assign(
     (a, b) => b.cand.confidence - a.cand.confidence ||
       b.cand.score - a.cand.score ||
       b.cand.weight - a.cand.weight ||
+      standsBack(contexts[a.index]!, a.cand.fieldKey) - standsBack(contexts[b.index]!, b.cand.fieldKey) ||
       a.index - b.index,
   );
 

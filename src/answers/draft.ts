@@ -3,6 +3,7 @@
 import type { Resume } from '../schema';
 import type { JobContext } from './jobContext';
 import type { LongTextKind } from './kinds';
+import { bestEvidence, evidenceIn, evidenceText, inResumeOrder } from '../letters/evidence';
 import { fitLength, type LengthLimit } from './limit';
 import { DEFAULT_TEMPLATES, PLACEHOLDER_NAMES, type TemplateKind, type TemplateLang, type Templates } from './templates';
 
@@ -21,6 +22,12 @@ export interface DraftOptions {
   limit?: LengthLimit | null;
   /** The applicant's own templates in the resume's language; a kind left out uses the default. */
   templates?: Templates;
+  /** The experiences to tell of, in place of the first one of the resume. */
+  highlight?: string;
+  /** Words of the job: skills that match one are named first. */
+  skillsFirst?: readonly string[];
+  /** Each line of the template is a paragraph, as on a letter; a form box gets them as one. */
+  paragraphs?: boolean;
 }
 
 export const langOf = (resume: Resume): TemplateLang => (/^zh/i.test(resume.locale ?? '') ? 'zh' : 'en');
@@ -75,14 +82,17 @@ function nameOf(resume: Resume, lang: TemplateLang): string {
 }
 
 /** Everything a placeholder can stand for; an empty string means the page or the resume does not say. */
-function valuesOf(resume: Resume, lang: TemplateLang, job: JobContext): Record<string, string> {
+function valuesOf(resume: Resume, lang: TemplateLang, job: JobContext, highlight: string | undefined, skillsFirst: readonly string[]): Record<string, string> {
+  const wanted = skillsFirst.map((s) => s.toLowerCase());
+  const asked = (name: string): number => (wanted.some((w) => name.toLowerCase().includes(w) || (name.length > 1 && w.includes(name.toLowerCase()))) ? 0 : 1);
+  const skills = resume.skills.map((s) => s.name).filter((s) => s.trim());
   return {
     company: job.company?.trim() ?? '',
     position: job.position?.trim() ?? '',
     name: nameOf(resume, lang),
     intro: asSentence(resume.selfIntroduction, lang),
-    highlight: highlightOf(resume, lang),
-    skills: list(resume.skills.map((s) => s.name), lang),
+    highlight: highlight ?? highlightOf(resume, lang),
+    skills: list(wanted.length > 0 ? skills.sort((a, b) => asked(a) - asked(b)) : skills, lang),
     awards: list(resume.awards.map((a) => a.name), lang),
     intention: (resume.jobIntention.positions.find((p) => p.trim()) ?? resume.jobIntention.industry).trim(),
   };
@@ -92,9 +102,9 @@ const PLACEHOLDER = /\{([^{}]+)\}/g;
 const TEMPLATE_SENTENCE = /[^。！？!?.\n]+(?:[。！？!?.]+|$)\s*/g;
 
 /** Fills a template, leaving out each sentence with a placeholder that has nothing behind it. */
-function fill(template: string, values: Record<string, string>, lang: TemplateLang): { text: string; resolved: number } {
+function fill(template: string, values: Record<string, string>, lang: TemplateLang, apart = false): { text: string; resolved: number } {
   let resolved = 0;
-  const lineJoin = lang === 'zh' ? '' : ' ';
+  const lineJoin = apart ? '\n\n' : lang === 'zh' ? '' : ' ';
   const paragraphs = template.split(/\n\s*\n/).map((paragraph) =>
     paragraph
       .split('\n')
@@ -147,6 +157,25 @@ function projectOutcomes(resume: Resume, index: number, lang: TemplateLang): { t
   return { text: told.map((s) => asSentence(s, lang)).join(lang === 'zh' ? '' : ' '), source: `projects[${index}].description` };
 }
 
+/** The sentences of the resume that speak to this job, at most two from one place. */
+function experienceFor(resume: Resume, job: JobContext, lang: TemplateLang): { text: string; source: string } | null {
+  const chosen = bestEvidence(evidenceIn(resume, job.position ?? ''), 4);
+  if (chosen.length === 0) return null;
+  return { text: evidenceText([...chosen].sort(inResumeOrder), lang), source: `${chosen[0]!.section}[${chosen[0]!.index}].description` };
+}
+
+/** One project, or one thing achieved anywhere: the one with the most results to tell, whole. */
+function oneStory(resume: Resume, job: JobContext, lang: TemplateLang, projectsOnly: boolean): { text: string; source: string } | null {
+  const all = evidenceIn(resume, job.position ?? '').filter((e) => !projectsOnly || e.section === 'projects');
+  const entries = new Map<string, typeof all>();
+  for (const e of all) entries.set(`${e.section}[${e.index}]`, [...(entries.get(`${e.section}[${e.index}]`) ?? []), e]);
+  const worth = (list: typeof all): number => list.filter((e) => e.hasResult).length * 2 + Math.max(...list.map((e) => e.score));
+  const best = [...entries.entries()].sort(([, a], [, b]) => worth(b) - worth(a))[0];
+  // An achievement with no result to it is only a task.
+  if (!best || (!projectsOnly && !best[1].some((e) => e.hasResult))) return null;
+  return { text: evidenceText([...best[1]].sort(inResumeOrder).slice(0, 5), lang), source: `${best[0]}.description` };
+}
+
 export function draftLongText(kind: LongTextKind, resume: Resume, opts: DraftOptions = {}): LongTextDraft | null {
   const lang = langOf(resume);
   let made: { text: string; source: string } | null;
@@ -156,9 +185,13 @@ export function draftLongText(kind: LongTextKind, resume: Resume, opts: DraftOpt
     made = projectDuties(resume, opts.entryIndex ?? 0, lang);
   } else if (kind === 'projectOutcomes') {
     made = projectOutcomes(resume, opts.entryIndex ?? 0, lang);
+  } else if (kind === 'experience') {
+    made = experienceFor(resume, opts.job ?? {}, lang);
+  } else if (kind === 'proudProject' || kind === 'achievement') {
+    made = oneStory(resume, opts.job ?? {}, lang, kind === 'proudProject');
   } else {
     const template = opts.templates?.[kind as TemplateKind]?.trim() || DEFAULT_TEMPLATES[lang][kind];
-    const { text, resolved } = fill(template, valuesOf(resume, lang, opts.job ?? {}), lang);
+    const { text, resolved } = fill(template, valuesOf(resume, lang, opts.job ?? {}, opts.highlight, opts.skillsFirst ?? []), lang, opts.paragraphs);
     // Only boilerplate left, with nothing from the page or the resume in it: no draft at all.
     made = text && resolved > 0 ? { text, source: `template.${kind}` } : null;
   }

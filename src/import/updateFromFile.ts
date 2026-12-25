@@ -2,6 +2,7 @@
 // not say stays: identity details, answers, referees, and whatever was typed by hand into an entry the file still has.
 import { getByPath, setByPath } from '../editor/mutations';
 import { ResumeSchema, type Resume } from '../schema';
+import { isMonthOf } from '../schema/optionalDay';
 import { draftToResume, keptFields } from './draft';
 import type { Draft } from './parse';
 
@@ -47,6 +48,8 @@ function carried(old: Entry, now: Entry): Entry {
   for (const [key, value] of Object.entries(old)) {
     if (DATES.includes(key) ? !dated : isEmpty(now[key])) out[key] = value;
   }
+  // The month of a day already known says nothing new.
+  if (isMonthOf(now.endDate, old.endDate)) out.endDate = old.endDate;
   // A resume gives a small project one line and no dates. What was written out for it elsewhere is the better text.
   if (!dated && typeof old.description === 'string' && typeof now.description === 'string' && old.description.length > now.description.length) {
     out.description = old.description;

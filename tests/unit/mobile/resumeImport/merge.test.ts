@@ -64,6 +64,15 @@ function mergeState(profile: Profile, ...actions: ReviewAction[]): ReviewState {
 const build = (state: ReviewState, profile: Profile, attachmentId: string | null = null) =>
   buildImport(state, profile, { newId: () => 'r-new', now: NOW, attachmentId, defaultTitle });
 
+it('a file that says only the month agrees with a resume that holds the day, which stays', () => {
+  const held = existing();
+  held.education[0]!.endDate = '2020-06-18';
+  const profile = profileWith(held);
+  const state = mergeState(profile);
+  expect(planMerge(state, held).changes.find((c) => c.path === 'education.0.endDate')).toMatchObject({ kind: 'same' });
+  expect(merged(state, profile).education[0]!.endDate).toBe('2020-06-18');
+});
+
 const merged = (state: ReviewState, profile: Profile): Resume => {
   const result = build(state, profile);
   if (!result.ok) throw new Error(`not built: ${result.problem ?? result.refused.join(',')}`);

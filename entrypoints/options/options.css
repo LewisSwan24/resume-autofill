@@ -287,6 +287,11 @@ body {
   padding: 0;
   margin-bottom: var(--raf-space-1);
 }
+.raf-month-day {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--raf-space-2);
+}
 .raf-bool {
   display: flex;
   flex-wrap: wrap;

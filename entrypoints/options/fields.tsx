@@ -1,7 +1,7 @@
 // Single-field controls for the resume form. Controlled; the parent owns the value.
 // The label (visible, above the control) and error text are added by <Field> in ModuleForm; this file only renders
 // the control itself and receives the ids / aria attributes through `control`.
-import { enumOptions } from '../../src/editor';
+import { daysOf, enumOptions, withDay, withMonth } from '../../src/editor';
 import type { FieldMeta } from '../../src/editor';
 import { useLanguage, useT } from '../../src/i18n';
 import { IconButton, Input, SelectInput, Switch, Textarea, type ControlProps } from './ui/controls';
@@ -54,7 +54,20 @@ export function FieldInput({ meta, value, onChange, disabled, control, ariaLabel
     }
     case 'month': {
       const s = asString(value);
-      return <Input type="month" value={s.slice(0, 7)} {...common} onChange={(e) => onChange(e.target.value)} />;
+      if (!meta.optionalDay) return <Input type="month" value={s.slice(0, 7)} {...common} onChange={(e) => onChange(e.target.value)} />;
+      return (
+        <div className="raf-month-day">
+          <Input type="month" value={s.slice(0, 7)} {...common} onChange={(e) => onChange(withMonth(s, e.target.value))} />
+          <SelectInput value={s.slice(8)} disabled={disabled || !s} aria-label={t('options.optionalDay')} onChange={(e) => onChange(withDay(s, e.target.value))}>
+            <option value="">{t('options.optionalDay')}</option>
+            {daysOf(s).map((d) => (
+              <option key={d} value={d}>
+                {Number(d)}
+              </option>
+            ))}
+          </SelectInput>
+        </div>
+      );
     }
     case 'number':
       return (

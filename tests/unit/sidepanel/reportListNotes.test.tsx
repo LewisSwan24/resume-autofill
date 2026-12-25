@@ -41,6 +41,18 @@ describe('a box that wants a day the resume does not hold', () => {
     expect(host.textContent).toContain('your resume has only the month (2021-09)');
   });
 
+  it('a day the resume has and the box did not take is said as that, with the whole date to pick', () => {
+    const graduation: FieldReport = { ...dateRow, fieldKey: 'education.endDate', section: 'education', value: '2026-12-09' };
+    setLanguage('zh');
+    render([graduation]);
+    expect(host.textContent).toContain('表单要填到日，但日没有填进去。简历里是 2026-12-09，请自己选日期。');
+    expect(host.textContent).not.toMatch(/只有年月|补上日/);
+    setLanguage('en');
+    render([{ ...graduation }]);
+    expect(host.textContent).toContain('the day did not go in. Your resume has 2026-12-09');
+    expect(host.textContent).not.toMatch(/only the month|add the day/);
+  });
+
   it('a row with no note says nothing of the kind', () => {
     setLanguage('en');
     render([{ ...dateRow, note: undefined }]);

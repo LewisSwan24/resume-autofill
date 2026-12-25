@@ -1,5 +1,6 @@
 // Offline printable HTML resume renderer with 4 ATS/campus/compact/AU-grad templates.
 import { languageLine, type Resume } from '../schema';
+import { endLike } from '../schema/optionalDay';
 import type { MessageKey } from '../i18n';
 import { resumeFullName } from './presets';
 
@@ -83,7 +84,7 @@ export function labelsFor(resume: Resume): Labels {
 
 export function formatPeriod(start: string, end: string | null, ongoing: boolean | undefined, present: string): string {
   const s = start.trim();
-  const e = ongoing ? present : (end ?? '').trim();
+  const e = ongoing ? present : endLike(s, (end ?? '').trim());
   if (s && e) return `${s} – ${e}`;
   return s || e;
 }

@@ -4,7 +4,10 @@ import { planFill } from '../../../src/engine/plan';
 import { scanDocument } from '../../../src/engine/scan';
 import { createSampleProfile } from '../../../src/schema/samples';
 import type { Resume } from '../../../src/schema/resume';
-import { MOKA_ENTRY_FIELDS, MOKA_ENTRY_FORM, MOKA_FORM, mokaEntryBlock } from '../../shared/mokaForm';
+import { executeStep } from '../../../src/drivers/execute';
+import { registerAllDrivers } from '../../../src/drivers';
+import { behave, mday, mmonth } from '../../shared/mokaMobileForm';
+import { MOKA_DAY_FORM, MOKA_ENTRY_FIELDS, MOKA_ENTRY_FORM, MOKA_FORM, mokaEntryBlock } from '../../shared/mokaForm';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -200,6 +203,68 @@ describe('what the form is given', () => {
       r.basics.nativePlace = { country: '中国', province: '浙江省', city: '杭州市', district: '' };
     }).at('籍贯');
     expect(step?.intent).toMatchObject({ kind: 'cascade', path: ['浙江省', '杭州市'] });
+  });
+});
+
+// Its date box opens a day calendar on a computer and a wheel for the day on a phone. A birth date is asked to the month.
+describe('a date asked to the day', () => {
+  const PHONE_FORM = `<div class="block-Bk2Lw9Qz0x"><div class="title-Zx81Kd0Qwe fix-title-Fx0Ld3Kq8w"><span>证书</span></div><div class="field-block-Fb6Hs1Jd4k">${mday('取得日期')}</div></div>`;
+  const stepFor = (html: string, title: string, change: (r: Resume) => void) => {
+    show(`<form>${html}</form>`);
+    const { contexts, classifications } = scanDocument(document);
+    const resume = structuredClone(createSampleProfile().resumes.find((x) => x.id === 'sample-zh')!);
+    change(resume);
+    const i = contexts.findIndex((c) => c.control.kind === 'date' && c.control.el.closest('[class*="apply-field-"], [class*="applyField-"]')?.textContent?.includes(title));
+    const step = planFill(contexts, classifications, resume, {}).steps.find((s) => s.fieldId === contexts[i]?.control.id);
+    if (!step) throw new Error(`nothing planned for ${title}`);
+    return { step, control: contexts[i]!.control };
+  };
+  const got = (date: string) => (r: Resume) => {
+    r.certificates = [{ ...r.certificates[0]!, name: '示例证书', date }];
+  };
+
+  it.each([['on a computer', MOKA_DAY_FORM], ['on a phone', PHONE_FORM]])('gets the day the resume has, %s', (_, html) => {
+    expect(stepFor(html, '取得日期', got('2021-09-12')).step.intent).toMatchObject({ kind: 'date', display: '2021-09-12', year: 2021, month: 9, day: 12 });
+  });
+
+  it.each([['on a computer', MOKA_DAY_FORM], ['on a phone', PHONE_FORM]])('gets no first of the month when the resume has only the month, %s', (_, html) => {
+    const { intent } = stepFor(html, '取得日期', got('2021-09')).step;
+    expect(intent).toMatchObject({ kind: 'date', display: '2021-09', year: 2021, month: 9 });
+    expect(intent).not.toHaveProperty('day');
+  });
+
+  it.each([['on a computer', MOKA_FORM], ['on a phone', mmonth('出生日期 (年龄)')]])('a birth date is still given to the month, %s', (_, html) => {
+    const { intent } = stepFor(html, '出生日期', (r) => (r.basics.birthDate = '1998-05-12')).step;
+    expect(intent).toMatchObject({ kind: 'date', display: '1998-05' });
+    expect(intent).not.toHaveProperty('day');
+  });
+
+  // On a computer the page empties the box's hint once it has a value. Only the value is left to go by.
+  it.each([
+    ['出生日期 (年龄)', MOKA_FORM, '1998-05 (28岁)', 'month'],
+    ['取得日期', MOKA_DAY_FORM, '2021-09-12', 'day'],
+    ['取得日期', MOKA_DAY_FORM, '12/09/2021', 'day'],
+  ])('a filled box is asked as it was when empty: %s', (_, html, value, asked) => {
+    show(`<form>${html}</form>`);
+    const input = document.querySelector<HTMLInputElement>('label.day_info input')!;
+    input.placeholder = '';
+    input.value = value;
+    expect(scanDocument(document).contexts.find((c) => c.control.el.contains(input))!.control.dateGranularity).toBe(asked);
+  });
+
+  it.each([
+    ['2021-09-12', { outcome: 'filled', observed: '2021-09-12' }, '2021-09-12'],
+    ['2021-09', { outcome: 'needs_review', note: 'day_missing', value: '2021-09' }, ''],
+  ])('the phone form shows what the resume has and no day of its own: %s', async (date, report, box) => {
+    registerAllDrivers();
+    const page = behave(document);
+    try {
+      const { step, control } = stepFor(PHONE_FORM, '取得日期', got(date));
+      expect(await executeStep(step, control, document)).toMatchObject(report);
+      expect(control.el.querySelector('.mobile-text-input__input')!.textContent).toBe(box);
+    } finally {
+      page.stop();
+    }
   });
 });
 

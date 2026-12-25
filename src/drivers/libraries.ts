@@ -297,6 +297,22 @@ function fromHint(text: string): Granularity | null {
   return null;
 }
 
+/** 出生日期 (年龄) while empty, and 1998-05 (28岁) once filled: on a computer the page then takes the words away. */
+const MOKA_BIRTH_DATE = /出生|birth|\d \(/i;
+
+/**
+ * Moka asks every date to the day but a birth date and the ends of a span, as its own page code has it: a day calendar
+ * on a computer, a third wheel on a phone.
+ */
+function mokaAsksDay(root: Element): boolean {
+  if (root.matches('.day_info')) {
+    const input = root.querySelector('input');
+    return !MOKA_BIRTH_DATE.test(input?.placeholder || input?.value || '');
+  }
+  const box = root.querySelector('.mobile-text-input');
+  return box !== null && !box.matches('.date_info_select') && !MOKA_BIRTH_DATE.test(box.querySelector('.mobile-text-input__label')?.textContent ?? '');
+}
+
 /**
  * Date granularity of a library picker.
  * Order: explicit attribute override → Element's `el-date-editor--<type>` class →
@@ -309,8 +325,7 @@ export function detectDateGranularity(root: Element, widget: Pick<LibraryWidget,
     const forced = root.getAttribute(widget.granularityAttr) ?? input?.getAttribute(widget.granularityAttr);
     if (isGranularity(forced)) return forced;
   }
-  // Year and month is all either of Moka's date widgets asks.
-  if (widget.lib === 'moka') return 'month';
+  if (widget.lib === 'moka') return mokaAsksDay(root) ? 'day' : 'month';
   if (root.matches('.throne-biz-date-range-picker-wrapper, .atsx-mperiod, .atsx-date-picker-period-month, .atsx-mdatepicker')) return 'month';
   // Beisen's box opens a day calendar or a month panel, and only opening it tells which: ask for the day.
   if (widget.lib === 'beisen') return 'day';

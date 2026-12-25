@@ -50,6 +50,53 @@ async function mountMoka(lists: Record<string, string[]>, form = MOKA_FORM): Pro
       });
       box.addEventListener('click', (e) => {
         const day = (e.target as Element).closest<HTMLElement>('label.day_info');
+        const odd = window as unknown as { monthsOnly?: boolean; ignoreDay?: boolean; dayFirst?: boolean };
+        // Every date but a birth date opens on the days of the month it is now, with the days of the months around it
+        // in the same rows. Its month opens the twelve months, and picking one goes back to the days.
+        if (day && /年月日/.test(day.querySelector('input')!.placeholder)) day.dataset.toTheDay = 'yes';
+        if (day?.dataset.toTheDay && !odd.monthsOnly) {
+          closePanels();
+          const months = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+          let at = new Date(2026, 11, 1);
+          let view: 'date' | 'month' = 'date';
+          const panel = document.createElement('div');
+          panel.className = 'sd-Dropdown-dropdown-GmACl';
+          const icon = (name: string) => `<span class="sd-Icon-container-1EGHG sd-Icon-icon${name}-2c"></span>`;
+          const draw = () => {
+            const lead = (new Date(at.getFullYear(), at.getMonth(), 1).getDay() || 7) - 1 || 7;
+            const days = Array.from({ length: 42 }, (_, i) => new Date(at.getFullYear(), at.getMonth(), 1 - lead + i));
+            const cell = (d: Date) => `<td class="sd-basic-item-wrapper-dK7D6${d.getMonth() === at.getMonth() ? '' : ' sd-basic-fade-1F5Oh'}" data-at="${d.getTime()}"><div class="sd-basic-date-item-1eTKm">${d.getDate()}</div></td>`;
+            panel.innerHTML =
+              `<div><div>${icon('doubleLeft')}${view === 'date' ? icon('left') : ''}</div><div><span class="sd-basic-selector-year-1a">${at.getFullYear()}年</span>${view === 'date' ? `<span class="sd-basic-selector-month-3d">${months[at.getMonth()]}</span>` : ''}</div><div>${view === 'date' ? icon('right') : ''}${icon('doubleRight')}</div></div>` +
+              (view === 'month'
+                ? months.map((m) => `<div class="sd-basic-year-wrapper-4e"><div class="sd-basic-year-item-2b">${m}</div></div>`).join('')
+                : `<table><tbody>${[0, 1, 2, 3, 4, 5].map((r) => `<tr>${days.slice(r * 7, r * 7 + 7).map(cell).join('')}</tr>`).join('')}</tbody></table>`);
+          };
+          draw();
+          panel.addEventListener('click', (ev) => {
+            const hit = (selector: string) => (ev.target as Element).closest<HTMLElement>(selector);
+            const by = hit('[class*="icondoubleLeft"]') ? -12 : hit('[class*="icondoubleRight"]') ? 12 : hit('[class*="iconleft"]') ? -1 : hit('[class*="iconright"]') ? 1 : 0;
+            const m = hit('[class*="sd-basic-year-item"]');
+            const d = hit('td');
+            if (by) at = new Date(at.getFullYear(), at.getMonth() + by, 1);
+            else if (hit('[class*="sd-basic-selector-month"]')) view = 'month';
+            else if (m) {
+              at = new Date(at.getFullYear(), months.indexOf(m.textContent!), 1);
+              view = 'date';
+            } else if (d && !odd.ignoreDay) {
+              const on = new Date(Number(d.dataset.at));
+              const [y, mm, dd] = [String(on.getFullYear()), String(on.getMonth() + 1).padStart(2, '0'), String(on.getDate()).padStart(2, '0')];
+              // The words in the box go once it has a value.
+              day.querySelector('input')!.placeholder = '';
+              day.querySelector('input')!.value = odd.dayFirst ? `${dd}/${mm}/${y}` : `${y}-${mm}-${dd}`;
+              closePanels();
+              return;
+            } else return;
+            draw();
+          });
+          document.body.append(panel);
+          return;
+        }
         if (day) {
           closePanels();
           const shown = (window as unknown as { panelYear?: number }).panelYear ?? 2000;
@@ -146,6 +193,54 @@ test.describe('Moka', () => {
     const r = await execIntent(page, '取得日期', { kind: 'date', ...month(2021, 9) });
     expect(r.outcome).toBe('needs_review');
     expect(r.note).toBe('day_missing');
+    await expect(mokaField('取得日期').locator('input')).toHaveValue('');
+    await expect(page.locator('.sd-Dropdown-dropdown-GmACl')).toHaveCount(0);
+  });
+
+  const oddly = (how: 'monthsOnly' | 'ignoreDay' | 'dayFirst') => page.evaluate((flag) => void ((window as unknown as Record<string, boolean>)[flag] = true), how);
+  const theDay = (year: number, m: number, day: number) =>
+    ({ kind: 'date', display: `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`, year, month: m, day }) as const;
+
+  // The last days of the month before and the first of the one after stand in the same rows: 30 is there twice.
+  for (const [year, m, day] of [[2021, 9, 30], [2028, 2, 29], [2026, 12, 1]] as const) {
+    test(`a box that wants a day gets the whole date: ${year}-${m}-${day}`, async () => {
+      await mountMoka({}, MOKA_DAY_FORM);
+      const intent = theDay(year, m, day);
+      const r = await execIntent(page, '取得日期', intent);
+      expect(r).toMatchObject({ outcome: 'filled', observed: intent.display });
+      await expect(mokaField('取得日期').locator('input')).toHaveValue(intent.display);
+      await expect(page.locator('.sd-Dropdown-dropdown-GmACl')).toHaveCount(0);
+    });
+  }
+
+  test('a box filled before still gets the whole date over it', async () => {
+    await mountMoka({}, MOKA_DAY_FORM);
+    await execIntent(page, '取得日期', theDay(2020, 1, 31));
+    expect(await execIntent(page, '取得日期', theDay(2021, 9, 12))).toMatchObject({ outcome: 'filled', observed: '2021-09-12' });
+    expect(await execIntent(page, '取得日期', { kind: 'date', ...month(2021, 9) })).toMatchObject({ outcome: 'needs_review', note: 'day_missing', observed: '2021-09-12' });
+  });
+
+  test('a whole date is known where the company writes the day first', async () => {
+    await mountMoka({}, MOKA_DAY_FORM);
+    await oddly('dayFirst');
+    const r = await execIntent(page, '取得日期', theDay(2021, 9, 12));
+    expect(r).toMatchObject({ outcome: 'filled', observed: '2021-09-12' });
+    await expect(mokaField('取得日期').locator('input')).toHaveValue('12/09/2021');
+  });
+
+  test('a box that wants a day and shows only the month is not called filled', async () => {
+    await mountMoka({}, MOKA_DAY_FORM);
+    await oddly('monthsOnly');
+    const r = await execIntent(page, '取得日期', theDay(2000, 9, 12));
+    await expect(mokaField('取得日期').locator('input')).toHaveValue('2000-09');
+    expect(r).toMatchObject({ outcome: 'needs_review', note: 'day_missing', observed: '2000-09' });
+  });
+
+  test('a day that will not go in is one to check, with the day named as missing', async () => {
+    await mountMoka({}, MOKA_DAY_FORM);
+    await oddly('ignoreDay');
+    const r = await execIntent(page, '取得日期', theDay(2021, 9, 12));
+    expect(r).toMatchObject({ outcome: 'needs_review', note: 'day_missing' });
     await expect(mokaField('取得日期').locator('input')).toHaveValue('');
     await expect(page.locator('.sd-Dropdown-dropdown-GmACl')).toHaveCount(0);
   });

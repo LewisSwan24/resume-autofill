@@ -380,6 +380,15 @@ textarea {
   min-width: 0;
 }
 
+/* A month and a day fill the row on a narrow phone, so the box for "present" goes under them. */
+.m-end-date--day {
+  flex-wrap: wrap;
+}
+
+.m-end-date--day .m-check {
+  flex-basis: 100%;
+}
+
 .m-check {
   display: flex;
   align-items: center;

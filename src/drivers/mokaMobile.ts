@@ -7,8 +7,9 @@
 // none they are closed again. A list keeps another answer it already holds and asks for a look; a date is set to the
 // resume's whatever it shows, as the other date drivers do.
 import type { Control, OptionInfo } from '../engine/types';
+import { dayMissing, NO_DAY } from './day';
 import { simulateClick } from './events';
-import { dayMissing, toTheDay } from './moka';
+import { toTheDay } from './moka';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult, OptionMatcher } from './types';
 import { waitFor } from './wait';
 import { touchEvent } from './wheel';
@@ -129,7 +130,6 @@ const BOX = '.mobile-text-input';
 const PANEL = '[class*="selector-panel-"]';
 const COVER = '[class*="loading-cover-"]';
 const DATE = /(\d{4})-(\d{2})(?:-(\d{2}))?/;
-const NO_DAY = 'the box wants a day; the resume holds only the month';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ym = (d: DatePart) => `${d.year}-${pad(d.month)}`;

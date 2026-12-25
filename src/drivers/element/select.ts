@@ -52,7 +52,7 @@ const remaining = (env: SelectEnv): number => Math.max(100, env.deadline - Date.
 
 /** Single-select: shown label; multiple: tag texts joined by ", "; null while nothing is selected. */
 export function readSelect(root: Element): string | null {
-  const tags = Array.from(root.querySelectorAll('.el-select__selection .el-tag'))
+  const tags = Array.from(root.querySelectorAll('.el-select__selection .el-tag, .el-select__tags .el-tag'))
     .map((t) => squash(t.querySelector('.el-select__tags-text')?.textContent ?? t.textContent))
     .filter(Boolean);
   if (tags.length > 0) return tags.join(', ');

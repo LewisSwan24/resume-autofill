@@ -9,8 +9,10 @@ import { feishuDesktopDrivers } from './feishuDesktop';
 import { feishuMobileDrivers } from './feishuMobile';
 import { mokaDrivers } from './moka';
 import { mokaMobileDrivers } from './mokaMobile';
+import { popupDrivers } from './popupList';
 import { registerDriver } from './registry';
 import { searchBoxDriver } from './searchBox';
+import { sheetDriver } from './sheet';
 import { workdayPromptDriver } from './workday/prompt';
 
 let registered = false;
@@ -18,5 +20,5 @@ let registered = false;
 export function registerAllDrivers(): void {
   if (registered) return;
   registered = true;
-  for (const d of [...antdDrivers, ...elementDrivers, ...mokaDrivers, ...mokaMobileDrivers, ...feishuDrivers, ...feishuMobileDrivers, ...feishuDesktopDrivers, ...beisenDrivers, ...lyteDrivers, ariaDriver, ariaAnswerButtonsDriver, searchBoxDriver, workdayPromptDriver]) registerDriver(d);
+  for (const d of [...antdDrivers, ...elementDrivers, ...mokaDrivers, ...mokaMobileDrivers, ...feishuDrivers, ...feishuMobileDrivers, ...feishuDesktopDrivers, ...beisenDrivers, ...lyteDrivers, ...popupDrivers, sheetDriver, ariaDriver, ariaAnswerButtonsDriver, searchBoxDriver, workdayPromptDriver]) registerDriver(d);
 }

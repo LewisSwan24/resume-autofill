@@ -5,6 +5,8 @@ import { slotOf, type Slot } from './slot';
 import { closeDropdown } from './dropdown';
 import { valuesEquivalent } from './equivalence';
 import { getDriver } from './registry';
+import { fitLength, lengthOf } from '../answers/limit';
+import { limitOf } from './textLimit';
 import type { Driver, FillIntent, FillResult } from './types';
 
 export { valuesEquivalent } from './equivalence';
@@ -25,13 +27,15 @@ export interface FillStep {
 const NAMES_PICKED_FROM_A_LIST: ReadonlySet<FieldKey> = new Set<FieldKey>(['education.school', 'education.schoolEn', 'education.major']);
 
 /**
- * A date known to the month, for a box that wants the day. Beisen's box says which it wants only once it is open, so
- * its driver answers for it.
+ * A date known to the month, for a box that wants the day. Beisen's box, Feishu's on a phone and a sheet's wheels say
+ * which they want only once they are open, so their drivers answer for them.
  */
 const lacksDay = (control: Control, intent: FillIntent): boolean =>
   intent.kind === 'date' &&
   intent.day === undefined &&
   control.lib !== 'beisen' &&
+  control.lib !== 'feishu' &&
+  control.lib !== 'sheet' &&
   (control.kind !== 'date' || (control.dateGranularity ?? (control.inputType === 'month' ? 'month' : 'day')) === 'day');
 
 /** The control offers a list to pick from, rather than taking what is typed. */
@@ -185,15 +189,26 @@ export async function executeStep(
       return { ...report, observed: safeRead(driver, control), outcome: 'needs_review', note: 'day_missing' };
     }
 
+    // A page that takes less than the answer gets the part that fits, and the row says so.
+    let intent = step.intent;
+    const limit = intent.kind === 'text' && intent.text.length > 50 && (control.kind === 'textarea' || control.kind === 'text' || control.kind === 'richtext') ? limitOf(control, step.label) : null;
+    if (limit && intent.kind === 'text') {
+      const { text: cut, cut: tooLong } = fitLength(intent.text, limit);
+      if (tooLong) {
+        report.limit = { max: limit.max, unit: limit.unit === 'words' ? 'words' : 'characters', length: lengthOf(intent.text, limit.unit), kept: lengthOf(cut, limit.unit) };
+        intent = { kind: 'text', text: cut };
+      }
+    }
+
     followRebuilt(control, doc, null);
     const before = control.el;
     // A checkbox or radio is read through the inputs found on the scan, and a file box may go once it has its file.
     const slot = control.kind === 'text' || control.kind === 'textarea' || control.kind === 'select' ? slotOf(before) : null;
-    let result = await attempt(driver, control, step.intent, doc, 1, timeoutMs, graceMs);
+    let result = await attempt(driver, control, intent, doc, 1, timeoutMs, graceMs);
     const terminal = result.outcome === 'no_option' || result.outcome === 'needs_review';
     if (!result.ok && !terminal) {
       followRebuilt(control, doc, slot);
-      result = await attempt(driver, control, step.intent, doc, 2, timeoutMs, graceMs);
+      result = await attempt(driver, control, intent, doc, 2, timeoutMs, graceMs);
     }
 
     followRebuilt(control, doc, slot);
@@ -209,6 +224,7 @@ export async function executeStep(
       report.outcome = 'action_failed';
     } else if (result.ok) {
       report.outcome = 'filled';
+      if (result.note) report.note = result.note;
       const wanted = report.value ?? '';
       if (
         NAMES_PICKED_FROM_A_LIST.has(step.fieldKey) &&
@@ -219,6 +235,10 @@ export async function executeStep(
       ) {
         report.outcome = 'needs_review';
         report.note = 'picked_other_name';
+      }
+      if (report.limit) {
+        report.outcome = 'needs_review';
+        report.note = 'text_cut';
       }
     } else {
       report.outcome = result.outcome ?? 'action_failed';

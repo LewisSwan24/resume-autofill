@@ -66,8 +66,8 @@ export interface FillResult {
   /** Set when !ok. */
   outcome?: 'no_option' | 'needs_review' | 'action_failed';
   candidates?: string[];
-  /** Why a `needs_review` left the box to the applicant, carried to the report row. */
-  note?: 'day_missing';
+  /** Why a `needs_review` left the box to the applicant, or what was done to a file; carried to the report row. */
+  note?: 'day_missing' | 'photo_fitted' | 'file_over_limit';
   detail?: string;
 }
 

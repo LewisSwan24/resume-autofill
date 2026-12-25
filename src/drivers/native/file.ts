@@ -2,6 +2,7 @@
 import type { Control } from '../../engine/types';
 import { fireChange, fireInput, winOf } from '../events';
 import type { DriverContext, FillIntent, FillResult } from '../types';
+import { fitPicture, limitsNear } from './fileLimits';
 import { failed, settle } from './shared';
 
 // ------------------------------------------------------------------ file
@@ -53,9 +54,15 @@ export async function fillFile(control: Control, intent: FillIntent, ctx: Driver
   if (intent.kind !== 'file') return failed(`unsupported intent for file input: ${intent.kind}`);
   const input = control.el as HTMLInputElement;
   const win = winOf(input);
-  const { name, type, dataUrl } = intent.file;
+  const { dataUrl } = intent.file;
   const parsed = parseDataUrl(dataUrl);
-  const file = new win.File([parsed.bytes as BlobPart], name, { type: type || parsed.mime });
+  const given = { name: intent.file.name, type: intent.file.type || parsed.mime };
+  const limits = limitsNear(input);
+  const fitted = await fitPicture(given, parsed.bytes, limits);
+  const { name, type } = fitted ?? given;
+  const bytes = fitted?.bytes ?? parsed.bytes;
+  const note = fitted ? ('photo_fitted' as const) : limits.maxBytes !== undefined && bytes.length > limits.maxBytes ? ('file_over_limit' as const) : undefined;
+  const file = new win.File([bytes as BlobPart], name, { type });
 
   const DT = (win as unknown as { DataTransfer?: new () => DataTransfer }).DataTransfer;
   let assigned = false;
@@ -77,5 +84,5 @@ export async function fillFile(control: Control, intent: FillIntent, ctx: Driver
   fireInput(input);
   fireChange(input);
   const ok = await settle(input, ctx, () => readFiles(control) === name);
-  return ok ? { ok: true, observed: readFiles(control) } : failed('file was not attached', readFiles(control));
+  return ok ? { ok: true, observed: readFiles(control), ...(note ? { note } : {}) } : failed('file was not attached', readFiles(control));
 }

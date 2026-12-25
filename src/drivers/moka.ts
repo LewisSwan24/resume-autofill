@@ -2,6 +2,7 @@
 // they open at the end of <body>, and the input itself stays empty. Class names carry a build hash, so every
 // selector goes by the part before it.
 import type { Control } from '../engine/types';
+import { dayMissing, NO_DAY } from './day';
 import { closeDropdown, findDropdownNear, shutDropdown, visibleOptions } from './dropdown';
 import { valuesEquivalent } from './equivalence';
 import { fireInput, focusElement, setNativeValue, simulateClick, typeText } from './events';
@@ -26,9 +27,6 @@ const SEARCH_MS = 3000;
 const MONTHS_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 /** Far enough for any birth date from where the panel starts. */
 const MAX_YEAR_STEPS = 150;
-
-/** The box is left to the applicant, who is told that the day is what it lacks. */
-export const dayMissing = (observed: string | null, detail: string): FillResult => ({ ok: false, observed, outcome: 'needs_review', note: 'day_missing', detail });
 
 /**
  * A box that asks for the day is filled when it shows the whole date, and never for less. The first try may fail for
@@ -251,7 +249,7 @@ async function fillDate(control: Control, intent: FillIntent, ctx: DriverContext
     const days = panel.querySelector(DAY_CELL) !== null;
     if (days) {
       // A month alone would make a day up.
-      if (intent.day === undefined) return dayMissing(read(), 'the box wants a day; the resume holds only the month');
+      if (intent.day === undefined) return dayMissing(read(), NO_DAY);
       const months = panel.querySelector(MONTH_SHOWN);
       if (!months) return failed('the calendar has no way to the month', read());
       simulateClick(months);

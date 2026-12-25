@@ -26,7 +26,9 @@ function datePopper(root: HTMLElement, input: HTMLInputElement | null): HTMLElem
   return (
     popperById(doc, input?.getAttribute('aria-controls')) ??
     popperById(doc, root.getAttribute('aria-describedby')) ??
-    findDropdownNear(root, '.el-picker__popper')
+    findDropdownNear(root, '.el-picker__popper') ??
+    // Element UI 2 (Vue 2) puts the calendar on the page without a popper around it.
+    findDropdownNear(root, '.el-picker-panel')
   );
 }
 
@@ -79,7 +81,9 @@ async function pickViaPanel(
         const years = cells.map((c) => c.year).filter((n) => !Number.isNaN(n));
         const earlier = years.length > 0 && target.year < Math.min(...years);
         const arrow = popper.querySelector<HTMLElement>(
-          earlier ? '.el-date-picker__prev-btn .d-arrow-left' : '.el-date-picker__next-btn .d-arrow-right',
+          earlier
+            ? '.el-date-picker__prev-btn .d-arrow-left, .el-date-picker__prev-btn.el-icon-d-arrow-left'
+            : '.el-date-picker__next-btn .d-arrow-right, .el-date-picker__next-btn.el-icon-d-arrow-right',
         );
         if (!arrow) return;
         simulateClick(arrow);

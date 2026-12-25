@@ -17,7 +17,7 @@ const EN_AFTER = /(\d+)\s*(words?|characters?|chars?)\s*(?:max(?:imum)?|or less|
 const unitOf = (word: string): LengthLimit['unit'] => (/^w/i.test(word) ? 'words' : 'chars');
 
 /** The limit a question states in its own words: （200字以内）, (max 500 characters), in no more than 150 words. */
-function limitInLabel(label: string): LengthLimit | null {
+export function limitInLabel(label: string): LengthLimit | null {
   const zhRange = ZH_RANGE.exec(label);
   if (zhRange) return { max: Number(zhRange[2]), unit: 'chars' };
   for (const m of label.matchAll(ZH_COUNT)) {
@@ -42,11 +42,11 @@ export function lengthLimitOf(el: Element, label: string): LengthLimit | null {
   return box;
 }
 
-const lengthOf = (text: string, unit: LengthLimit['unit']): number =>
+export const lengthOf = (text: string, unit: LengthLimit['unit']): number =>
   unit === 'chars' ? [...text].length : text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
 
-/** Sentences with their closing marks and the space after them, so joining them back gives the text. */
-const SENTENCE = /[^。！？!?.\n]+(?:[。！？!?.]+|$)\s*|\n+/g;
+/** Sentences with their closing marks and the space after them, so joining them back gives the text. The dot in 3.5 or Node.js ends none. */
+const SENTENCE = /(?:[^。！？!?.\n]|\.(?=[^\s。！？!?.]))+(?:[。！？!?.]+|$)\s*|\n+/gm;
 
 function cutSentence(sentence: string, limit: LengthLimit): string {
   const s = sentence.trim();

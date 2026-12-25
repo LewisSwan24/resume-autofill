@@ -3,6 +3,7 @@
 // pressed; a school is a search box whose option, once tapped, is the answer. Only the inner part of a row listens:
 // a tap on the outer .resumeSelect opens nothing. An answer already there is left as it is.
 import type { Control, OptionInfo } from '../engine/types';
+import { dayMissing, NO_DAY } from './day';
 import { fireInput, focusElement, setNativeValue, simulateClick } from './events';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult } from './types';
 import { ANSWER_SETTLE_MS, animationsDone, waitFor, watchAnswers } from './wait';
@@ -180,9 +181,23 @@ const readMonth = (control: Control): string | null => {
 const holdsDate = (text: string | null, when: DatePart): boolean => {
   const year = /^(\d{4})年?$/.exec((text ?? '').trim());
   if (year) return Number(year[1]) === when.year;
-  const m = /(\d{4})\D+(\d{1,2})/.exec(text ?? '');
-  return !!m && Number(m[1]) === when.year && Number(m[2]) === when.month;
+  const m = /(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?/.exec(text ?? '');
+  if (!m || Number(m[1]) !== when.year || Number(m[2]) !== when.month) return false;
+  // A day on show is one somebody chose: it is the resume's, or it is not this date.
+  return m[3] === undefined || Number(m[3]) === when.day;
 };
+const showsDay = (text: string | null): boolean => /\d{4}\D+\d{1,2}\D+\d{1,2}/.test(text ?? '');
+
+/** The days on offer depend on the month, so this comes after the month has settled. */
+async function setDay(drawer: HTMLElement, day: number, ctx: DriverContext): Promise<boolean> {
+  const wheel = drawer.querySelector<HTMLElement>('[class*="day-picker"]');
+  if (!wheel) return false;
+  const row = await waitFor(() => {
+    const at = wheelTexts(wheel).findIndex((t) => parseInt(t, 10) === day);
+    return at < 0 ? null : { at };
+  }, { timeout: SETTLES_MS, signal: ctx.signal, root: wheel });
+  return row !== null && (await turnWheel(wheel, row.at, { signal: ctx.signal })) && parseInt(wheelTexts(wheel)[wheelIndex(wheel)] ?? '', 10) === day;
+}
 
 async function setYear(drawer: HTMLElement, year: number, ctx: DriverContext): Promise<boolean> {
   const wheel = drawer.querySelector<HTMLElement>('[class*="year-picker"]') ?? drawer.querySelector<HTMLElement>('.rmc-picker');
@@ -200,14 +215,24 @@ async function fillMonth(control: Control, intent: FillIntent, ctx: DriverContex
   const ok = drawer.querySelector('[class*="header-ok"]');
   // Some ask only for the year: the drawer then has no month wheel.
   const yearOnly = !drawer.querySelector('[class*="month-picker"]');
-  if (!ok || !(await (yearOnly ? setYear(drawer, intent.year, ctx) : setMonth(drawer, intent, ctx)))) {
+  // Others ask for the day as well. The wheel always stands on some day, which is nobody's answer.
+  const byDay = !yearOnly && drawer.querySelector('[class*="day-picker"]') !== null;
+  if (byDay && intent.day === undefined) {
     await dismiss(drawer, ctx);
-    return failed(`the wheels would not turn to ${yearOnly ? intent.year : want}`, current);
+    return dayMissing(current, NO_DAY);
+  }
+  const turned = ok && (await (yearOnly ? setYear(drawer, intent.year, ctx) : setMonth(drawer, intent, ctx))) && (!byDay || (await setDay(drawer, intent.day!, ctx)));
+  if (!turned) {
+    await dismiss(drawer, ctx);
+    const detail = `the wheels would not turn to ${yearOnly ? intent.year : want}`;
+    return byDay && ctx.attempt > 1 ? dayMissing(readMonth(control), detail) : failed(detail, current);
   }
   simulateClick(ok);
-  const taken = await waitFor(() => holdsDate(readMonth(control), intent) || null, { timeout: SETTLES_MS, signal: ctx.signal, root: ctx.doc });
-  if (!taken) await dismiss(drawer, ctx);
-  return taken ? { ok: true, observed: readMonth(control) } : failed(`the form did not take ${want}`, readMonth(control));
+  const holdsIt = () => holdsDate(readMonth(control), intent) && (!byDay || showsDay(readMonth(control)));
+  const taken = await waitFor(() => holdsIt() || null, { timeout: SETTLES_MS, signal: ctx.signal, root: ctx.doc });
+  if (taken) return { ok: true, observed: readMonth(control) };
+  await dismiss(drawer, ctx);
+  return byDay && ctx.attempt > 1 ? dayMissing(readMonth(control), 'the form did not take the day') : failed(`the form did not take ${want}`, readMonth(control));
 }
 
 // ---- a school: search in a drawer ----------------------------------------------------------------------------------

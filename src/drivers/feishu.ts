@@ -2,6 +2,7 @@
 // boxes that take typing and keep it only on Enter. An answer already there is left as it is: these forms open
 // filled in from the last application, and picking the same thing again gains nothing.
 import type { Control } from '../engine/types';
+import { dayMissing, NO_DAY } from './day';
 import { closeDropdown, findDropdownNear, shutDropdown, visibleOptions } from './dropdown';
 import { fireBlur, fireChange, fireInput, focusElement, pressKey, setNativeValue, simulateClick, typeText } from './events';
 import type { DatePart, Driver, DriverContext, FillIntent, FillResult } from './types';
@@ -166,7 +167,15 @@ async function fillPlaces(control: Control, intent: Extract<FillIntent, { kind: 
 
 const monthOf = (d: DatePart) => `${d.year}-${String(d.month).padStart(2, '0')}`;
 /** As the box's format asks: a box for a year alone (YYYY, as 获奖时间) takes the year, any other the month. */
-const dateFor = (input: HTMLInputElement, d: DatePart) => (/^y{4}$/i.test(input.placeholder.trim()) ? String(d.year) : monthOf(d));
+/** The box says so in its hint, or by the date it already shows. */
+const asksDay = (input: HTMLInputElement): boolean => /dd|日/i.test(input.placeholder) || /^\d{4}\D\d{1,2}\D\d{1,2}/.test(input.value.trim());
+const dateFor = (input: HTMLInputElement, d: DatePart): string => {
+  if (/^y{4}$/i.test(input.placeholder.trim())) return String(d.year);
+  if (!asksDay(input) || d.day === undefined) return monthOf(d);
+  const whole = `${monthOf(d)}-${String(d.day).padStart(2, '0')}`;
+  const mark = /y{4}\s*([/.])\s*m{2}/i.exec(input.placeholder)?.[1];
+  return mark ? whole.replace(/-/g, mark) : whole;
+};
 
 async function typeDate(input: HTMLInputElement, text: string, ctx: DriverContext): Promise<boolean> {
   if (input.value === text) return true;
@@ -201,6 +210,7 @@ async function fillDates(control: Control, intent: FillIntent, ctx: DriverContex
     // Filled as far as it can be: the end is for the applicant to say, on a form that has no word for "still going".
     return failed('still going, and the form has no word for that', readDates(control), 'needs_review');
   }
+  if (intent.kind === 'date' && intent.day === undefined && inputs.length === 1 && asksDay(inputs[0]!)) return dayMissing(readDates(control), NO_DAY);
   const wants = intent.kind === 'date' && inputs.length === 1 ? [dateFor(inputs[0]!, intent)] : intent.kind === 'dateRange' && inputs.length === 2 ? [monthOf(intent.start), monthOf(intent.end)] : null;
   if (!wants) return failed(`a ${intent.kind} answer on ${inputs.length} boxes`, readDates(control));
   for (const [i, want] of wants.entries()) {

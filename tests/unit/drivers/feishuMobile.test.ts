@@ -134,9 +134,9 @@ describe('a span of months', () => {
 });
 
 describe('one month', () => {
-  it('is a date field of months', () => {
+  it('is a date field that asks for the day: only its open drawer tells how much it takes', () => {
     const control = only(mdate());
-    expect(control).toMatchObject({ kind: 'date', lib: 'feishu', dateGranularity: 'month' });
+    expect(control).toMatchObject({ kind: 'date', lib: 'feishu', dateGranularity: 'day' });
     expect(control.dateRange).toBeFalsy();
   });
 

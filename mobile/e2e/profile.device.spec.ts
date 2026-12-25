@@ -1597,13 +1597,40 @@ async function storeTwoPdfs(page: Page, marker: string): Promise<SentFile[]> {
   return files.map(({ box, name, bytes }) => ({ box, name, type: 'application/pdf', size: bytes.length, sha256: sha256(bytes) }));
 }
 
-/** Taps the page's own 提交 twice, one after the other, and reads what reached the server each time. */
+/** For a form that never arrived: what the page has become, and what the WebView and the app logged about its files. */
+async function whyNotSent(upload: Page): Promise<string> {
+  const page = upload.evaluate(() => `${location.href} | ${document.body?.innerText.replace(/\s+/g, ' ').slice(0, 200)}`);
+  const now = await Promise.race([page.catch(String), sleep(5000).then(() => 'no answer')]);
+  const log = (await device.shell('logcat -d')).toString('utf8').split(/\r?\n/);
+  const about = log.filter((line) => /Illegal seek|Not a whole file|Cannot open content uri/.test(line)).slice(-4);
+  return `The page: ${now}\nThe log: ${about.join('\n') || 'nothing about a file'}`;
+}
+
+/** Taps the page's own 提交 and returns the files that reached the server with the form. */
+async function sendForm(upload: Page, which: string): Promise<SentFile[]> {
+  const before = sentForms.length;
+  await clearLogcat();
+  // A form that cannot be sent takes the page away, and the answer to the tap may then never come: what counts is the form.
+  const tap = await Promise.race([realTap(upload, '#send').then(() => 'done', String), sleep(10_000).then(() => 'no answer')]);
+  for (const until = Date.now() + 60_000; sentForms.length === before && Date.now() < until; ) await sleep(250);
+  if (sentForms.length === before) throw new Error(`the ${which} form never reached the server\nThe tap on 提交: ${tap}\n${await whyNotSent(upload)}`);
+  expect(sentForms.length, `the ${which} form arrives once`).toBe(before + 1);
+  return sentForms[before]!;
+}
+
+/** Sends the form twice, one after the other, and compares what reached the server each time. */
 async function expectSentTwice(upload: Page, expected: SentFile[]) {
-  for (const time of ['first', 'second']) {
-    const before = sentForms.length;
-    await realTap(upload, '#send');
-    await expect.poll(() => sentForms.length, { timeout: 60_000, message: `the ${time} form reaches the server` }).toBe(before + 1);
-    expect(sentForms[before], `the ${time} form's files`).toEqual(expected);
+  for (const time of ['first', 'second']) expect(await sendForm(upload, time), `the ${time} form's files`).toEqual(expected);
+}
+
+/** Taps each upload box and picks its stored file in the app's own list; the page then shows the file's name. */
+async function chooseByHand(page: Page, upload: Page, files: SentFile[]) {
+  const chooser = page.getByRole('dialog', { name: '选择要上传的文件' });
+  for (const { box, name } of files) {
+    await realTap(upload, `#${box}`);
+    await expect(chooser).toBeVisible({ timeout: 15_000 });
+    await chooser.getByRole('button', { name: new RegExp(esc(name)) }).click();
+    await expect.poll(() => filledControls(upload).then((held) => held[box]), { timeout: 60_000 }).toBe(name);
   }
 }
 
@@ -1615,13 +1642,7 @@ test('fill browser: stored files chosen by hand arrive whole when the form is se
   await openLink(page, UPLOAD);
   const upload = await contentPage(page, UPLOAD);
   await upload.locator('#cv').waitFor();
-  const chooser = page.getByRole('dialog', { name: '选择要上传的文件' });
-  for (const { box, name } of expected) {
-    await realTap(upload, `#${box}`);
-    await expect(chooser).toBeVisible({ timeout: 15_000 });
-    await chooser.getByRole('button', { name: new RegExp(esc(name)) }).click();
-    await expect.poll(() => filledControls(upload).then((held) => held[box]), { timeout: 60_000 }).toBe(name);
-  }
+  await chooseByHand(page, upload, expected);
   await expectSentTwice(upload, expected);
   // Both files start with the marker: sending them left no plain copy in the app's private folders.
   const hits = (await device.shell(`run-as ${PKG} sh -c 'grep -rl ${marker} . 2>/dev/null; true'`)).toString().trim();
@@ -2899,6 +2920,44 @@ test('checklist: from the released 0.4.0 app to the candidate: it cannot install
   } finally {
     uninstall();
     await clearExports();
+    PKG = debugPkg;
+  }
+});
+
+test('signed release: a stored file chosen by hand arrives whole when the form is sent', { tag: '@core' }, async () => {
+  const apk = process.env.RAF_CAND_APK;
+  test.skip(!apk, 'set RAF_CAND_APK to the release APK');
+  const debugPkg = PKG;
+  PKG = 'app.raf.app';
+  const uninstall = () => {
+    try {
+      hostAdb('uninstall', PKG);
+    } catch {
+      // Not installed.
+    }
+  };
+  try {
+    uninstall();
+    hostAdb('install', apk!);
+    const installed = await dumpsys(`package ${PKG}`);
+    expect(/^\s*(?:pkgFlags|flags)=\[.*\]/m.exec(installed)?.[0], 'a release build, not a debug one').not.toContain('DEBUGGABLE');
+    // Every candidate for a release has the release's own version: its sum, which the notes list too, tells them apart.
+    console.log(`the app under test: version ${/versionName=(\S+)/.exec(installed)?.[1]}, SHA-256 ${sha256(readFileSync(apk!))}`);
+    await startServer();
+    const page = await freshResume();
+    const expected = await storeTwoPdfs(page, 'RAF-SIGNED');
+    await openLink(page, UPLOAD);
+    const upload = await contentPage(page, UPLOAD);
+    await upload.locator('#cv').waitFor();
+    // First the form without a file: the tap, the way to the server and the server work, so what fails later is the file.
+    expect((await sendForm(upload, 'empty')).map(({ box, name, size }) => ({ box, name, size }))).toEqual([
+      { box: 'cv', name: '', size: 0 },
+      { box: 'portfolio', name: '', size: 0 },
+    ]);
+    await chooseByHand(page, upload, expected);
+    await expectSentTwice(upload, expected);
+  } finally {
+    uninstall();
     PKG = debugPkg;
   }
 });

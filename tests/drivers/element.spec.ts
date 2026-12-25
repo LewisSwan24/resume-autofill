@@ -234,6 +234,20 @@ test.describe('Element Plus drivers on the Element fixture', () => {
       await noPopperOpen();
     });
 
+    // Picking a year puts it in the box with the month it is now, before any month was picked: the box can read right
+    // with the panel still open. Any other month hides that, so this one asks for the month of the day it runs.
+    for (const years of [3, -4]) {
+      test(`attempt 2: the month it is now, ${Math.abs(years)} years ${years > 0 ? 'ahead' : 'back'}`, async () => {
+        const now = new Date();
+        const [year, thisMonth] = [now.getFullYear() + years, now.getMonth() + 1];
+        const text = `${year}-${String(thisMonth).padStart(2, '0')}`;
+        const { result } = await runAttempt('结束时间', 2, month(year, thisMonth), 0);
+        expect(result).toMatchObject({ ok: true, observed: text });
+        expect((await fixtureState(page))['education[0].endDate']).toBe(text);
+        await noPopperOpen();
+      });
+    }
+
     test('attempt 2: panel navigation forward in time (2029-12)', async () => {
       const { result } = await runAttempt('结束时间', 2, month(2029, 12), 0);
       expect(result).toMatchObject({ ok: true, observed: '2029-12' });

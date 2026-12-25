@@ -16,6 +16,8 @@ export interface LinkChoiceSheetProps {
   /** recordKeys of links already in the tracker. */
   knownKeys: ReadonlySet<string>;
   onPick: (link: FoundLink) => void;
+  /** The text is a list of jobs: all of them at once. */
+  onAddAll?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -30,7 +32,7 @@ function urlRest(url: string): string {
   }
 }
 
-export function LinkChoiceSheet({ open, links, more, source, knownKeys, onPick, onClose }: LinkChoiceSheetProps) {
+export function LinkChoiceSheet({ open, links, more, source, knownKeys, onPick, onAddAll, onClose }: LinkChoiceSheetProps) {
   const t = useMT();
   const id = useId();
   const total = links.length + more;
@@ -38,6 +40,11 @@ export function LinkChoiceSheet({ open, links, more, source, knownKeys, onPick, 
     <Sheet open={open} title={t('m.in.chooseTitle')} onClose={onClose}>
       <div className="m-sheet-stack">
         <p className="m-sheet-text">{source === 'clipboard' ? t('m.clip.many', { n: total }) : t('m.in.chooseText', { n: total })}</p>
+        {onAddAll ? (
+          <button type="button" className="m-button m-button--primary m-button--wide" onClick={onAddAll}>
+            {t('several.title')}
+          </button>
+        ) : null}
         <ul className="m-link-choices">
           {links.map((link, i) => {
             const urlId = `${id}-url-${i}`;

@@ -441,3 +441,198 @@
   color: var(--raf-color-text-muted);
   font-size: 13px;
 }
+
+/* ------------------------------------------------------------ dates: tests, interviews, what is next */
+
+.rt-event {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 12px;
+}
+
+.rt-event__notes {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+}
+
+.rt-event__remind {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.rt-agenda__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.rt-job__text {
+  min-height: 160px;
+}
+
+/* Cover letter and interview sheet */
+.rt-letter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rt-letter__from {
+  display: block;
+  color: var(--raf-color-text-muted);
+  font-size: 14px;
+}
+.rt-interview {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.rt-interview li {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.rt-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 12px;
+}
+.rt-task .m-check {
+  flex: 1 1 60%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rt-task__due {
+  flex: 1 1 140px;
+  width: auto;
+}
+.rt-task__add {
+  display: flex;
+  gap: 8px;
+}
+.rt-task__add .m-input {
+  flex: 1;
+  min-width: 0;
+}
+.rt-task__common {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rt-practice {
+  padding: 12px;
+}
+.rt-practice__question {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rt-practice__clock {
+  margin: 0;
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rt-weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rt-weeks li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.rt-weeks__bar {
+  width: 100%;
+  min-height: 1px;
+  background: var(--raf-color-primary);
+}
+
+/* The dates on a month */
+.rt-month__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rt-month__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+.rt-month__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.rt-month__day[aria-pressed='true'] {
+  border-color: var(--raf-color-primary);
+}
+.rt-month__day--outside {
+  color: var(--raf-color-text-muted);
+}
+.rt-month__day--today > span:first-child {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.rt-month__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.rt-month__dot--open {
+  background: var(--raf-color-primary);
+}
+.rt-month__dot--done {
+  border: 1px solid var(--raf-color-text-muted);
+}
+.rt-month__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The code of one application, for the camera of another phone. */
+.raf-page-qr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.raf-page-qr svg {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+}

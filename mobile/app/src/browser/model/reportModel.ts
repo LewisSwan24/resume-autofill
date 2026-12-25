@@ -31,6 +31,8 @@ export interface ReportRow {
   /** 1-based entry of a repeated section (第 n 条); null outside one. */
   entry: number | null;
   note: FieldReport['note'] | null;
+  /** The answer was longer than the page takes. */
+  limit: FieldReport['limit'] | null;
   /** The site's option a search box picked under another name than the resume's (already shown on the page). */
   picked: string | null;
 }
@@ -108,6 +110,7 @@ export function buildReportModel(input: {
       undo: restored.has(key) ? 'restored' : manual.has(key) ? 'manual' : null,
       entry: f.entry !== undefined ? f.entry + 1 : null,
       note: f.note ?? null,
+      limit: f.limit ?? null,
       picked: f.note === 'picked_other_name' && f.observed ? f.observed : null,
     };
   });

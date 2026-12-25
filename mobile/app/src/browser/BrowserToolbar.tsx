@@ -22,6 +22,8 @@ export interface BrowserToolbarProps {
   /** The FAB found no room and would fill: fill from here instead. */
   dockedFill: boolean;
   onFill: () => void;
+  /** The job on the page; absent on the demo page. Gives way to the fill button and the report. */
+  onJob?: () => void;
 }
 
 export function BrowserToolbar(p: BrowserToolbarProps) {
@@ -60,7 +62,12 @@ export function BrowserToolbar(p: BrowserToolbarProps) {
           ) : null}
         </button>
       ) : null}
-      {!p.dockedFill && !p.report ? <span className="m-br-toolbar__spacer" aria-hidden="true" /> : null}
+      {!p.dockedFill && !p.report && p.onJob ? (
+        <button type="button" className="m-br-chip" aria-label={t('m.job.open')} onClick={p.onJob}>
+          <Icon name="briefcase" />
+        </button>
+      ) : null}
+      {!p.dockedFill && !p.report && !p.onJob ? <span className="m-br-toolbar__spacer" aria-hidden="true" /> : null}
     </nav>
   );
 }

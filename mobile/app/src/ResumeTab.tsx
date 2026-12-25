@@ -1,27 +1,38 @@
 // The 简历 tab: the profile page (简历资料). Pick a resume, pick a module, edit it. Two screens, the module list and
 // one module; which module is open lives in the app's navigation state, so it survives a trip to another tab.
+import { StaleList } from '../../../src/ui/StaleList';
+import { ProofList } from '../../../src/ui/ProofList';
+import { defaultTimeZone, localDate } from './tracker/model/dates';
 import { useMemo, type ReactNode } from 'react';
 import { auditResume } from '../../../src/audit';
 import {
   MODULES,
+  gapsOf,
   getByPath,
   issuesForResume,
   updateResume,
   type ArrayModuleName,
+  type MetGaps,
   type ModuleMeta,
   type ModuleName,
 } from '../../../src/editor';
-import type { Profile, Resume } from '../../../src/schema';
+import { materializeResume, type Profile, type Resume } from '../../../src/schema';
+import type { JumpTarget } from './home/summary';
 import { AttachmentsBody, WorkFileField, attachedCount } from './AttachmentsScreen';
 import { FileFieldContext, blankValue, isFilled, type ResumeEdit } from './fields';
 import { Icon, MODULE_ICONS } from './Icon';
 import { useMT } from './i18n';
 import { ModuleBody, entrySummary } from './ModuleScreen';
 import type { FocusTarget } from './navigation';
+import { ResumeChecks } from './ResumeChecks';
 import { ResumeSwitcher, startResume } from './ResumeSwitcher';
 import type { FileStore } from './store/fileStore';
+import type { HistoryStore } from './store/historyStore';
+import type { SaveDocument } from './settings/ExportSheet';
 import { IconButton, SaveStatusLine, type ToastMessage } from './ui';
 import type { ProfileEditor } from './useProfileEditor';
+
+const GAPS_SHOWN = 10;
 
 /** The modules this page edits: all of the extension editor's, in its order (attachments last). */
 export const PROFILE_MODULES: readonly ModuleMeta[] = MODULES;
@@ -57,6 +68,12 @@ export interface ResumeTabProps {
   onImportResume?: () => void;
   /** Read the resume PDF stored in a resume's attachment slot. */
   onReadStored?: (fileId: string, resumeId: string) => void;
+  /** Earlier versions of the resumes. */
+  history?: HistoryStore;
+  /** Fields the fills on this phone found empty. */
+  metGaps?: MetGaps | undefined;
+  onJump?: (resumeId: string, target: JumpTarget) => void;
+  saveDocument?: SaveDocument | undefined;
 }
 
 export function ResumeTab({
@@ -70,12 +87,17 @@ export function ResumeTab({
   onStored,
   onImportResume,
   onReadStored,
+  history,
+  metGaps,
+  onJump,
+  saveDocument,
 }: ResumeTabProps) {
   const t = useMT();
   const { profile, edit } = editor;
   const index = profile ? profile.resumes.findIndex((r) => r.id === profile.activeResumeId) : -1;
   const resume = index >= 0 ? profile!.resumes[index] : undefined;
   const audit = useMemo(() => (resume ? auditResume(resume) : null), [resume]);
+  const gaps = useMemo(() => (resume ? gapsOf(materializeResume(resume, profile!.resumes), metGaps ?? {}) : []), [resume, profile, metGaps]);
   const topFinding = audit?.findings.find((f) => f.target) ?? null;
 
   if (editor.loadError) {
@@ -143,6 +165,7 @@ export function ResumeTab({
             showToast={showToast}
             onStored={onStored}
             onReadStored={onReadStored}
+            saveDocument={saveDocument}
             focus={focus}
             onFocusDone={onFocusDone}
           />
@@ -157,6 +180,8 @@ export function ResumeTab({
               showToast={showToast}
               focus={focus}
               onFocusDone={onFocusDone}
+              notes={profile?.workNotes}
+              onNotes={(workNotes) => edit((p) => ({ ...p, workNotes }), { immediate: true })}
             />
           </FileFieldContext.Provider>
         )}
@@ -187,6 +212,49 @@ export function ResumeTab({
           </button>
         ) : null}
       </section>
+      {onJump ? (
+        <StaleList
+          resume={materializeResume(resume, profile.resumes)}
+          today={localDate(Date.now(), defaultTimeZone())}
+          classes={{ box: 'm-card m-card--padded', title: 'm-label', note: 'm-help', row: 'm-library__actions', button: 'm-button m-button--small' }}
+          onJump={(target) => onJump(resume.id, target)}
+          onSave={
+            saveDocument
+              ? (name, text) =>
+                  void saveDocument({ name, mimeType: 'text/calendar', bytes: new TextEncoder().encode(text) }).then(
+                    (r) => (r === 'saved' ? showToast({ text: t('m.export.done') }) : undefined),
+                    () => showToast({ text: t('m.list.saveFailed') }),
+                  )
+              : undefined
+          }
+        />
+      ) : null}
+      {onJump ? (
+        <ProofList
+          resume={resume}
+          classes={{ box: 'm-card m-card--padded', title: 'm-label', note: 'm-help', list: 'm-sheet-stack', row: 'm-row-actions', button: 'm-button m-button--small' }}
+          onChange={(change, n) => {
+            const old = resume;
+            editResumeNow(change);
+            showToast({ text: t('proof.fixed', { n }), action: { label: t('options.undo'), onClick: () => editResumeNow(() => old) } });
+          }}
+          onJump={(target) => onJump(resume.id, target)}
+        />
+      ) : null}
+      {gaps.length > 0 && onJump ? (
+        <details className="m-card m-card--padded" open={gaps.some((g) => g.times > 0) || undefined}>
+          <summary className="m-label">{t('gaps.title', { n: gaps.length })}</summary>
+          <p className="m-help">{t('gaps.lead')}</p>
+          <div className="m-library__actions">
+            {gaps.slice(0, GAPS_SHOWN).map((g) => (
+              <button key={g.key} type="button" className="m-button m-button--small" onClick={() => onJump(resume.id, g.target)}>
+                {t(g.labelKey)}
+                {g.times > 0 ? ` · ${t('gaps.times', { n: g.times })}` : ''}
+              </button>
+            ))}
+          </div>
+        </details>
+      ) : null}
       <ul className="m-card m-modules" aria-label={t('m.modules')}>
         {PROFILE_MODULES.map((m) => (
           <li key={m.module}>
@@ -203,6 +271,7 @@ export function ResumeTab({
           </li>
         ))}
       </ul>
+      <ResumeChecks key={resume.id} profile={profile} resume={resume} files={files} history={history} edit={edit} showToast={showToast} />
     </ListHeader>
   );
 }

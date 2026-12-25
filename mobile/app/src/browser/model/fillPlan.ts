@@ -1,14 +1,13 @@
 // What each frame of a page receives when the person taps 「一键填写」: the extension's subset rule
 // (buildResumeSubset) per frame, the attachment files its upload controls asked for, and what the report lists as
 // handed over. Pure.
-import { buildResumeSubset } from '../../../../../src/background/subset';
+import { buildResumeSubset, nothingFor } from '../../../../../src/background/subset';
 import { getModule, MODULES, type ModuleName } from '../../../../../src/editor/modules';
 import { targetOfField } from '../../../../../src/editor/fieldTarget';
 import {
   ATTACHMENT_PROP,
   expandFieldKeys,
   isAttachmentKey,
-  isEmptyNeeds,
   sectionModule,
   type AttachmentKey,
   type FrameNeeds,
@@ -67,7 +66,7 @@ export function planFrames(
 ): FramePlan[] {
   const plans: FramePlan[] = [];
   for (const [frame, needs] of needsByFrame) {
-    if (isEmptyNeeds(needs)) continue;
+    if (nothingFor(resume, needs)) continue;
     plans.push({
       frame,
       needs,
@@ -145,6 +144,9 @@ export function handedOver(resume: Resume, plans: readonly FramePlan[], files: R
       byModule.set(moduleLabelKey, labels);
     }
   }
+
+  // Answers given on this employer's site before.
+  if (plans.some((p) => p.resume.customAnswers.length > 0)) byModule.set('options.module.customAnswers', ['options.field.answer']);
 
   const fileNames: string[] = [];
   for (const id of new Set(plans.flatMap((p) => p.fileIds))) {

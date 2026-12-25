@@ -1,14 +1,12 @@
 // Legacy (AppState v1): recent application pages, newest first, one entry per link, at most RECENT_PAGES_MAX.
 // Version 2 keeps application records instead (tracker/model/records.ts); these helpers stay for the v1 shape only
 // until their removal is agreed. recentKey is still the record key.
+import { pageKey } from '../../../../src/tracker/pageKey';
 import { RECENT_PAGES_MAX } from './appStateStore';
 import type { AppStateV1 as AppState, RecentPage } from './appStateMigrate';
 
-/** The link without its #fragment: two hash routes of one page count as the same page. */
-export function recentKey(url: string): string {
-  const hash = url.indexOf('#');
-  return hash === -1 ? url : url.slice(0, hash);
-}
+/** The link without its #fragment, unless that names the job: two steps of one form count as the same page. */
+export const recentKey = pageKey;
 
 const randomId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

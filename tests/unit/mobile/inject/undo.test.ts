@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FieldReport } from '../../../../src/engine/types';
-import { addedCards, createUndoJournal } from '../../../../mobile/inject/undo';
+import { addedCards, createUndoJournal } from '../../../../src/fill/undo';
 
 const setValue = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => {
   el.value = v;

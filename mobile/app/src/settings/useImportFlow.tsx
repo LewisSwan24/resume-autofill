@@ -5,6 +5,7 @@
 // preview; they merge or replace through updateAppState alongside the resumes.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Profile } from '../../../../src/schema';
+import { linkedInText } from '../../../../src/import/linkedin';
 import { ExportCryptoError } from '../data/exportCrypto';
 import {
   IMPORT_MAX_BYTES,
@@ -43,7 +44,9 @@ export interface ImportFlowDeps {
 
 /** Only show 正在读取文件… when reading takes longer than this. */
 const READING_NOTICE_MS = 300;
-const ACCEPT = 'application/json,text/plain,application/octet-stream,.json';
+const ACCEPT = 'application/json,text/plain,application/octet-stream,.json,application/zip,application/x-zip-compressed,.zip';
+/** LinkedIn's zip carries more than the tables read here. */
+const ZIP_MAX_BYTES = 40 * 1024 * 1024;
 
 type Step =
   | { kind: 'idle' }
@@ -112,12 +115,14 @@ export function useImportFlow(deps: ImportFlowDeps): { start: () => void; elemen
     if (!file) return;
     const token = ++run.current;
     const live = () => run.current === token;
-    if (file.size > IMPORT_MAX_BYTES) return setStep({ kind: 'error', code: 'too_large' });
+    if (file.size > (/\.zip$/i.test(file.name) ? ZIP_MAX_BYTES : IMPORT_MAX_BYTES)) return setStep({ kind: 'error', code: 'too_large' });
     const notice = setTimeout(() => live() && setStep({ kind: 'reading' }), READING_NOTICE_MS);
     let text: string;
     try {
       const bytes = await readBlob(file);
-      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const zipped = await linkedInText(new Uint8Array(bytes));
+      if (zipped === '') throw new Error('not LinkedIn data');
+      text = zipped ?? new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch {
       clearTimeout(notice);
       if (live()) setStep({ kind: 'error', code: 'read' });

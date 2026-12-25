@@ -49,7 +49,10 @@ describe('planFrames', () => {
     const [plan] = planFrames(withWorks, new Map([[0, needs({ fieldKeys: ['works.fileId'], attachmentKeys: ['attachments.portfolio'] })]]));
     expect(plan!.fileIds).toEqual(['f-pf', 'f-w1', 'f-w3']);
     const [crowded] = planFrames(withWorks, new Map([[0, needs({ fieldKeys: ['works.fileId'], attachmentKeys: ['attachments.resume', 'attachments.portfolio'] })]]));
-    expect(crowded!.fileIds).toEqual(['f-cv', 'f-pf', 'f-w1']);
+    expect(crowded!.fileIds).toEqual(['f-cv', 'f-pf', 'f-w1', 'f-w3']);
+    const many = { ...withWorks, works: [1, 2, 3, 4, 5].map((n) => ({ id: `w${n}`, title: `海报${n}`, link: '', description: '', fileId: `f-w${n}` })) };
+    const [full] = planFrames(many, new Map([[0, needs({ fieldKeys: ['works.fileId'], attachmentKeys: ['attachments.resume', 'attachments.portfolio'] })]]));
+    expect(full!.fileIds).toEqual(['f-cv', 'f-pf', 'f-w1', 'f-w2', 'f-w3']);
     const [noWorks] = planFrames(withWorks, new Map([[0, needs({ attachmentKeys: ['attachments.portfolio'] })]]));
     expect(noWorks!.fileIds).toEqual(['f-pf']);
   });

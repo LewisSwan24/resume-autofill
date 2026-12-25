@@ -93,6 +93,8 @@ export function findFieldTarget(root: ParentNode | null, path: string): HTMLElem
 
 /** Bring a field into view, put the cursor in its first control and highlight it for a moment. */
 export function revealField(el: HTMLElement): void {
+  // A field few forms ask sits in a fold.
+  el.closest('details')?.setAttribute('open', '');
   el.scrollIntoView?.({ block: 'center' });
   const selector = 'input, textarea, select, button';
   const control = el.matches(selector) ? el : el.querySelector<HTMLElement>(selector);

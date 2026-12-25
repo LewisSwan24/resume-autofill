@@ -1,6 +1,8 @@
 // Page info: the host in full, the whole URL, whether the connection is encrypted, a note when the host is
 // shown as punycode, whether filling runs isolated from the page, and copy / open in the phone's browser / reload.
 import { Icon } from '../Icon';
+import { systemName, systemOf } from '../../../../src/sites/systems';
+import { useLanguage } from '../../../../src/i18n';
 import { useMT } from '../i18n';
 import { SheetAction } from '../ui';
 import { DockedSheet } from './DockedSheet';
@@ -20,11 +22,15 @@ export interface PageInfoSheetProps {
    * would come straight back here once this app is the default browser. */
   onOpenElsewhere?: () => void;
   onReload: () => void;
+  /** Read the job on this page. */
+  onJob?: () => void;
   onClose: () => void;
 }
 
-export function PageInfoSheet({ open, url, host, certProblem, isolated, onCopy, onOpenSystem, onOpenElsewhere, onReload, onClose }: PageInfoSheetProps) {
+export function PageInfoSheet({ open, url, host, certProblem, isolated, onCopy, onOpenSystem, onOpenElsewhere, onReload, onJob, onClose }: PageInfoSheetProps) {
   const t = useMT();
+  const language = useLanguage();
+  const system = host.kind === 'demo' ? null : systemOf(url);
   const web = /^https?:/i.test(url) && host.kind !== 'demo';
   return (
     <DockedSheet open={open} title={t('m.br.pageInfoTitle')} modal onClose={onClose}>
@@ -60,6 +66,12 @@ export function PageInfoSheet({ open, url, host, certProblem, isolated, onCopy, 
             <span>{t('m.br.punycode')}</span>
           </p>
         ) : null}
+        {system && system.status !== 'recorded' ? (
+          <p className="m-notice">
+            <Icon name="info-circle" />
+            <span>{t(`site.${system.status}`, { name: systemName(system, language) })}</span>
+          </p>
+        ) : null}
         {isolated !== null ? (
           <p className={isolated ? 'm-notice' : 'm-notice m-notice--warning'}>
             <Icon name={isolated ? 'shield' : 'exclamation-circle'} />
@@ -67,6 +79,7 @@ export function PageInfoSheet({ open, url, host, certProblem, isolated, onCopy, 
           </p>
         ) : null}
         <div className="m-actions">
+          {onJob ? <SheetAction icon="briefcase" label={t('m.job.open')} onClick={onJob} /> : null}
           <SheetAction icon="copy" label={t('m.br.copyLink')} onClick={onCopy} />
           {web ? (
             onOpenElsewhere ? (

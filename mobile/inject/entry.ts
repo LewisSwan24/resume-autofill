@@ -2,9 +2,12 @@
 // as one IIFE (engine.js). It reuses the extension's engine unchanged (scan, needs, runFill, highlights, focus) and
 // talks to the app only through `rafBridge` (a WebMessageListener object). Every command is checked with the bridge
 // schemas; nothing is assigned to window, no UI is added except the engine's outlines, and nothing is logged.
+import { readJobLinks, type JobLink } from '../../src/answers/jobLinks';
+import { readJobPage } from '../../src/answers/jobPage';
 import { resolveAdapter } from '../../src/adapters/resolve';
 import { createFrameHandlers } from '../../src/content/handlers';
 import { idFor } from '../../src/content/ids';
+import { createPageChecker } from '../../src/content/pageCheck';
 import { createStepHandlers, type StepHandlers } from '../../src/content/steps';
 import { createScanWatcher } from '../../src/content/watcher';
 import { registerAllDrivers } from '../../src/drivers';
@@ -32,7 +35,7 @@ import {
 } from '../bridge/protocol';
 import { countChildFrames } from './iframes';
 import { startObstacleWatcher, type ObstacleWatcher } from './obstacles';
-import { addedCards, createUndoJournal, type UndoJournal } from './undo';
+import { addedCards, createUndoJournal, type UndoJournal } from '../../src/fill/undo';
 
 interface Bridge {
   postMessage(data: string): void;
@@ -63,6 +66,7 @@ function rowToWire(f: FieldReport): FieldReport {
     }));
   }
   if (f.note) out.note = f.note;
+  if (f.limit) out.limit = f.limit;
   if (typeof f.entry === 'number' && f.entry >= 0 && f.entry <= MAX_ENTRY_INDEX) out.entry = f.entry;
   return out;
 }
@@ -104,6 +108,7 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
   let handlers: ReturnType<typeof createFrameHandlers> | null = null;
   /** Top frame only: auto-advance reads the step and presses Next here. */
   let steps: StepHandlers | null = null;
+  const checker = createPageChecker(doc, idFor);
 
   const iframeCount = () => Math.min(MAX_FRAMES, countChildFrames(doc));
   /** Which step a multi-page form shows, so the app can offer the fill again on the next one. */
@@ -232,6 +237,46 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
       case 'clear':
         clearHighlights();
         return;
+      case 'read': {
+        if (command.origin !== globalThis.location?.origin) {
+          post({ v, kind: 'error', reqId: command.reqId, code: 'wrong_origin' });
+          return;
+        }
+        const values = (h.read?.(command.fieldIds) ?? []).map((x) => ({ fieldId: x.fieldId, value: cut(x.value, MAX_DRAFT) }));
+        post({ v, kind: 'values', reqId: command.reqId, values });
+        return;
+      }
+      case 'check': {
+        // Long answers can be more than one message holds: the last ones then come without their text.
+        let room = 300_000;
+        const boxes = checker.check().map((b) => {
+          room -= b.value?.length ?? 0;
+          const { value, ...rest } = b;
+          return { ...rest, id: cut(b.id, 64), label: cut(b.label, MAX_LABEL), ...(value !== undefined && room > 0 ? { value: cut(value, MAX_DRAFT) } : {}) };
+        });
+        post({ v, kind: 'checked', reqId: command.reqId, boxes });
+        return;
+      }
+      case 'checkFocus': {
+        post({ v, kind: 'focused', reqId: command.reqId, ok: checker.focus(command.id) });
+        return;
+      }
+      case 'job': {
+        let job = null;
+        try {
+          job = readJobPage(doc);
+        } catch {
+          /* a page that cannot be read describes no job */
+        }
+        let links: JobLink[] = [];
+        try {
+          links = readJobLinks(doc);
+        } catch {
+          /* no list then */
+        }
+        post({ v, kind: 'job', reqId: command.reqId, title: cut(doc.title ?? '', MAX_LABEL), job, ...(links.length > 0 ? { links } : {}) });
+        return;
+      }
       case 'step': {
         if (!steps) return;
         try {

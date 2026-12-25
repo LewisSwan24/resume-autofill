@@ -17,11 +17,13 @@ import { createNativeShortcuts } from './native/appShortcuts';
 import { createNativeBrowserRole } from './native/browserRole';
 import { createNativeClipboardPeek } from './native/clipboardPeek';
 import { createNativeIncomingIntent } from './native/incomingIntent';
+import { createNativeAgendaWidget } from './native/agendaWidget';
 import { createNativeReminders } from './native/reminders';
 import { createNativeResumeKeyboard } from './native/resumeKeyboard';
 import { createNativeIncomingSource, type IncomingFilePlugin } from './resumeImport/incoming';
 import { createLocalStorageAppStateStore, createVaultAppStateStore, type AppStateVaultPlugin } from './store/appStateStore';
 import { createIndexedDbFileStore, createVaultFileStore, toBase64, type FileVaultPlugin } from './store/fileStore';
+import { createLocalStorageHistoryStore, createVaultHistoryStore, withHistory, withoutHistoryFile } from './store/historyStore';
 import { createLocalStorageStore, createVaultStore, type VaultPlugin } from './store/profileStore';
 import { createStoreWiper, createVaultWiper, type WipeVaultPlugin } from './store/wipe';
 
@@ -36,12 +38,14 @@ interface DocumentSaverPlugin {
 const native = Capacitor.isNativePlatform();
 
 const vault = native ? registerPlugin<VaultPlugin & FileVaultPlugin & AppStateVaultPlugin & WipeVaultPlugin>('ProfileVault') : null;
-const store = vault ? createVaultStore(vault) : createLocalStorageStore(localStorage);
-const files = vault ? createVaultFileStore(vault) : createIndexedDbFileStore();
+const plainStore = vault ? createVaultStore(vault) : createLocalStorageStore(localStorage);
+const history = vault ? createVaultHistoryStore(vault) : createLocalStorageHistoryStore(localStorage);
+const store = withHistory(plainStore, history);
+const files = withoutHistoryFile(vault ? createVaultFileStore(vault) : createIndexedDbFileStore());
 const appState = vault ? createVaultAppStateStore(vault) : createLocalStorageAppStateStore(localStorage);
 /** The FillBrowser plugin (FillBrowserPlugin.java). The browser preview has none: links are saved but not opened. */
 const fillBrowser = native ? createNativeFillBrowser() : null;
-const wiper = withSiteDataClear(vault ? createVaultWiper(vault) : createStoreWiper({ profile: store, files, appState }), fillBrowser);
+const wiper = withSiteDataClear(vault ? createVaultWiper(vault) : createStoreWiper({ profile: plainStore, files, appState, history }), fillBrowser);
 const documentSaver = native ? registerPlugin<DocumentSaverPlugin>('DocumentSaver') : null;
 /** The native IncomingFile plugin (IncomingFilePlugin.java). The browser preview has no incoming files. */
 const incomingPlugin = native ? registerPlugin<IncomingFilePlugin>('IncomingFile') : null;
@@ -107,6 +111,7 @@ const platform: Platform = {
         incomingIntent: createNativeIncomingIntent(),
         clipboard: createNativeClipboardPeek(),
         reminders: createNativeReminders(),
+        agendaWidget: createNativeAgendaWidget(),
         shortcuts: createNativeShortcuts(),
         browserRole: createNativeBrowserRole(),
         // The resume keyboard (status, system settings, picker, its sealed copy of the resume).
@@ -117,6 +122,6 @@ const platform: Platform = {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App store={store} files={files} appState={appState} wiper={wiper} platform={platform} />
+    <App store={store} files={files} appState={appState} history={history} wiper={wiper} platform={platform} />
   </StrictMode>,
 );

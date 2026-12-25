@@ -4,10 +4,16 @@
 // goes through openLink, which records the page as an application and opens it. App
 // holds what must outlive a wipe (toast, back stack); AppContent, keyed by a generation counter, holds the profile
 // editor, the app state, the navigation and the browser session, so deleting everything remounts it on empty storage.
+import type { SentRow } from '../../../src/tracker/schema';
+import { canWatch, seenWatch, watchOf, withWatch } from '../../../src/watch/pages';
+import { viaOfPage } from '../../../src/tracker/via';
+import { addSent } from '../../../src/tracker/sent';
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { referencedFileIds, setActive, type ModuleMeta } from '../../../src/editor';
+import { referencedFileIds, setActive, updateResume, type ModuleMeta } from '../../../src/editor';
 import { resolveLanguage, setLanguage, useLanguage, type Language } from '../../../src/i18n';
-import type { Locale } from '../../../src/schema';
+import { materializeResume, type Locale } from '../../../src/schema';
+import type { SavedAnswer } from '../../../src/library';
+import { keepTyped, type TypedRow } from '../../../src/editor/typed';
 import type { AnswerTemplates } from '../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../src/schema/sensitive';
 import { rememberSite } from './browser/model/advance';
@@ -20,11 +26,13 @@ import type { ClipOffer } from './clipboard/clipboardOffer';
 import { useClipboardOffer } from './clipboard/useClipboardOffer';
 import type { FoundLink } from './incoming/route';
 import { CHOOSE_MAX } from './incoming/route';
+import { JobListSheet } from './tracker/JobListSheet';
 import { useIncomingLinks } from './incoming/useIncomingLinks';
 import type { AppShortcutsPlugin } from './native/appShortcuts';
 import type { BrowserRolePlugin } from './native/browserRole';
 import type { ClipboardPeekPlugin } from './native/clipboardPeek';
 import type { IncomingIntentPlugin } from './native/incomingIntent';
+import type { AgendaWidgetPlugin } from './native/agendaWidget';
 import type { RemindersPlugin } from './native/reminders';
 import type { ResumeKeyboardPlugin } from './native/resumeKeyboard';
 import { useKeyboardStatus } from './keyboard/useKeyboardStatus';
@@ -34,13 +42,17 @@ import { useShortcutSync } from './shortcuts/useShortcutSync';
 import { ApplicationDetail } from './tracker/ApplicationDetail';
 import { ApplicationsScreen } from './tracker/ApplicationsScreen';
 import { HomeApplications } from './tracker/HomeApplications';
-import { recordKey, updateRecordTitle, upsertOnOpen } from './tracker/model/records';
+import { keepJob, recordKey, setSent, setVariant, updateRecordTitle, upsertOnOpen, type JobInput } from './tracker/model/records';
+import type { JobActions } from './browser/JobSheet';
+import { createJobVariant, withAnswer } from '../../../src/tailor';
+import { useAgendaWidget } from './tracker/useAgendaWidget';
 import { useReminderSync } from './tracker/useReminderSync';
 import { useTrackerBrowserSync } from './tracker/useTrackerBrowserSync';
 import { ReturnPill } from './browser/ReturnPill';
 import { useBrowserSession } from './browser/useBrowserSession';
 import { ConfirmSheet } from './dialogs';
 import { Onboarding } from './onboarding/Onboarding';
+import { BackupCard } from './home/BackupCard';
 import { HomeScreen } from './home/HomeScreen';
 import { useMT } from './i18n';
 import {
@@ -57,12 +69,14 @@ import {
 import { PROFILE_MODULES as RESUME_TAB_MODULES, ResumeTab } from './ResumeTab';
 import { startResume } from './ResumeSwitcher';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { ExportSheet } from './settings/ExportSheet';
 import { useImportFlow } from './settings/useImportFlow';
 import type { IncomingFileSource } from './resumeImport/incoming';
 import type { ResumeReader } from './resumeImport/types';
 import { useResumeImport } from './resumeImport/useResumeImport';
-import type { AppStateStore, ApplicationRecord } from './store/appStateStore';
+import { backedUp, type AppStateStore, type ApplicationRecord } from './store/appStateStore';
 import { sweepFiles, type FileStore } from './store/fileStore';
+import type { HistoryStore } from './store/historyStore';
 import type { ProfileStore } from './store/profileStore';
 import type { Wiper } from './store/wipe';
 import { TabBar, useKeyboardOpen } from './TabBar';
@@ -91,6 +105,8 @@ export interface Platform {
   clipboard?: ClipboardPeekPlugin;
   /** Deadline reminders. */
   reminders?: RemindersPlugin;
+  /** The home-screen widget with the next dates. */
+  agendaWidget?: AgendaWidgetPlugin;
   /** Launcher shortcuts. */
   shortcuts?: AppShortcutsPlugin;
   /** The default-browser role and 「用系统浏览器打开」. */
@@ -149,6 +165,8 @@ interface Props {
   files: FileStore;
   appState: AppStateStore;
   wiper: Wiper;
+  /** Earlier versions of the resumes; the store given above already keeps them. */
+  history?: HistoryStore;
   platform?: Platform;
   autosaveDelayMs?: number;
   sweepDelayMs?: number;
@@ -194,6 +212,7 @@ const shellReduce = (state: NavState, action: ShellAction): NavState => (action.
 
 function AppContent({
   store,
+  history,
   files,
   appState: appStateStore,
   wiper,
@@ -433,8 +452,80 @@ function AppContent({
     },
     [edit],
   );
+  const applications = appState?.applications;
+  const jobActions = useMemo<JobActions | undefined>(() => {
+    if (!applications || !profile) return undefined;
+    const keep = async (job: JobInput, variant?: { id: string; title: string }) => {
+      let result: 'added' | 'updated' | 'failed' = 'failed';
+      const ok = await updateAppState((s) => {
+        const at = nowRef.current();
+        const kept = keepJob(s, job, at);
+        if (kept.id) result = kept.added ? 'added' : 'updated';
+        return kept.id && variant ? setVariant(kept.state, kept.id, variant, at) : kept.state;
+      });
+      return ok ? result : ('failed' as const);
+    };
+    return {
+      records: applications,
+      save: (job) => keep(job),
+      watched: (url) => watchOf(profile.watchPages, url) !== undefined,
+      watch: (url, name) => {
+        if (!canWatch(url)) return false;
+        edit(
+          (p) => {
+            const at = nowRef.current();
+            const id = crypto.randomUUID();
+            // It is open now, so the first look has been had.
+            return { ...p, watchPages: seenWatch(withWatch(p.watchPages, { url, name, every: 7 }, id, at), id, at) };
+          },
+          { immediate: true },
+        );
+        return true;
+      },
+      addMany: async (jobs) => {
+        let added = 0;
+        const ok = await updateAppState((s) => {
+          const at = nowRef.current();
+          added = 0;
+          return jobs.reduce((state, job) => {
+            const kept = keepJob(state, job, at);
+            if (kept.added) added += 1;
+            return kept.state;
+          }, s);
+        });
+        return ok ? added : null;
+      },
+      answer: (resumeId, path, value) => {
+        edit((p) => withAnswer(p, resumeId, path, value), { immediate: true });
+        showToast({ text: tRef.current('asks.kept') });
+      },
+      tailor: async (resume, match, job) => {
+        const source = profileRef.current?.resumes.find((r) => r.id === resume.id);
+        if (!source) return null;
+        const id = crypto.randomUUID();
+        let title = '';
+        edit(
+          (p) => {
+            const made = createJobVariant(p, p.resumes.find((r) => r.id === source.id) ?? source, match, { company: job.company, newId: () => id });
+            title = made.variant.title;
+            return made.profile;
+          },
+          { immediate: true },
+        );
+        if (!title) title = job.position || job.company;
+        await keep(job, { id, title });
+        return { id, title };
+      },
+    };
+  }, [applications, profile, updateAppState, edit, showToast]);
   const chooseTemplates = useCallback(
     (answerTemplates: AnswerTemplates) => edit((p) => ({ ...p, settings: { ...p.settings, answerTemplates } })),
+    [edit],
+  );
+  const chooseUploadName = useCallback((uploadFileName: string | undefined) => edit((p) => ({ ...p, settings: { ...p.settings, uploadFileName } })), [edit]);
+  const saveLibrary = useCallback((answerLibrary: SavedAnswer[]) => edit((p) => ({ ...p, answerLibrary }), { immediate: true }), [edit]);
+  const saveTyped = useCallback(
+    (rows: readonly TypedRow[], resumeId: string, company: string) => edit((p) => keepTyped(p, rows, resumeId, company), { immediate: true }),
     [edit],
   );
   const rememberAdvanceSite = useCallback(
@@ -518,7 +609,7 @@ function AppContent({
   // ------------------------------------------------------------ fill browser
   const fillBrowser = platform?.fillBrowser ?? null;
   const browser = useBrowserSession(fillBrowser, nav.browser?.target ?? null, {
-    getFillContext: () => ({ profile: profileRef.current, fillLanguage: appStateRef.current?.fillLanguage ?? 'active' }),
+    getFillContext: (url) => ({ profile: profileRef.current, fillLanguage: appStateRef.current?.fillLanguage ?? 'active', via: url ? viaOfPage(appStateRef.current?.applications ?? [], url) : undefined }),
     readFile: (id) => files.read(id),
     onTitle: (recordId, title, host) => void updateAppState((s) => updateRecordTitle(s, recordId, title, host)),
   });
@@ -558,6 +649,21 @@ function AppContent({
       })
       .catch(() => undefined);
   }, [fillBrowser, appToast]);
+
+  const resumeInUse = useMemo(() => {
+    const active = profile?.resumes.find((r) => r.id === profile.activeResumeId) ?? profile?.resumes[0];
+    return active ? materializeResume(active, profile!.resumes) : null;
+  }, [profile]);
+
+  const sentId = browserTarget?.recentId ?? null;
+  const keepSent = useCallback(
+    async (rows: readonly SentRow[]) => {
+      if (!sentId) return false;
+      const at = nowRef.current();
+      return updateAppState((s) => setSent(s, sentId, (before) => addSent(before, rows, at), at));
+    },
+    [sentId, updateAppState],
+  );
 
   /** Another page while one is open replaces it, asking first when a fill ran there. */
   const [pendingOpen, setPendingOpen] = useState<{ target: BrowserOpen; opened?: Omit<ToastMessage, 'id'> } | null>(null);
@@ -649,6 +755,7 @@ function AppContent({
   // Read-only (state.enc from a newer version): the defaults in memory are not the person's data, so nothing is synced;
   // a sync would cancel every stored reminder and disable every pinned shortcut.
   const syncedState = readOnly ? null : appState;
+  const agendaWidget = useAgendaWidget({ native: platform?.agendaWidget ?? null, appState: syncedState, language, now });
   const reminderSync = useReminderSync({ native: platform?.reminders ?? null, appState: syncedState, language, now });
 
   // ------------------------------------------------------------ the resume keyboard
@@ -728,6 +835,8 @@ function AppContent({
     [openLink, showToast],
   );
 
+  /** A shared message with several jobs, being looked over. */
+  const [jobsText, setJobsText] = useState<string | null>(null);
   const incoming = useIncomingLinks({
     source: platform?.incomingIntent,
     ready,
@@ -741,6 +850,17 @@ function AppContent({
       openDemo,
       pasteFocus: () => focusPaste(true),
       openApplication,
+      invite: (text) => {
+        const browserNav = navRef.current.browser;
+        if (browserNav && !browserNav.hidden) dispatch({ type: 'hideBrowser' });
+        dispatch({ type: 'invitation', text });
+        scrollTop();
+      },
+      addJobs: (text) => {
+        const browserNav = navRef.current.browser;
+        if (browserNav && !browserNav.hidden) dispatch({ type: 'hideBrowser' });
+        setJobsText(text);
+      },
       missing: () => {
         if (!onboardingRef.current) dispatch({ type: 'tab', tab: 'home' });
         showToast({ text: tRef.current('m.app.missing') });
@@ -829,6 +949,8 @@ function AppContent({
     return ok;
   }, [editor.flush, wiper, onWiped]);
 
+  const [peopleOf, setPeopleOf] = useState<string | null>(null);
+  const peopleShown = useCallback(() => setPeopleOf(null), []);
   const saveDocument = useMemo(
     () => (platform?.saveDocument ? (file: Parameters<NonNullable<Platform['saveDocument']>>[0]) => platform.saveDocument!(file) : undefined),
     [platform],
@@ -836,6 +958,7 @@ function AppContent({
   const appInfo = useMemo(() => (platform?.appInfo ? () => platform.appInfo!() : undefined), [platform]);
 
   // ------------------------------------------------------------ loading line, after a moment
+  const [backingUp, setBackingUp] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (ready) return;
@@ -875,6 +998,10 @@ function AppContent({
         onAdvanceSite={rememberAdvanceSite}
         sensitiveFields={profile?.settings.sensitiveFields ?? 'remind'}
         onSensitiveFields={profile ? chooseSensitive : undefined}
+        onAnswerLibrary={profile ? saveLibrary : undefined}
+        onKeepTyped={profile ? saveTyped : undefined}
+        onKeepSent={nav.browser.target.recentId && !nav.browser.target.demo ? keepSent : undefined}
+        jobActions={jobActions}
       />
     ) : null;
   const returnPill =
@@ -960,10 +1087,17 @@ function AppContent({
           onImport={importFlow.start}
           onImportResume={resumeImport.pick}
           onOpenSettings={() => selectTab('settings')}
+          onOpenApplication={(id) => openApplication(id, 'detail')}
+          onNotes={(workNotes) => edit((p) => ({ ...p, workNotes }), { immediate: true })}
           onOpenBrowser={openBrowser}
           onOpenLink={(link) => openLink(link, 'paste')}
           showToast={showToast}
-          clipboardCard={clip.offer ? <ClipboardCard offer={clip.offer} onOpen={clip.open} onDismiss={clip.dismiss} /> : null}
+          clipboardCard={
+            <>
+              {clip.offer ? <ClipboardCard offer={clip.offer} onOpen={clip.open} onDismiss={clip.dismiss} /> : null}
+              {profile ? <BackupCard profile={profile} appState={appState} updateAppState={updateAppState} onBackup={() => setBackingUp(true)} now={now ?? Date.now} /> : null}
+            </>
+          }
           applications={
             <HomeApplications
               appState={appState}
@@ -998,12 +1132,24 @@ function AppContent({
             scrollTop();
           }}
           onOpenPage={(record) => void openLink(linkOfRecord(record), 'tracker')}
+          onOpenOther={(id) => {
+            dispatch({ type: 'openApplication', id });
+            scrollTop();
+          }}
+          onPeople={(company) => {
+            dispatch({ type: 'closeApplication' });
+            setPeopleOf(company);
+          }}
           onMissing={() => {
             dispatch({ type: 'closeApplication' });
             showToast({ text: t('m.app.missing') });
           }}
           onPin={shortcutsNative && canPin ? pin : undefined}
           showToast={showToast}
+          readFile={(id) => files.read(id)}
+          saveDocument={saveDocument}
+          onAnswerLibrary={saveLibrary}
+          onAnswer={jobActions?.answer}
           now={now}
         />
       ) : (
@@ -1018,6 +1164,16 @@ function AppContent({
           }}
           onOpenPage={(record) => void openLink(linkOfRecord(record), 'tracker')}
           onPasteLink={() => focusPaste(false)}
+          profile={profile}
+          resume={resumeInUse}
+          peopleOf={peopleOf}
+          onPeopleShown={peopleShown}
+          watchPages={profile?.watchPages}
+          onWatchPages={profile ? (watchPages) => edit((p) => ({ ...p, watchPages }), { immediate: true }) : undefined}
+          onOpenUrl={(url) => openBrowser({ url, demo: false, source: 'tracker' })}
+          weeklyGoal={profile?.settings.weeklyGoal}
+          onWeeklyGoal={profile ? (weeklyGoal) => edit((p) => ({ ...p, settings: { ...p.settings, weeklyGoal } })) : undefined}
+          saveDocument={saveDocument}
           showToast={showToast}
           now={now}
         />
@@ -1036,6 +1192,10 @@ function AppContent({
           onStored={hold}
           onImportResume={resumeImport.pick}
           onReadStored={resumeImport.openStored}
+          metGaps={appState?.metGaps}
+          onJump={jump}
+          saveDocument={saveDocument}
+          history={history}
         />
       );
       break;
@@ -1053,6 +1213,10 @@ function AppContent({
           onLanguage={chooseLanguage}
           onSensitiveFields={chooseSensitive}
           onAnswerTemplates={chooseTemplates}
+          onUploadName={chooseUploadName}
+          onAnswerLibrary={saveLibrary}
+          onSiteAnswers={(siteAnswers) => edit((p) => ({ ...p, siteAnswers }), { immediate: true })}
+          onLayout={(id, layout) => editor.edit((p) => updateResume(p, id, (r) => ({ ...r, layout })))}
           appState={appState}
           updateAppState={updateAppState}
           readStoredProfile={readStoredProfile}
@@ -1072,6 +1236,7 @@ function AppContent({
           browserRole={platform?.browserRole ?? null}
           reminders={platform?.reminders ?? null}
           reminderSyncFailed={reminderSync.lastError}
+          agendaWidget={agendaWidget}
           keyboard={keyboardSettings}
         />
       );
@@ -1096,6 +1261,17 @@ function AppContent({
       {resumeImport.element}
       {browserElement}
       {replaceSheet}
+      <ExportSheet
+        open={backingUp}
+        onClose={() => setBackingUp(false)}
+        profile={profile}
+        readStoredProfile={readStoredProfile}
+        appState={appState}
+        saveDocument={saveDocument}
+        showToast={showToast}
+        onSaved={() => void updateAppState(backedUp)}
+      />
+      {appState ? <JobListSheet text={jobsText} appState={appState} updateAppState={updateAppState} showToast={showToast} onClose={() => setJobsText(null)} /> : null}
       {incoming.element}
       {trackerSync.element}
       {toast}

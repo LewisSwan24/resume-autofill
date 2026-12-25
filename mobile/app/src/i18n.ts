@@ -647,13 +647,13 @@ const zh = {
   'm.perm.next': '继续',
   'm.perm.later': '先不用',
   'm.perm.denied': '没有通知权限，提醒先关上了。可以随时去系统设置打开。',
-  'm.notif.channel': '网申截止提醒',
-  'm.notif.channelText': '截止日期前一天和当天提醒你',
+  'm.notif.channel': '截止与面试提醒',
+  'm.notif.channelText': '截止日期、笔试和面试的前一天与当天提醒你',
   'm.notif.dayBefore': '明天截止：{name}',
   'm.notif.dayOf': '今天截止：{name}',
   'm.notif.body': '{what}',
   'm.notif.bodyAt': '{what}，{time} 截止',
-  'm.notif.public': '有一个网申快截止了',
+  'm.notif.public': '有一项求职安排快到了',
   'm.notif.openPage': '打开网申页面',
   'm.in.chooseTitle': '打开哪个链接？',
   'm.in.chooseText': '分享的文字里有 {n} 个链接。',
@@ -703,7 +703,7 @@ const zh = {
   'm.wipe.records': '{n} 条网申记录和对应的提醒',
   'm.privacy.tracker': '网申记录（公司、岗位、截止日期、备注和每次填写的数量）和简历一样加密存在这台手机上。填写记录里只有数量，没有填进去的内容。',
   'm.privacy.clipboard': '只有你回到 App、剪贴板里有新的链接时，App 才读一次剪贴板，读完不保存，只有你点「打开」的链接会记进网申记录。安卓 13 起系统会提示「已读取剪贴板」。可以在设置里关掉。',
-  'm.privacy.reminders': '截止提醒由手机系统按时发出，不联网。锁屏上只显示「有一个网申快截止了」。',
+  'm.privacy.reminders': '截止提醒由手机系统按时发出，不联网。锁屏上只显示「有一项求职安排快到了」。桌面小部件要你自己放上去才会有，拿掉以后，里面的数据也一起删除。',
   'm.privacy.shortcuts': '加到桌面的图标和长按 App 图标出现的快捷方式会显示公司名，由桌面应用保存。删除记录或删除全部数据时会一起停用。',
   'm.state.tooNew': '这台手机上的 App 数据来自更新的版本，这次的改动不会保存。请更新 App。',
   // The resume keyboard (简历输入法). App screens.
@@ -870,7 +870,7 @@ const zh = {
   'm.sync.genAnswer': '生成 Answer 回传口令',
   'm.sync.mdnsWarn': '当前设备网络隐藏了局域网 IP（.local mDNS），若连接超时请改用 .raf 文件互传。',
   'm.tpl.row': '简历模板导出（PDF / Word）',
-  'm.tpl.rowHint': '4 套排版预览、离线 .docx 生成与系统打印保存 PDF',
+  'm.tpl.rowHint': '6 套模板，可以调内容顺序、字号和颜色，导出 Word 或 PDF',
   'm.tpl.title': '简历模板导出',
   'm.tpl.empty': '还没有可用简历，请先在「简历」里创建一份。',
   'm.tpl.printPdf': '系统打印 / 另存 PDF',
@@ -901,6 +901,37 @@ const zh = {
   'options.audit.finding.fewSkills': '仅 {count} 项技能，建议至少 4 项',
   'options.audit.finding.shortSelfIntro': '个人简介过短（不足 40 字）',
   'options.audit.finding.fewCustomAnswers': '开放问答库仅 {count} 题，建议补充至 2 题以上',
+
+  // Dates beyond the deadline, and the list in and out
+  'm.event.remind': '提醒我：{name}',
+  'm.notif.eventDayBefore': '明天：{name} {what}',
+  'm.notif.eventDayOf': '今天：{name} {what}',
+  'm.list.title': '导出与导入',
+  'm.list.calendarHint': '今天以后共 {n} 项。存好 .ics 文件，再打开就能加进手机日历。',
+  'm.list.saveFailed': '没能保存文件。',
+
+  // The job on the page
+  'm.job.title': '这个岗位',
+  'm.job.open': '看看这个岗位',
+  'm.job.reading': '正在读取岗位信息…',
+  'm.job.none': '这个网页上没有找到岗位描述。',
+
+  // 答案库
+  'm.library.row': '答案库',
+  'm.library.none': '还没有',
+  'm.library.count': '{n} 条',
+  'm.library.lead': '写过的长答案存在这里，几份简历共用。网页问到意思相近的问题时，填写报告里会给你看；简历输入法的“关于我”里也有。',
+  'm.library.empty': '还没有存过答案。可以在这里添加，也可以在填写报告里把改好的草稿存进来。',
+  'm.library.tagsHelp': '用逗号隔开。网页上的问题含有某个标签时，这条答案也会出现。',
+  'm.library.use': '用这条',
+  'm.library.keep': '存进答案库，下次再用',
+
+  // 粘贴面试通知
+  'm.invite.next': '核对日程',
+  'm.versions.count': '{n} 个较早的版本，只存在这部手机上',
+  'm.queue.start': '接着投：{name}（还有 {n} 个）',
+  'm.uploadName.own': '按你定的格式',
+  'm.asks.title': '岗位的硬条件和材料',
 } as const;
 
 export type MobileKey = keyof typeof zh;
@@ -1548,13 +1579,13 @@ const en: Record<MobileKey, string> = {
   'm.perm.next': 'Continue',
   'm.perm.later': 'Not now',
   'm.perm.denied': 'Without notification permission the reminder stays off. You can allow notifications in system settings any time.',
-  'm.notif.channel': 'Application deadlines',
-  'm.notif.channelText': 'Reminders the day before and on the day of a deadline',
+  'm.notif.channel': 'Deadlines and interviews',
+  'm.notif.channelText': 'Reminders the day before and on the day of a deadline, test or interview',
   'm.notif.dayBefore': 'Due tomorrow: {name}',
   'm.notif.dayOf': 'Due today: {name}',
   'm.notif.body': '{what}',
   'm.notif.bodyAt': '{what}, closes at {time}',
-  'm.notif.public': 'An application deadline is coming up',
+  'm.notif.public': 'Something for a job application is coming up',
   'm.notif.openPage': 'Open the page',
   'm.in.chooseTitle': 'Which link?',
   'm.in.chooseText': 'The shared text has {n} links.',
@@ -1604,7 +1635,7 @@ const en: Record<MobileKey, string> = {
   'm.wipe.records': '{n} applications and their reminders',
   'm.privacy.tracker': 'Applications (company, position, deadline, notes and how many fields each fill handled) are encrypted on this phone like your resumes. The history keeps counts only, never what was filled in.',
   'm.privacy.clipboard': 'The app reads the clipboard once, only when you come back and a new link is on it, and keeps nothing unless you tap Open. From Android 13 the system shows a notice when it does. You can turn this off in Settings.',
-  'm.privacy.reminders': 'Deadline reminders come from the phone itself, without the network. The lock screen shows only "An application deadline is coming up".',
+  'm.privacy.reminders': 'Deadline reminders come from the phone itself, without the network. The lock screen shows only "Something for a job application is coming up". The home-screen widget is there only if you add it, and its data goes when you take it off.',
   'm.privacy.shortcuts': "Home-screen icons and the app's long-press shortcuts show the company name and are kept by your launcher. They are disabled when you delete the record or all data.",
   'm.state.tooNew': 'The app data on this phone comes from a newer version, so changes will not be saved. Please update the app.',
   'm.kb.title': 'Resume keyboard',
@@ -1768,7 +1799,7 @@ const en: Record<MobileKey, string> = {
   'm.sync.genAnswer': 'Generate Answer token',
   'm.sync.mdnsWarn': 'mDNS `.local` candidate detected; if direct connection times out, use `.raf` file sync.',
   'm.tpl.row': 'Export Resume Template (PDF / Word)',
-  'm.tpl.rowHint': '4 offline layouts with native Print-to-PDF and .docx generation',
+  'm.tpl.rowHint': '6 templates with your own order, text size and colour, saved as Word or PDF',
   'm.tpl.title': 'Export Template',
   'm.tpl.empty': 'No resume found. Create one in the Resumes tab first.',
   'm.tpl.printPdf': 'Print / Save PDF',
@@ -1799,6 +1830,37 @@ const en: Record<MobileKey, string> = {
   'options.audit.finding.fewSkills': 'Only {count} skill(s) listed',
   'options.audit.finding.shortSelfIntro': 'Self-introduction is short (<40 chars)',
   'options.audit.finding.fewCustomAnswers': 'Only {count} custom Q&A entry',
+
+  // Dates beyond the deadline, and the list in and out
+  'm.event.remind': 'Remind me: {name}',
+  'm.notif.eventDayBefore': 'Tomorrow: {name}, {what}',
+  'm.notif.eventDayOf': 'Today: {name}, {what}',
+  'm.list.title': 'Export and import',
+  'm.list.calendarHint': '{n} dates from today on. Save the .ics file, then open it to add them to your calendar.',
+  'm.list.saveFailed': 'The file could not be saved.',
+
+  // The job on the page
+  'm.job.title': 'This job',
+  'm.job.open': 'Look at this job',
+  'm.job.reading': 'Reading the job…',
+  'm.job.none': 'No job description was found on this page.',
+
+  // 答案库
+  'm.library.row': 'Answer library',
+  'm.library.none': 'None yet',
+  'm.library.count': '{n}',
+  'm.library.lead': 'Answers you have written, shared by all your resumes. The fill report offers them when a page asks something similar, and the resume keyboard has them under About me.',
+  'm.library.empty': 'No answers yet. Add one here, or keep a draft you edited in the fill report.',
+  'm.library.tagsHelp': 'Separate them with commas. An answer also comes up when the question on a page contains one of its tags.',
+  'm.library.use': 'Use this one',
+  'm.library.keep': 'Keep in the answer library for next time',
+
+  // 粘贴面试通知
+  'm.invite.next': 'Check the date',
+  'm.versions.count': '{n} earlier versions, on this phone only',
+  'm.queue.start': 'Next to apply: {name} ({n} left)',
+  'm.uploadName.own': 'In the order you chose',
+  'm.asks.title': 'What the job asks for',
 };
 
 const MOBILE: Record<Language, Record<string, string>> = { zh, en };

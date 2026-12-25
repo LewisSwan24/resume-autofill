@@ -3,6 +3,8 @@
 // undo marks it. When that page's session ends after a fill that was not undone, the person is asked once whether
 // they submitted, as soon as the browser is out of sight. A wipe calls suppressAsk first.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { noteGaps } from '../../../../src/editor/gaps';
+import { noteQuestions, questionsLeft } from '../../../../src/library/openQuestions';
 import type { Profile } from '../../../../src/schema';
 import { pickResume } from '../browser/model/fillPlan';
 import { reportOf, type BrowserTarget } from '../browser/model/session';
@@ -82,7 +84,15 @@ export function useTrackerBrowserSync(o: {
         skipped: counts.skipped,
         undone: false,
       };
-      void updateAppState((s) => recordFill(s, recordId, entry, at));
+      const { fields } = run.report;
+      const left = questionsLeft(fields, profile?.answerLibrary ?? []);
+      let host = '';
+      try {
+        host = new URL(state.url).host;
+      } catch {
+        // no host to name
+      }
+      void updateAppState((s) => ({ ...recordFill(s, recordId, entry, at), openQuestions: noteQuestions(s.openQuestions, left, host, at), metGaps: noteGaps(s.metGaps, fields, at) }));
     }
     const fill = session.fills.get(run.runId);
     if (fill && !fill.undone && run.undo !== null) {

@@ -87,6 +87,7 @@ function Harness({ initial, reminders, onPin, id = 'a' }: { initial: AppState; r
 const show = (record: ApplicationRecord, reminders: RemindersPlugin | null = null, extra: Partial<AppState> = {}, onPin?: (r: ApplicationRecord) => void) =>
   render(<Harness initial={defaultAppState({ applications: [record], ...extra })} reminders={reminders} onPin={onPin} />);
 
+const toastText = () => screen.getAllByRole('status').map((x) => x.textContent).join(' ');
 const stored = () => latest.applications[0]!;
 const reminderSwitch = () => screen.getByRole('switch', { name: '截止前提醒我' }) as HTMLInputElement;
 
@@ -219,7 +220,7 @@ describe('ApplicationDetail', () => {
     show(rec({ deadline: { date: '2026-11-20' } }), native);
     fireEvent.click(reminderSwitch());
     fireEvent.click(within(await screen.findByRole('dialog', { name: '允许发通知？' })).getByRole('button', { name: '继续' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('没有通知权限，提醒先关上了。'));
+    await waitFor(() => expect(toastText()).toContain('没有通知权限，提醒先关上了。'));
     expect(stored().remind).toBe(false);
     expect(reminderSwitch().checked).toBe(false);
   });
@@ -269,7 +270,7 @@ describe('ApplicationDetail', () => {
     await waitFor(() => expect(latest.applications).toEqual([]));
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(onMissing).not.toHaveBeenCalled();
-    expect(screen.getByRole('status').textContent).toContain('已删除「示例科技」的网申记录');
+    expect(toastText()).toContain('已删除「示例科技」的网申记录');
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(latest.applications.map((r) => r.id)).toEqual(['a']));
   });
@@ -333,7 +334,7 @@ describe('ApplicationDetail – edge cases', () => {
     show(rec());
     failing = true;
     fireEvent.click(within(screen.getByRole('radiogroup', { name: '状态' })).getByRole('radio', { name: '已提交' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('没能保存，请再试一次。'));
+    await waitFor(() => expect(toastText()).toContain('没能保存，请再试一次。'));
     expect(screen.queryByText('已改为「已提交」')).toBeNull();
     expect(stored().status).toBe('wish');
   });
@@ -344,7 +345,7 @@ describe('ApplicationDetail – edge cases', () => {
     const box = screen.getByLabelText('公司') as HTMLInputElement;
     fireEvent.change(box, { target: { value: '示例银行' } });
     fireEvent.blur(box);
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('没能保存，请再试一次。'));
+    await waitFor(() => expect(toastText()).toContain('没能保存，请再试一次。'));
     expect(box.value).toBe('示例科技');
   });
 
@@ -352,7 +353,7 @@ describe('ApplicationDetail – edge cases', () => {
     show(rec({ deadline: { date: '2026-11-20' } }), createFakeReminders({ permission: 'granted', enabled: true }));
     failing = true;
     fireEvent.click(reminderSwitch());
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('没能保存，请再试一次。'));
+    await waitFor(() => expect(toastText()).toContain('没能保存，请再试一次。'));
     expect(stored().remind).toBe(false);
   });
 
@@ -360,8 +361,8 @@ describe('ApplicationDetail – edge cases', () => {
     show(rec());
     failing = true;
     fireEvent.click(screen.getByRole('button', { name: '删除这条记录' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('没能保存，请再试一次。'));
-    expect(screen.getByRole('status').textContent).not.toContain('已删除');
+    await waitFor(() => expect(toastText()).toContain('没能保存，请再试一次。'));
+    expect(toastText()).not.toContain('已删除');
     expect(latest.applications.map((r) => r.id)).toEqual(['a']);
   });
 

@@ -1,5 +1,6 @@
 // App state for the screens: loaded once the profile tells whether this is a first run, changed optimistically.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { withStatusLog } from '../../../src/tracker/pace';
 import { AppStateTooNewError } from './store/appStateMigrate';
 import { defaultAppState, type AppState, type AppStateStore } from './store/appStateStore';
 
@@ -67,7 +68,9 @@ export function useAppState(store: AppStateStore, seed: { hasResumes: boolean } 
     async (change: (state: AppState) => AppState): Promise<boolean> => {
       const base = latest.current;
       if (base === null) return false;
-      const next = change(base);
+      const changed = change(base);
+      const logged = changed.applications.map(withStatusLog);
+      const next = logged.every((r, i) => r === changed.applications[i]) ? changed : { ...changed, applications: logged };
       latest.current = next;
       setState(next);
       if (readOnlyRef.current) return true;

@@ -37,7 +37,7 @@ export function useBrowserSession(native: FillBrowserNative | null, target: Brow
     const created = createBrowserSession({
       native,
       target,
-      getFillContext: () => depsRef.current.getFillContext(),
+      getFillContext: (url) => depsRef.current.getFillContext(url),
       readFile: (id) => depsRef.current.readFile(id),
       onTitle: (recentId, title, host) => depsRef.current.onTitle(recentId, title, host),
       translate: (key, params) => mt(languageRef.current, key, params),

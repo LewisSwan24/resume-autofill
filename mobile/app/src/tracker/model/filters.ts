@@ -21,7 +21,7 @@ export const normalize = (s: string): string => s.normalize('NFKC').toLowerCase(
 export function matchesQuery(r: ApplicationRecord, query: string): boolean {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
-  const haystack = [r.company, r.position, r.host, r.title ?? '', r.notes].map(normalize);
+  const haystack = [r.company, r.position, r.host, r.title ?? '', r.notes, ...(r.tags ?? [])].map(normalize);
   return terms.every((term) => haystack.some((field) => field.includes(term)));
 }
 

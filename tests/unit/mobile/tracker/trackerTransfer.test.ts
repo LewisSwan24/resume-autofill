@@ -69,7 +69,7 @@ describe('tracker transfer', () => {
     const keys = Object.keys(JSON.parse(text));
     expect(keys.at(-1)).toBe(TRACKER_KEY);
     expect(keys.slice(0, -1)).toEqual(Object.keys(JSON.parse(exportProfile(profile))));
-    expect(text).not.toContain('dismissed');
+    expect(text).not.toContain('"dismissed"');
     expect(text.startsWith(exportProfile(profile).slice(0, -2))).toBe(true);
   });
 

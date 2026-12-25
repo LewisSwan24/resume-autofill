@@ -9,7 +9,8 @@ import {
   pruneMissingAttachments,
   referencedFileIds,
 } from '../../../../src/editor';
-import { ProfileSchema, type Locale, type Profile, type Resume } from '../../../../src/schema';
+import { CURRENT_SCHEMA_VERSION, ProfileSchema, type Locale, type Profile, type Resume } from '../../../../src/schema';
+import { isJsonResume, readJsonResume } from '../../../../src/import/jsonResume';
 import { newerSensitiveChoice } from '../../../../src/sync/merge';
 import { isModuleFilled } from '../home/summary';
 import type { AppState } from '../store/appStateStore';
@@ -63,7 +64,21 @@ function tooLarge(text: string): boolean {
   return new TextEncoder().encode(text).length > IMPORT_MAX_BYTES;
 }
 
+/** A JSON Resume file becomes a profile of one resume, so the usual preview offers to add it. */
+function jsonResumeIn(text: string): Profile | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (!isJsonResume(raw)) return null;
+    const { resume } = readJsonResume(raw, { title: 'JSON Resume' });
+    return ProfileSchema.parse({ schemaVersion: CURRENT_SCHEMA_VERSION, resumes: [resume], activeResumeId: resume.id });
+  } catch {
+    return null;
+  }
+}
+
 function parsePlain(text: string): ImportRead {
+  const other = jsonResumeIn(text);
+  if (other) return { kind: 'profile', profile: other, tracker: readTracker(text) };
   const parsed = parseProfileJson(text);
   return parsed.ok ? { kind: 'profile', profile: parsed.profile, tracker: readTracker(text) } : { kind: 'error', code: parsed.code };
 }

@@ -2,8 +2,13 @@
 // native plugin's events, and the wiring around it: the run machine, the page cover, the page view's visibility and,
 // when a translator is given, the native FAB. Holds no resume data in its state except inside a finished report
 // (the values the page reported writing). Never logs.
+import type { Via } from '../../../../../src/tracker/schema';
+import { linksOfPage, trustedFrame } from '../../../../../src/answers/frameLinks';
+import { withPageAnswers } from '../../../../../src/library/siteAnswers';
+import { withVia } from '../../../../../src/tracker/via';
 import type { FileInfo } from '../../store/fileStore';
 import type { FillLanguage } from '../../store/appStateStore';
+import type { TypedValue } from '../../../../../src/editor/typed';
 import type { Profile } from '../../../../../src/schema/resume';
 import { PROTOCOL_VERSION } from '../../../../bridge/protocol';
 import {
@@ -30,12 +35,14 @@ import { displayHost } from './displayHost';
 import { fabModel, joinA11y, type EngineState, type FabView, type Msg } from './fabModel';
 import { MARGIN, anchorFromDrop, placeFab, toAreaBoxes, type Anchor, type Box, type Size } from './fabPlacement';
 import { pickResume, type ResumeChoice } from './fillPlan';
-import { askFrame, executeDraft, executeFillOne, executeRun, executeUndo, isRunActive, withLateReport, type RunContext, type RunState } from './fillRun';
+import { askFrame, executeDraft, executeFillOne, executeRead, executeRun, executeUndo, isRunActive, withLateReport, type RunContext, type RunState } from './fillRun';
 import { checkInbound, createReplyBook, removeFrame, unreachableCount, type BridgeTraceEntry, type FrameEntry } from './frames';
 import { buildReportModel, type ReportModel } from './reportModel';
 import { decideExternal, type ExternalDecision } from './urlPolicy';
 import { ADVANCE_DEFAULTS, runAutoAdvance, stopAutoAdvance, type PressResult, type StepState } from '../../../../../src/background/autoAdvance';
 import type { FillRequestResponse } from '../../../../../src/messaging/protocol';
+import type { CheckedBox } from '../../../../../src/answers/pageCheck';
+import type { FrameJobPage } from '../../../../../src/answers/jobPage';
 import type { FillReport } from '../../../../../src/engine/types';
 import { recordStep, stepNumber, summarizeStep, type AdvanceView, type WizardState } from './advance';
 
@@ -109,7 +116,8 @@ export interface SessionState {
 export interface BrowserSessionDeps {
   target: BrowserTarget;
   native: FillBrowserNative;
-  getFillContext(): { profile: Profile | null; fillLanguage: FillLanguage };
+  /** `via` is how the applicant came to the job on this page, from its record. */
+  getFillContext(url?: string): { profile: Profile | null; fillLanguage: FillLanguage; via?: Via | undefined };
   readFile(id: string): Promise<{ info: FileInfo; bytes: Uint8Array } | null>;
   /** App writes it with updateRecentTitle. */
   onTitle(recentId: string, title: string, host: string): void;
@@ -153,7 +161,14 @@ export interface BrowserSession {
   writeDraft(rowKey: string, text: string): Promise<'ok' | 'gone' | 'failed'>;
   /** A draft row written from the report: put back what its box held before. */
   takeBackDraft(rowKey: string): Promise<'ok' | 'gone' | 'failed'>;
+  /** What these boxes of the last fill hold now; null when no page answered. */
+  readTyped(fields: readonly { frameId: number; fieldId: string }[]): Promise<TypedValue[] | null>;
   undo(): Promise<void>;
+  /** The form as it stands, over the page's frames, for the check before sending; null when none answered. */
+  checkPage(): Promise<(CheckedBox & { frameId: number })[] | null>;
+  focusChecked(frame: number, id: string): Promise<boolean>;
+  /** The job the page describes, from whichever of its frames says most; null when the page did not answer. */
+  readJob(): Promise<FrameJobPage | null>;
   /** Auto-advance from this step to the last page; the UI has asked the person first (once per site). */
   startAdvance(): void;
   /** Stop auto-advance before its next step. */
@@ -585,12 +600,12 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
   function startRun(): 'started' | 'no_resume' | 'unavailable' | 'busy' {
     if (state.engine === 'unsupported') return 'unavailable';
     if (isRunActive(state.run)) return 'busy';
-    const ctx = deps.getFillContext();
+    const ctx = deps.getFillContext(state.url);
     const pick = pickResume(originOf(state.url) ?? '', state.choice, ctx.profile, ctx.fillLanguage);
     if ('empty' in pick) return 'no_resume';
     const sensitiveFields = ctx.profile?.settings.sensitiveFields === 'fill' ? ('fill' as const) : undefined;
     const answerTemplates = ctx.profile?.settings.answerTemplates;
-    void executeRun(runCtx, { ...pick, ...(sensitiveFields ? { sensitiveFields } : {}), ...(answerTemplates ? { answerTemplates } : {}) }).catch(() => {
+    void executeRun(runCtx, { ...pick, ...(pick.sample ? {} : { resume: withPageAnswers(withVia(pick.resume, ctx.via), ctx.profile?.siteAnswers, state.url) }), ...(sensitiveFields ? { sensitiveFields } : {}), ...(answerTemplates ? { answerTemplates } : {}), ...(ctx.profile?.settings.uploadFileName ? { uploadFileName: ctx.profile.settings.uploadFileName } : {}) }).catch(() => {
       if (isRunActive(state.run)) patch({ run: { phase: 'failed', code: 'failed' } });
     });
     return 'started';
@@ -809,11 +824,39 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
       return answer?.kind === 'focused' && answer.ok ? 'ok' : 'gone';
     },
 
+    async checkPage() {
+      const { generation } = state;
+      const frames = state.frames.filter((f) => !f.incompatible);
+      const answers = await Promise.all(frames.map((f) => askFrame(runCtx, f.frame, generation, 'check', (reqId) => ({ v, kind: 'check', reqId }), timeouts.needs)));
+      if (state.generation !== generation || answers.every((a) => a === null)) return null;
+      return answers.flatMap((a, i) => (a?.kind === 'checked' ? a.boxes.map((b) => ({ ...b, frameId: frames[i]!.frame }) as CheckedBox & { frameId: number }) : []));
+    },
+
+    async focusChecked(frame, id) {
+      if (!state.frames.some((f) => f.frame === frame && !f.incompatible)) return false;
+      const answer = await askFrame(runCtx, frame, state.generation, 'focus', (reqId) => ({ v, kind: 'checkFocus', reqId, id }), timeouts.focus);
+      return answer?.kind === 'focused' && answer.ok;
+    },
+
+    async readJob() {
+      const { url, generation } = state;
+      const frames = state.frames.filter((f) => !f.incompatible);
+      const answers = await Promise.all(frames.map((f) => askFrame(runCtx, f.frame, generation, 'job', (reqId) => ({ v, kind: 'job', reqId }), timeouts.needs)));
+      if (state.generation !== generation) return null;
+      const read = answers.flatMap((a, i) => (a?.kind === 'job' ? [{ main: frames[i]!.main, origin: frames[i]!.origin, title: a.title, job: a.job, links: a.links ?? [] }] : []));
+      const main = read.find((r) => r.main);
+      if (!main) return null;
+      const jobs = read.flatMap((r) => (r.job && (r.main || trustedFrame(r.origin, url)) ? [r.job] : []));
+      jobs.sort((a, b) => Number(b.position !== '') - Number(a.position !== '') || b.text.length - a.text.length);
+      const links = linksOfPage({ url, links: main.links }, read.flatMap((r) => (r.main ? [] : [{ url: r.origin, links: r.links }])));
+      return { url, title: main.title, job: jobs[0] ?? null, ...(links.length > 0 ? { links } : {}) };
+    },
+
     async fillOne(rowKey) {
-      const ctx = deps.getFillContext();
+      const ctx = deps.getFillContext(state.url);
       const pick = pickResume(originOf(state.url) ?? '', state.choice, ctx.profile, ctx.fillLanguage);
       if ('empty' in pick || pick.sample) return 'gone';
-      return executeFillOne(runCtx, rowKey, pick.resume).catch(() => 'failed' as const);
+      return executeFillOne(runCtx, rowKey, withVia(pick.resume, ctx.via)).catch(() => 'failed' as const);
     },
 
     writeDraft(rowKey, text) {
@@ -822,6 +865,10 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
 
     takeBackDraft(rowKey) {
       return executeDraft(runCtx, rowKey, { undo: true }).catch(() => 'failed' as const);
+    },
+
+    readTyped(fields) {
+      return executeRead(runCtx, fields).catch(() => null);
     },
 
     async undo() {

@@ -532,7 +532,7 @@ describe('BrowserScreen – edge cases', () => {
     // One line: the module, then the two fields handed over (email and phone).
     expect(lines).toHaveLength(1);
     expect(lines[0]).not.toMatch(/[：、]/);
-    expect(lines[0]).toMatch(/^Contact[^:]*: [^,]+, [^,]+$/);
+    expect(lines[0]).toMatch(/^Contact[^:]*: [^,]+(?:, [^,]+){2}$/);
   });
 
   it('a fill whose report never comes back still opens the report, says so, and offers undo', async () => {

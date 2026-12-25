@@ -22,7 +22,7 @@ import {
 } from '../../../../src/sync';
 import { Notice, PasswordField } from '../dialogs';
 import { useMT } from '../i18n';
-import type { AppState } from '../store/appStateStore';
+import { backedUp, type AppState } from '../store/appStateStore';
 import { readBlob, type FileStore } from '../store/fileStore';
 import { emptyProfile } from '../store/profileStore';
 import { Sheet, type ToastMessage } from '../ui';
@@ -148,6 +148,7 @@ function SyncSheetBody({
       if (res === 'saved') {
         setPassword('');
         onClose();
+        void updateAppState(backedUp);
         showToast({ text: t('m.export.done') });
       }
     } finally {

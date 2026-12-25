@@ -2,6 +2,7 @@
 // that jump straight to their field. Also the no-resume and cannot-read cards.
 import { useId, useState } from 'react';
 import type { Locale, Profile } from '../../../../src/schema';
+import { ContactCard } from '../../../../src/ui/ContactCard';
 import { Icon } from '../Icon';
 import { useMT } from '../i18n';
 import { LanguageTag } from '../ResumeSwitcher';
@@ -158,6 +159,7 @@ export function ResumeSummaryCard({
         <Icon name="person-vcard" />
         <span>{t('m.home.editResume')}</span>
       </button>
+      <ContactCard resume={resume} classes={{ box: 'm-sheet-stack', summary: 'm-label', note: 'm-help' }} />
       <Sheet open={allOpen} title={t('m.home.missingAll')} onClose={() => setAllOpen(false)}>
         <ul className="m-missing">
           {summary.missing.map((item) => (

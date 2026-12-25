@@ -1,9 +1,11 @@
 // Settings (设置): interface language and the resume used for filling, deadline reminders, the copied-link offer and
 // how to open job links in this app; export, import, clear site sign-ins and delete everything; the privacy page and
 // the about sheet. Each sheet registers on the back stack through the shared Sheet.
-import { useId, useState, type ReactNode } from 'react';
+import type { SiteAnswer } from '../../../../src/library/siteAnswers';
+import { UploadNamePick } from '../../../../src/ui/UploadNamePick';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { Language } from '../../../../src/i18n';
-import type { Profile } from '../../../../src/schema';
+import type { Profile, ResumeLayout } from '../../../../src/schema';
 import { Icon, type IconName } from '../Icon';
 import { useMT } from '../i18n';
 import { KeyboardSetupScreen, type KeyboardProps } from '../keyboard/KeyboardSetupScreen';
@@ -11,17 +13,21 @@ import type { SettingsPage } from '../navigation';
 import type { BrowserRolePlugin } from '../native/browserRole';
 import type { RemindersPlugin } from '../native/reminders';
 import { ReminderSettingsSheet } from '../tracker/ReminderSettingsSheet';
-import type { AppState } from '../store/appStateStore';
+import type { AgendaWidgetState } from '../tracker/useAgendaWidget';
+import { backedUp, type AppState } from '../store/appStateStore';
 import type { FileStore } from '../store/fileStore';
-import type { ToastMessage } from '../ui';
+import { Sheet, type ToastMessage } from '../ui';
 import { AboutSheet, type AppInfo } from './AboutSheet';
 import { ClearSiteDataSheet } from './ClearSiteDataSheet';
 import { DeleteAllSheet } from './DeleteAllSheet';
 import { ExportSheet, type SaveDocument } from './ExportSheet';
 import { FILL_LANGUAGE_LABELS, FillLanguageSheet } from './FillLanguageSheet';
 import { SENSITIVE_LABELS, SensitiveFieldsSheet } from './SensitiveFieldsSheet';
+import { AnswerLibrarySheet } from './AnswerLibrarySheet';
 import { AnswerTemplatesSheet, ownTemplateCount } from './AnswerTemplatesSheet';
+import type { SavedAnswer } from '../../../../src/library';
 import type { AnswerTemplates } from '../../../../src/schema/resume';
+import { dropQuestion } from '../../../../src/library/openQuestions';
 import type { SensitiveFieldMode } from '../../../../src/schema/sensitive';
 import { LanguageSwitch } from './LanguageSwitch';
 import { OpenLinksSheet } from './OpenLinksSheet';
@@ -39,8 +45,16 @@ export interface SettingsScreenProps {
   onLanguage: (language: Language) => void;
   /** profile.settings.sensitiveFields changed here (stamped with the time, so sync keeps the newer choice). */
   onSensitiveFields?: (mode: SensitiveFieldMode) => void;
+  /** profile.settings.uploadFileName changed here. */
+  onUploadName?: (pattern: string | undefined) => void;
   /** profile.settings.answerTemplates changed here: the long answers a fill drafts. */
   onAnswerTemplates?: (templates: AnswerTemplates) => void;
+  /** profile.answerLibrary changed here. */
+  onAnswerLibrary?: (list: SavedAnswer[]) => void;
+  /** profile.siteAnswers changed here. */
+  onSiteAnswers?: ((list: SiteAnswer[]) => void) | undefined;
+  /** How one resume looks on paper, changed here and kept with it. */
+  onLayout?: (resumeId: string, layout: ResumeLayout) => void;
   appState: AppState;
   updateAppState: (change: (s: AppState) => AppState) => Promise<boolean>;
   /** Saves pending edits and returns the stored profile (what export writes). */
@@ -65,6 +79,8 @@ export interface SettingsScreenProps {
   reminders?: RemindersPlugin | null;
   /** useReminderSync's lastError, shown in the reminder sheet. */
   reminderSyncFailed?: boolean;
+  /** The home-screen widget; null in the browser preview. */
+  agendaWidget?: AgendaWidgetState | null;
   /** The resume keyboard; absent in the browser preview, which hides 「简历输入法」. */
   keyboard?: KeyboardProps | null;
 }
@@ -84,7 +100,7 @@ function reminderValueKey(r: AppState['reminders']): string {
   return 'm.remind.valueNone';
 }
 
-type OpenSheet = 'fill' | 'sensitive' | 'answers' | 'export' | 'sync' | 'templates' | 'siteData' | 'wipe' | 'about' | 'links' | 'reminders' | null;
+type OpenSheet = 'fill' | 'sensitive' | 'answers' | 'library' | 'export' | 'sync' | 'templates' | 'siteData' | 'wipe' | 'about' | 'links' | 'reminders' | 'uploadName' | null;
 
 /** A setting that is on or off: a checkbox with role="switch", named by its label and described by its hint.
  *  Exported for the resume keyboard's setup page. */
@@ -164,6 +180,7 @@ export function Row({
 export function SettingsScreen(props: SettingsScreenProps) {
   const { profile, page, onPage, language, onLanguage, appState, updateAppState, showToast } = props;
   const t = useMT();
+  const companies = useMemo(() => [...new Set(props.appState.applications.filter((r) => !r.companyGuessed && r.company).map((r) => r.company))], [props.appState.applications]);
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const close = () => setSheet(null);
 
@@ -208,6 +225,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
             onClick={() => setSheet('sensitive')}
           />
         ) : null}
+        {profile && props.onUploadName ? (
+          <Row icon="file-earmark-pdf" label={t('uploadName.label')} value={t(profile.settings.uploadFileName ? 'm.uploadName.own' : 'uploadName.asStored')} onClick={() => setSheet('uploadName')} />
+        ) : null}
         {profile && props.onAnswerTemplates ? (
           <Row
             icon="card-text"
@@ -219,12 +239,37 @@ export function SettingsScreen(props: SettingsScreenProps) {
             onClick={() => setSheet('answers')}
           />
         ) : null}
+        {profile && props.onAnswerLibrary ? (
+          <Row
+            icon="chat-left-text"
+            label={t('m.library.row')}
+            value={profile.answerLibrary?.length ? t('m.library.count', { n: profile.answerLibrary.length }) : t('m.library.none')}
+            onClick={() => setSheet('library')}
+          />
+        ) : null}
         <Row
           icon="bell"
           label={t('m.remind.title')}
           value={t(reminderValueKey(appState.reminders), { time: appState.reminders.time })}
           onClick={() => setSheet('reminders')}
         />
+        {props.agendaWidget ? (
+          <Row
+            icon="calendar-event"
+            label={t('widget.row')}
+            value={t(props.agendaWidget.placed ? 'widget.placed' : 'widget.add')}
+            {...(props.agendaWidget.placed
+              ? {}
+              : {
+                  onClick: () => {
+                    const { canPin, pin } = props.agendaWidget!;
+                    void (canPin ? pin() : Promise.resolve(false)).then((asked) => {
+                      if (!asked) showToast({ text: t('widget.byHand') });
+                    });
+                  },
+                })}
+          />
+        ) : null}
         {props.clipboardAvailable ? (
           <SwitchRow
             icon="clipboard"
@@ -277,6 +322,19 @@ export function SettingsScreen(props: SettingsScreenProps) {
           onClose={close}
         />
       ) : null}
+      {profile && props.onAnswerLibrary ? (
+        <AnswerLibrarySheet {...(props.saveDocument ? { saveDocument: props.saveDocument } : {})} open={sheet === 'library'} profile={profile} onChange={props.onAnswerLibrary} onSiteAnswers={props.onSiteAnswers} asked={appState.openQuestions} companies={companies} records={appState.applications} onDropOpen={(question) => void updateAppState((s) => ({ ...s, openQuestions: dropQuestion(s.openQuestions, question) }))} onClose={close} />
+      ) : null}
+      {profile && props.onUploadName ? (
+        <Sheet open={sheet === 'uploadName'} title={t('uploadName.label')} onClose={close}>
+          <UploadNamePick
+            value={profile.settings.uploadFileName}
+            resume={profile.resumes.find((r) => r.id === profile.activeResumeId) ?? null}
+            onChange={props.onUploadName}
+            classes={{ box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
+          />
+        </Sheet>
+      ) : null}
       <FillLanguageSheet
         open={sheet === 'fill'}
         value={appState.fillLanguage}
@@ -295,6 +353,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         appState={appState}
         saveDocument={props.saveDocument}
         showToast={showToast}
+        onSaved={() => void updateAppState(backedUp)}
       />
       <SyncSheet
         open={sheet === 'sync'}
@@ -312,6 +371,8 @@ export function SettingsScreen(props: SettingsScreenProps) {
         open={sheet === 'templates'}
         onClose={close}
         profile={profile}
+        files={props.files}
+        {...(props.onLayout ? { onLayout: props.onLayout } : {})}
         saveDocument={props.saveDocument}
         showToast={showToast}
       />

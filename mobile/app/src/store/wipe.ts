@@ -2,6 +2,7 @@
 // Keystore key (ProfileVaultPlugin.wipe); in the browser preview and in tests the stores are swept one by one.
 import type { AppStateStore } from './appStateStore';
 import { sweepFiles, type FileStore } from './fileStore';
+import type { HistoryStore } from './historyStore';
 import { emptyProfile, type ProfileStore } from './profileStore';
 
 export interface Wiper {
@@ -16,12 +17,13 @@ export function createVaultWiper(vault: WipeVaultPlugin): Wiper {
   return { wipeAll: () => vault.wipe() };
 }
 
-export function createStoreWiper(stores: { profile: ProfileStore; files: FileStore; appState: AppStateStore }): Wiper {
+export function createStoreWiper(stores: { profile: ProfileStore; files: FileStore; appState: AppStateStore; history?: HistoryStore }): Wiper {
   return {
     async wipeAll() {
       await sweepFiles(stores.files, () => false);
       await stores.profile.save(emptyProfile());
       await stores.appState.clear();
+      await stores.history?.clear();
     },
   };
 }

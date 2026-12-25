@@ -4,9 +4,10 @@
 // bar with previous / next, so the person can walk the page field by field. Above the tabs: auto-advance (the offer,
 // or why it stopped and what each step got). Below: notes, what was handed to the page, and the footer: the app never
 // submits, undo this fill (once), done. After undo it shows what came back and what the person must change back.
-import { useId, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { MAX_DRAFT } from '../../../bridge/protocol';
 import { retrieveBm25Matches } from '../../../../src/ai/bm25';
+import { matchAnswers, topicOf, type AnswerMatch, type SavedAnswer } from '../../../../src/library';
 import type { Resume } from '../../../../src/schema';
 import type { SectionKey } from '../../../../src/schema/fieldKeys';
 import { entryStatus, entryWhyText, sectionLabelKey as entrySectionKey } from '../../../../src/ui/entryText';
@@ -79,8 +80,16 @@ export interface ReportSheetProps {
   onWriteDraft?: (row: ReportRow, text: string) => void | Promise<void>;
   /** 「撤销」 on a draft row written from here: the box gets back what it held. */
   onTakeBackDraft?: (row: ReportRow) => void;
+  /** Answers written before, for rows that ask something similar. */
+  library?: ReportLibrary | undefined;
   /** 「去简历里补上」 under the skipped rows. */
   onGoToResume?: () => void;
+  /** Under the rows left to the person: keep what they typed by hand. */
+  keepTyped?: ReactNode;
+  /** The button that keeps a copy of the answers with the application. */
+  keepSent?: ReactNode;
+  /** A look over the form before the person sends it. */
+  sendCheck?: ReactNode;
 }
 
 export function ReportSheet(props: ReportSheetProps) {
@@ -215,11 +224,15 @@ function ReportBody(p: BodyProps) {
                       onChangeSensitive={p.onChangeSensitive}
                       onWriteDraft={p.onWriteDraft}
                       onTakeBackDraft={p.onTakeBackDraft}
+                      library={p.library}
                     />
                   </section>
                 );
               })
             )}
+            {group !== 'filled' ? p.keepTyped : null}
+            {p.sendCheck}
+            {p.keepSent}
             {group === 'skipped' && model.rows.skipped.some((r) => r.outcome === 'no_data') && p.onGoToResume ? (
               <div className="m-br-cta">
                 <button type="button" className="m-button m-button--wide" onClick={p.onGoToResume}>
@@ -459,7 +472,16 @@ function UndoneView({ model, onLocate }: { model: ReportModel; onLocate: (row: R
   );
 }
 
+export interface ReportLibrary {
+  list: readonly SavedAnswer[];
+  /** The page's company: an answer written for another one comes with a warning. */
+  company: string;
+  onUsed: (id: string) => void;
+  onKeep: (question: string, answer: string) => void;
+}
+
 interface RowActions {
+  library?: ReportLibrary | undefined;
   onFillOne?: ((row: ReportRow) => void) | undefined;
   onChangeSensitive?: (() => void) | undefined;
   onWriteDraft?: ((row: ReportRow, text: string) => void | Promise<void>) | undefined;
@@ -482,11 +504,16 @@ function Rows({ rows, resume = null, onLocate, ...actions }: { rows: readonly Re
 function rowMeta(t: ReturnType<typeof useMT>, row: ReportRow): { place: string; note: string | null } {
   const section = sectionLabelKey(row.sectionKey);
   const place = [section ? t(section) : null, row.entry !== null ? t('common.entry.number', { n: row.entry }) : null].filter(Boolean).join(' · ');
-  const note =
-    row.note === 'sensitive_held'
+  const note = row.limit
+    ? t(row.limit.unit === 'words' ? 'panel.note.textCut.words' : 'panel.note.textCut', row.limit)
+    : row.note === 'sensitive_held'
       ? t('fab.item.sensitiveHeld')
       : row.note === 'sensitive_filled'
         ? t('panel.note.sensitiveFilled')
+        : row.note === 'photo_fitted'
+          ? t('panel.note.photoFitted')
+        : row.note === 'file_over_limit'
+          ? t('panel.note.fileOverLimit')
         : row.note === 'day_missing'
           ? t('fab.item.dayMissing')
         : row.note === 'draft' && row.outcome === 'needs_review'
@@ -499,15 +526,16 @@ function rowMeta(t: ReturnType<typeof useMT>, row: ReportRow): { place: string; 
   return { place, note };
 }
 
-function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive, onWriteDraft, onTakeBackDraft }: { row: ReportRow; resume?: Resume | null; onLocate: (row: ReportRow) => void } & RowActions) {
+function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive, onWriteDraft, onTakeBackDraft, library }: { row: ReportRow; resume?: Resume | null; onLocate: (row: ReportRow) => void } & RowActions) {
   const t = useMT();
   const status = OUTCOME_STATUS[row.outcome];
   const label = row.label ?? t('fab.item.unnamed');
   const { place, note } = rowMeta(t, row);
   const held = row.note === 'sensitive_held';
   const draft = row.note === 'draft';
+  const saved = useMemo(() => (library && !held && onWriteDraft && (draft || row.outcome === 'unmatched' || row.outcome === 'no_data') ? savedFor(row, library, draft) : []), [library, held, onWriteDraft, draft, row]);
   const bm25Hint =
-    resume && row.label && !held && !draft && (row.outcome === 'unmatched' || row.outcome === 'needs_review' || row.outcome === 'no_data')
+    resume && row.label && !held && !draft && saved.length === 0 && (row.outcome === 'unmatched' || row.outcome === 'needs_review' || row.outcome === 'no_data')
       ? (retrieveBm25Matches(row.label, resume, 1)[0]?.text ?? null)
       : null;
   const content = (
@@ -536,7 +564,22 @@ function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive, onWri
     return (
       <div className="m-br-row-wrap">
         {main}
-        <DraftEditor row={row} label={label} onWrite={(text) => onWriteDraft(row, text)} />
+        <DraftEditor row={row} label={label} saved={saved} library={library} onWrite={(text) => onWriteDraft(row, text)} />
+      </div>
+    );
+  }
+  if (saved.length > 0 && library && onWriteDraft && row.focusable) {
+    return (
+      <div className="m-br-row-wrap">
+        {main}
+        <SavedList
+          saved={saved}
+          action={t('library.fill')}
+          onUse={(m) => {
+            library.onUsed(m.answer.id);
+            void onWriteDraft(row, m.answer.answer);
+          }}
+        />
       </div>
     );
   }
@@ -575,13 +618,56 @@ function Row({ row, resume = null, onLocate, onFillOne, onChangeSensitive, onWri
   );
 }
 
+/** A row that is no draft asks for any kind of answer, so only the same question, or one on a topic we know, counts. */
+function savedFor(row: ReportRow, library: ReportLibrary, draft: boolean): AnswerMatch[] {
+  if (!row.label) return [];
+  const language = /\p{Script=Han}/u.test(row.label) ? 'zh' : 'en';
+  const found = matchAnswers(row.label, library.list, { company: library.company, language, limit: 2 });
+  return draft || topicOf(row.label) ? found : found.filter((m) => m.why === 'same');
+}
+
+function SavedList({ saved, action, onUse }: { saved: readonly AnswerMatch[]; action: string; onUse: (m: AnswerMatch) => void }) {
+  const t = useMT();
+  return (
+    <div className="m-br-draft" role="group" aria-label={t('library.before')}>
+      <span className="m-row__caption">{t('library.before')}</span>
+      {saved.map((m) => (
+        <div key={m.answer.id} className="m-library__item">
+          <p className="m-row__caption">
+            {t(`library.why.${m.why}`)} · {m.answer.question}
+          </p>
+          {m.otherCompany ? <p className="m-row__caption">{t('library.otherCompany', { company: m.answer.company })}</p> : null}
+          <p className="m-library__text">{m.answer.answer.length > 160 ? `${m.answer.answer.slice(0, 160).trimEnd()}…` : m.answer.answer}</p>
+          <div className="m-library__actions">
+            <button type="button" className="m-button m-button--small" onClick={() => onUse(m)}>
+              {action}
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A draft the person reads and edits before it goes into the box; 「填入」 writes it as it stands. */
-function DraftEditor({ row, label, onWrite }: { row: ReportRow; label: string; onWrite: (text: string) => void | Promise<void> }) {
+function DraftEditor({ row, label, saved, library, onWrite }: { row: ReportRow; label: string; saved: readonly AnswerMatch[]; library?: ReportLibrary | undefined; onWrite: (text: string) => void | Promise<void> }) {
   const t = useMT();
   const [text, setText] = useState(row.value ?? '');
   const [busy, setBusy] = useState(false);
+  const [keep, setKeep] = useState(false);
+  const [from, setFrom] = useState<string | null>(null);
   return (
     <div className="m-br-draft">
+      {saved.length > 0 ? (
+        <SavedList
+          saved={saved}
+          action={t('m.library.use')}
+          onUse={(m) => {
+            setText(m.answer.answer.slice(0, MAX_DRAFT));
+            setFrom(m.answer.id);
+          }}
+        />
+      ) : null}
       <textarea
         className="m-input m-textarea"
         aria-label={`${label} · ${t('panel.draft.label')}`}
@@ -590,6 +676,12 @@ function DraftEditor({ row, label, onWrite }: { row: ReportRow; label: string; o
         rows={6}
         onChange={(e) => setText(e.target.value)}
       />
+      {library && row.label ? (
+        <label className="m-br-draft__keep">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          <span>{t('m.library.keep')}</span>
+        </label>
+      ) : null}
       <div className="m-br-row__actions">
         <span className="m-row__caption">{t('panel.draft.length', { n: text.length })}</span>
         <button
@@ -598,6 +690,9 @@ function DraftEditor({ row, label, onWrite }: { row: ReportRow; label: string; o
           disabled={busy || text.trim() === ''}
           onClick={() => {
             setBusy(true);
+            // One or the other: each saves the whole list.
+            if (keep && row.label) library?.onKeep(row.label, text);
+            else if (from) library?.onUsed(from);
             Promise.resolve(onWrite(text)).finally(() => setBusy(false));
           }}
         >

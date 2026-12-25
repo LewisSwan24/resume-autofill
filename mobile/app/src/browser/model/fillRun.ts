@@ -2,14 +2,16 @@
 // fill frame by frame (main first), merge the reports. One tap = one run; nothing the page sends can start one.
 // Undo of the last run lives here too. The session owns the frames, the reply book and the native plugin; this module
 // only drives them through RunContext.
+import { withUploadName } from '../../../../../src/fill/uploadName';
 import { mergeFrameReports, type FramePart } from '../../../../../src/background/merge';
 import type { FileData } from '../../../../../src/drivers/types';
+import type { TypedValue } from '../../../../../src/editor/typed';
 import type { FrameNeeds } from '../../../../../src/engine/fieldDeps';
 import type { FieldReport, FillReport } from '../../../../../src/engine/types';
 import { countOutcomes } from '../../../../../src/fill/report';
 import type { AnswerTemplates, Resume } from '../../../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../../../src/schema/sensitive';
-import { encode, PROTOCOL_VERSION, type AppCommandInput } from '../../../../bridge/protocol';
+import { encode, MAX_REPORT_ROWS, PROTOCOL_VERSION, type AppCommandInput } from '../../../../bridge/protocol';
 import type { FileInfo } from '../../store/fileStore';
 import { LARGE_NEEDS } from './constants';
 import { ownSite, siteHost } from './frameSites';
@@ -118,7 +120,7 @@ const v = PROTOCOL_VERSION as 1;
 /** Runs to the end (done, failed or idle after a refused large hand-over). Never throws. */
 export async function executeRun(
   ctx: RunContext,
-  pick: { resume: Resume; sample: boolean; fallback: boolean; sensitiveFields?: SensitiveFieldMode; answerTemplates?: AnswerTemplates },
+  pick: { resume: Resume; sample: boolean; fallback: boolean; sensitiveFields?: SensitiveFieldMode; answerTemplates?: AnswerTemplates; uploadFileName?: string },
 ): Promise<void> {
   const sensitive = {
     ...(pick.sensitiveFields === 'fill' ? { sensitiveFields: 'fill' as const } : {}),
@@ -203,6 +205,7 @@ export async function executeRun(
         fileInfos[id] = loaded.info;
       }
     }
+    Object.assign(files, withUploadName(files, pick.resume, pick.uploadFileName));
     if (!alive()) return;
     // The decision above was about the frame's origin then. A frame that left (bye) or came back as another document
     // since gets nothing; the page side also refuses a fill whose origin is not its own (it may not have said bye).
@@ -315,7 +318,9 @@ export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { 
   const live = ctx.frames().find((f) => f.frame === frame);
   // The draft holds resume text: it goes only to the document of the site the fill went to.
   const origin = run.origins[frame];
-  if (colon < 0 || !row || row.note !== 'draft' || !live || !origin || live.origin !== origin) return 'gone';
+  // Besides a draft, a saved answer may go into a box the fill had nothing for. Only a draft can be taken back alone.
+  const open = row?.note === 'draft' || ('text' in change && !row?.note && (row?.outcome === 'unmatched' || row?.outcome === 'no_data'));
+  if (colon < 0 || !row || !open || !live || !origin || live.origin !== origin) return 'gone';
   const generation = ctx.generation();
   const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, origin, ...change }), ctx.timeouts.undo);
   const now = ctx.getRun();
@@ -326,6 +331,26 @@ export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { 
   const fields = now.report.fields.map((f) => ((f.frameId ?? 0) === frame && f.fieldId === fieldId ? updated : f));
   ctx.setRun({ ...now, report: { ...now.report, fields, counts: countOutcomes(fields) } });
   return 'ok';
+}
+
+/** What these boxes hold now, asked of the frames the fill went to, while their documents are still the same. */
+export async function executeRead(ctx: RunContext, fields: readonly { frameId: number; fieldId: string }[]): Promise<TypedValue[] | null> {
+  const run = ctx.getRun();
+  if (run.phase !== 'done') return null;
+  const generation = ctx.generation();
+  const frames = new Map<number, string[]>();
+  for (const f of fields.slice(0, MAX_REPORT_ROWS)) frames.set(f.frameId, [...(frames.get(f.frameId) ?? []), f.fieldId]);
+  const answers = await Promise.all(
+    [...frames].map(async ([frame, fieldIds]) => {
+      const origin = run.origins[frame];
+      if (!origin || ctx.frames().find((f) => f.frame === frame)?.origin !== origin) return null;
+      const answer = await askFrame(ctx, frame, generation, 'read', (reqId) => ({ v, kind: 'read', reqId, origin, fieldIds }), ctx.timeouts.needs);
+      if (answer?.kind !== 'values') return null;
+      return answer.values.flatMap((x) => (fieldIds.includes(x.fieldId) ? [{ frameId: frame, fieldId: x.fieldId, value: x.value }] : []));
+    }),
+  );
+  if (ctx.generation() !== generation || answers.every((a) => a === null)) return null;
+  return answers.flatMap((a) => a ?? []);
 }
 
 /** One undo per run at a time: a second tap while the first is on its way waits for that one instead of sending again. */

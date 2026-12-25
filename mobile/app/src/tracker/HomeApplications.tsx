@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Icon } from '../Icon';
 import { useMT } from '../i18n';
 import type { AppState, ApplicationRecord } from '../store/appStateStore';
+import { Agenda, eventAgenda } from './Agenda';
 import { ApplicationRow } from './ApplicationRow';
 import { defaultTimeZone } from './model/dates';
 import { homeSections } from './model/filters';
@@ -50,6 +51,14 @@ export function HomeApplications({ appState, onOpenDetail, onOpenPage, onShowAll
 
   return (
     <div className="rt-home">
+      {eventAgenda(appState.applications, at, zone).length > 0 ? (
+        <section className="rt-home__section" aria-labelledby={`${ids}-next`}>
+          <h2 id={`${ids}-next`}>
+            <span>{t('tracker.agenda.title')}</span>
+          </h2>
+          <Agenda records={appState.applications} max={3} now={at} timeZone={zone} onOpenDetail={onOpenDetail} />
+        </section>
+      ) : null}
       {section('due', t('m.home.deadlines'), 'calendar-event', dueSoon)}
       {section('progress', t('m.home.inProgress'), null, inProgress)}
       <button type="button" className="m-button m-button--text rt-link" onClick={onShowAll}>

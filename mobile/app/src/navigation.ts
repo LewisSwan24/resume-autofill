@@ -58,6 +58,8 @@ export interface TrackerNav {
   filter: StatusFilter;
   query: string;
   sort: TrackerSort;
+  /** An invitation shared to the app, waiting for the list to open it. */
+  invitation?: string | undefined;
 }
 
 export interface NavState {
@@ -100,6 +102,7 @@ export type NavAction =
   | { type: 'showBrowser' }
   | { type: 'closeBrowser' }
   | { type: 'openApplication'; id: string }
+  | { type: 'invitation'; text: string }
   | { type: 'closeApplication' }
   | { type: 'tracker'; patch: Partial<Omit<TrackerNav, 'applicationId'>> }
   | { type: 'pasteFocus' }
@@ -153,6 +156,8 @@ export function navReduce(state: NavState, action: NavAction): NavState {
       return state.browser.returnTo === 'tracker' ? { ...state, tab: 'applications', browser: null } : { ...state, browser: null };
     case 'openApplication':
       return { ...state, tab: 'applications', tracker: { ...state.tracker, applicationId: action.id } };
+    case 'invitation':
+      return { ...state, tab: 'applications', tracker: { ...state.tracker, applicationId: null, invitation: action.text } };
     case 'closeApplication':
       return state.tracker.applicationId ? { ...state, tracker: { ...state.tracker, applicationId: null } } : state;
     case 'tracker':

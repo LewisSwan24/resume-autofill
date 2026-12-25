@@ -2,6 +2,9 @@
 // native page WebView sits exactly over the empty .m-br__viewport, whose top and bottom insets are measured and sent
 // to the session whenever they move by a pixel or more. Nothing drawn inside that rect is visible while the page
 // shows, so sheets dock below it and toasts sit above the toolbar. The FAB is native (useNativeFab).
+import type { SentRow } from '../../../../src/tracker/schema';
+import { SendCheck } from '../../../../src/ui/SendCheck';
+import { KeepSent } from './KeepSent';
 import './browser.css';
 import {
   useCallback,
@@ -41,7 +44,12 @@ import { sampleFor } from './model/sampleResume';
 import type { Insets, NativeTheme } from './native';
 import { PageErrorView } from './PageErrorView';
 import type { BrowserRolePlugin } from '../native/browserRole';
+import { JobSheet, type JobActions } from './JobSheet';
 import { PageInfoSheet } from './PageInfoSheet';
+import { keepAnswer, usedAnswer, type SavedAnswer } from '../../../../src/library';
+import type { TypedRow } from '../../../../src/editor/typed';
+import { guessCompany } from '../tracker/model/guessCompany';
+import { KeepTyped } from './KeepTyped';
 import { ReportSheet, type ReportAdvance } from './ReportSheet';
 import { ResumeChoiceSheet, type ResumePick } from './ResumeChoiceSheet';
 import { onSchemeChange, resolveTheme } from './themeColors';
@@ -61,6 +69,12 @@ export interface BrowserScreenProps {
   files: Pick<FileStore, 'info'>;
   /** The default fill language (设置), for the resume chip and the fallback note. */
   fillLanguage?: FillLanguage;
+  /** profile.answerLibrary changed from the report: an answer kept or used. */
+  onAnswerLibrary?: ((list: SavedAnswer[]) => void) | undefined;
+  /** What the person typed into the page and ticked to keep. */
+  onKeepTyped?: ((rows: readonly TypedRow[], resumeId: string, company: string) => void) | undefined;
+  /** Keeps the answers of this page with the application it belongs to. */
+  onKeepSent?: ((rows: readonly SentRow[]) => Promise<boolean>) | undefined;
   handleRef?: Ref<BrowserScreenHandle | null>;
   onClose: () => void;
   /** 「去填简历」: hide the page and show the 简历 tab. */
@@ -77,9 +91,11 @@ export interface BrowserScreenProps {
   /** settings.sensitiveFields, and a change from a held-back row's 「改设置」. */
   sensitiveFields?: SensitiveFieldMode;
   onSensitiveFields?: (mode: SensitiveFieldMode) => void;
+  /** What the job sheet may keep and make; absent without a profile. */
+  jobActions?: JobActions;
 }
 
-type LocalSheet = 'report' | 'resume' | 'pageInfo' | 'advance' | 'sensitive' | null;
+type LocalSheet = 'report' | 'resume' | 'pageInfo' | 'advance' | 'sensitive' | 'job' | null;
 
 /** Sessions already started: the screen remounts when the page comes back from the 简历 tab. */
 const started = new WeakSet<object>();
@@ -105,10 +121,14 @@ export function BrowserScreen({
   onGoToResume,
   browserRole = null,
   onKeyboardSetup,
+  onAnswerLibrary,
+  onKeepTyped,
+  onKeepSent,
   advanceSites = [],
   onAdvanceSite,
   sensitiveFields = 'remind',
   onSensitiveFields,
+  jobActions,
 }: BrowserScreenProps) {
   const t = useMT();
   const { session, state, native } = open;
@@ -416,6 +436,22 @@ export function BrowserScreen({
     [session, say, t],
   );
 
+  const pageCompany = guessCompany(state.title ?? undefined, state.url);
+  const savedAnswers = profile?.answerLibrary;
+  const reportLibrary = useMemo(
+    () =>
+      onAnswerLibrary
+        ? {
+            list: savedAnswers ?? [],
+            company: pageCompany,
+            onUsed: (id: string) => onAnswerLibrary(usedAnswer(savedAnswers ?? [], id)),
+            onKeep: (question: string, answer: string) =>
+              onAnswerLibrary(keepAnswer(savedAnswers ?? [], { question, answer, company: pageCompany && answer.toLowerCase().includes(pageCompany.toLowerCase()) ? pageCompany : '' })),
+          }
+        : undefined,
+    [onAnswerLibrary, savedAnswers, pageCompany],
+  );
+
   const reportModel = useMemo(() => {
     if (run.phase !== 'done') return null;
     return buildReportModel({
@@ -580,6 +616,47 @@ export function BrowserScreen({
             onFillOne={fillResume.sample ? undefined : (row) => void fillOne(row)}
             onWriteDraft={(row, text) => writeDraft(row, text)}
             onTakeBackDraft={(row) => void writeDraft(row, null)}
+            library={fillResume.sample ? undefined : reportLibrary}
+            keepTyped={
+              onKeepTyped && profile && run.phase === 'done' && !run.undo && fillResume.pick?.kind === 'profile' ? (
+                <KeepTyped
+                  key={run.runId}
+                  fields={run.report.fields}
+                  profile={profile}
+                  resumeId={fillResume.pick.resumeId}
+                  url={state.url}
+                  read={(fields) => session.readTyped(fields)}
+                  onKeep={(rows) => {
+                    onKeepTyped(rows, fillResume.pick?.kind === 'profile' ? fillResume.pick.resumeId : '', pageCompany);
+                    say({ text: t('typed.saved', { n: rows.length }) });
+                  }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
+            keepSent={
+              onKeepSent && run.phase === 'done' && !run.undo && !run.sample ? (
+                <KeepSent key={`sent:${run.runId}`} fields={run.report.fields} read={(fields) => session.readTyped(fields)} onKeep={onKeepSent} onSay={(text) => say({ text })} />
+              ) : undefined
+            }
+            sendCheck={
+              jobActions && run.phase === 'done' && !run.undo && !run.sample ? (
+                <SendCheck
+                  key={`check:${run.runId}`}
+                  check={() => session.checkPage()}
+                  focus={async (frame, id) => {
+                    const ok = await session.focusChecked(frame, id);
+                    if (ok) setSheet(null);
+                    return ok;
+                  }}
+                  resume={fillResume.sample ? null : fillResume.resume}
+                  company={pageCompany}
+                  records={jobActions.records}
+                  classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-job__earlier', link: 'm-button m-button--text', button: 'm-button m-button--wide', row: 'm-br-cta' }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
             onChangeSensitive={onSensitiveFields ? () => setSheet('sensitive') : undefined}
             onGoToResume={fillResume.sample ? undefined : onGoToResume}
           />
@@ -623,8 +700,22 @@ export function BrowserScreen({
               setSheet(null);
               session.reloadOrStop();
             }}
+            onJob={jobActions && !demo ? () => setSheet('job') : undefined}
             onClose={() => setSheet(null)}
           />
+          {jobActions && !demo ? (
+            <JobSheet
+              open={localShown === 'job'}
+              read={() => session.readJob()}
+              resume={fillResume.sample ? null : fillResume.resume}
+              {...(profile ? { resumes: profile.resumes } : {})}
+              onChooseResume={(resumeId) => session.choose({ kind: 'profile', resumeId })}
+              actions={jobActions}
+              onSay={(text) => say({ text })}
+              onTailored={(resumeId) => session.choose({ kind: 'profile', resumeId })}
+              onClose={() => setSheet(null)}
+            />
+          ) : null}
           <ExplainSheet
             explain={shownExplain}
             onClose={() => setExplain(null)}
@@ -727,6 +818,7 @@ export function BrowserScreen({
               onReport={() => setSheet('report')}
               dockedFill={docked}
               onFill={() => void fill()}
+              onJob={jobActions && !demo ? () => setSheet('job') : undefined}
             />
           )}
         </div>

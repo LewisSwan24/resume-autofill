@@ -6,6 +6,7 @@ import { Icon } from '../Icon';
 import { useMT } from '../i18n';
 import type { ApplicationRecord, ApplicationStatus, Deadline } from '../store/appStateStore';
 import { IconButton } from '../ui';
+import { dayWord, eventAgenda } from './Agenda';
 import { deadlineBadge } from './model/dates';
 import { displayName } from './model/records';
 import './tracker.css';
@@ -41,16 +42,26 @@ export function ApplicationRow({ record, now, timeZone, onOpenDetail, onOpenPage
   const name = displayName(record);
   const second = record.position ? `${record.position} · ${record.host}` : record.host;
   const last = record.history[0];
+  const next = eventAgenda([record], now, timeZone).find((i) => !i.past);
   return (
     <li className="rt-row">
       <button type="button" className="rt-row__open" onClick={() => onOpenDetail(record.id)}>
         <span className="rt-row__head">
-          <span className="rt-row__name">{name}</span>
+          <span className="rt-row__name">
+            {record.star ? <><Icon name="star-fill" label={t('mark.starred')} /> </> : null}{name}
+          </span>
           <StatusTag status={record.status} />
         </span>
         <span className="rt-row__line">{second}</span>
+        {record.tags?.length ? <span className="rt-row__line">{record.tags.join(' · ')}</span> : null}
         <span className="rt-row__meta">
-          {record.deadline ? <DeadlineBadge deadline={record.deadline} status={record.status} now={now} timeZone={timeZone} /> : null}
+          {next ? (
+            <span className={`rt-badge${next.days <= 1 ? ' rt-badge--today' : ''}`}>
+              {next.title || t(`tracker.kind.${next.kind}`)} {dayWord(t, next.days)}
+              {next.time ? ` ${next.time}` : ''}
+            </span>
+          ) : null}
+          {record.deadline && !(next && record.status !== 'wish' && record.status !== 'filling') ? <DeadlineBadge deadline={record.deadline} status={record.status} now={now} timeZone={timeZone} /> : null}
           <span>{last ? t('m.apps.lastFill', { when: relativeTime(last.at, now, language) }) : t('m.apps.neverFilled')}</span>
         </span>
       </button>

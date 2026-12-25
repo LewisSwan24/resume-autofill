@@ -1,6 +1,9 @@
 // Where an incoming link goes and whether it may run now or must wait. Pure.
 import { DEMO_ORIGIN } from '../browser/model/constants';
 import { cleanTitle, parseApplicationLink, parseApplicationLinks, type ParsedLink } from '../home/pasteLink';
+import { readJobList } from '../../../../src/answers/jobList';
+import { hasRecordCode } from '../../../../src/tracker/recordCode';
+import { soundsLikeInvitation } from '../../../../src/tracker/invitation';
 import type { IncomingLinkEvent } from './events';
 
 /** A checked http(s) link ready to open. */
@@ -15,8 +18,11 @@ export type SayKey = 'm.in.noLink' | 'm.in.tooLong' | 'm.paste.err.unsupported_s
 
 export type IncomingRoute =
   | { do: 'open'; link: FoundLink; source: 'view' | 'share' }
-  | { do: 'choose'; links: FoundLink[]; more: number }
+  /** `jobs`: the text, when it is a list of jobs that can all be added. */
+  | { do: 'choose'; links: FoundLink[]; more: number; jobs?: string }
   | { do: 'demo' }
+  /** An invitation to an interview or a test, or an application from another device, for the list of applications. */
+  | { do: 'invite'; text: string }
   | { do: 'paste' }
   | { do: 'application'; recordId: string; open: 'detail' | 'page'; from?: 'reminder' }
   | { do: 'missing' }
@@ -52,7 +58,7 @@ function errorKey(code: Extract<ParsedLink, { ok: false }>['code']): SayKey {
   return 'm.paste.err.invalid';
 }
 
-export function routeIncoming(e: IncomingLinkEvent, ctx: { recordIds: ReadonlySet<string> }): IncomingRoute {
+export function routeIncoming(e: IncomingLinkEvent, ctx: { recordIds: ReadonlySet<string>; today?: string }): IncomingRoute {
   switch (e.kind) {
     case 'view': {
       if (isDemo(e.url)) return { do: 'demo' };
@@ -66,6 +72,10 @@ export function routeIncoming(e: IncomingLinkEvent, ctx: { recordIds: ReadonlySe
       return { do: 'open', link, source: 'view' };
     }
     case 'text': {
+      // An application from the person's other device, which holds a link too.
+      if (ctx.today && hasRecordCode(e.text)) return { do: 'invite', text: e.text };
+      // Its one link is a meeting, not an application page. With no application kept there is nothing to put it on.
+      if (ctx.today && ctx.recordIds.size > 0 && soundsLikeInvitation(e.text, ctx.today)) return { do: 'invite', text: e.text };
       const links = parseApplicationLinks(e.text).map(toFoundLink);
       if (links.length === 0) return { do: 'say', key: e.cut ? 'm.in.tooLong' : 'm.in.noLink' };
       if (links.length === 1) {
@@ -73,7 +83,8 @@ export function routeIncoming(e: IncomingLinkEvent, ctx: { recordIds: ReadonlySe
         const title = link.title ?? (e.subject ? cleanTitle(e.subject) : undefined);
         return { do: 'open', link: title ? { ...link, title } : link, source: 'share' };
       }
-      return { do: 'choose', links: links.slice(0, CHOOSE_MAX), more: Math.max(0, links.length - CHOOSE_MAX) };
+      const jobs = ctx.today && readJobList(e.text, ctx.today) ? { jobs: e.text } : {};
+      return { do: 'choose', links: links.slice(0, CHOOSE_MAX), more: Math.max(0, links.length - CHOOSE_MAX), ...jobs };
     }
     case 'paste':
       return { do: 'paste' };
@@ -100,6 +111,8 @@ function columnOf(route: IncomingRoute): Column {
       return 'choose';
     case 'paste':
       return 'paste';
+    case 'invite':
+      return 'detail';
     case 'missing':
     case 'say':
       return 'say';

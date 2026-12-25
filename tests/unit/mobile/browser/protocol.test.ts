@@ -197,8 +197,8 @@ describe('decodeAppCommand', () => {
     expect(decodeAppCommand(JSON.stringify(bad))).toBeNull();
   });
 
-  it('drops a fill with 4 files', () => {
-    const bad = { ...(commands.fill as object), files: { a: file, b: file, c: file, d: file } };
+  it('drops a fill with 6 files', () => {
+    const bad = { ...(commands.fill as object), files: { a: file, b: file, c: file, d: file, e: file, f: file } };
     expect(decodeAppCommand(JSON.stringify(bad))).toBeNull();
   });
 

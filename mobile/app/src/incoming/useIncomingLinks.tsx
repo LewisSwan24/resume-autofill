@@ -3,6 +3,7 @@
 // the loaded app state. The choice sheet is shared with the clipboard card (choose()).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MessageParams } from '../../../../src/i18n';
+import { wallClock } from '../../../../src/tracker/events';
 import type { IncomingIntentPlugin } from '../native/incomingIntent';
 import { createIncomingLinkSource, type IncomingLinkEvent } from './events';
 import { LinkChoiceSheet } from './LinkChoiceSheet';
@@ -15,6 +16,10 @@ export interface IncomingActions {
   pasteFocus(): void;
   /** `from: 'reminder'`: opened from a deadline notification. */
   openApplication(id: string, open: 'detail' | 'page', from?: 'reminder'): void;
+  /** An invitation shared from another app. */
+  invite?(text: string): void;
+  /** A shared message with several jobs, to be added together. */
+  addJobs?(text: string): void;
   /** A shortcut for a record that no longer exists: Home and m.app.missing. */
   missing(): void;
   say(key: string, params?: MessageParams): void;
@@ -32,6 +37,7 @@ interface Choice {
   links: FoundLink[];
   more: number;
   source: 'share' | 'clipboard';
+  jobs?: string;
 }
 
 interface Waiting {
@@ -59,7 +65,7 @@ export function useIncomingLinks(o: UseIncomingLinksOptions): { element: ReactNo
         } else act.openLink(route.link, route.source);
         return;
       case 'choose':
-        setChoice({ links: route.links, more: route.more, source: 'share' });
+        setChoice({ links: route.links, more: route.more, source: 'share', ...(route.jobs ? { jobs: route.jobs } : {}) });
         return;
       case 'demo':
         act.openDemo();
@@ -70,6 +76,9 @@ export function useIncomingLinks(o: UseIncomingLinksOptions): { element: ReactNo
       case 'application':
         if (route.from) act.openApplication(route.recordId, route.open, route.from);
         else act.openApplication(route.recordId, route.open);
+        return;
+      case 'invite':
+        act.invite?.(route.text);
         return;
       case 'missing':
         act.missing();
@@ -87,7 +96,7 @@ export function useIncomingLinks(o: UseIncomingLinksOptions): { element: ReactNo
     const { ready: isReady, importOpen: isImport, runActive: isRun, onboarding: isOnboarding, recordIds, act } = latest.current;
     const busy: BusyState = { ready: isReady, importOpen: isImport, runActive: isRun, onboarding: isOnboarding };
     if (!isReady) return; // record ids are not known yet: route later
-    const route = routeIncoming(slot.event, { recordIds });
+    const route = routeIncoming(slot.event, { recordIds, ...(act.invite ? { today: wallClock().slice(0, 10) } : {}) });
     const when = whenToRun(route, busy);
     if (when === 'wait') {
       const message = waitingMessage(route, busy);
@@ -126,6 +135,15 @@ export function useIncomingLinks(o: UseIncomingLinksOptions): { element: ReactNo
         more={choice?.more ?? 0}
         source={choice?.source ?? 'share'}
         knownKeys={knownKeys}
+        onAddAll={
+          choice?.jobs && latest.current.act.addJobs
+            ? () => {
+                const text = choice.jobs!;
+                setChoice(null);
+                latest.current.act.addJobs?.(text);
+              }
+            : undefined
+        }
         onPick={(link) => {
           const from = choice?.source ?? 'share';
           setChoice(null);

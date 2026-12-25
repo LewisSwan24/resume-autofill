@@ -1,9 +1,24 @@
 // One application: open the page, status, company, position, deadline, reminder, notes, fill history,
 // pin and delete. Text fields autosave 500 ms after the last keystroke, on blur, when the screen goes (back, tab
 // change) and when the app is paused. History shows counts only, never what was filled in.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { hasEnded } from '../../../../src/tracker/ending';
+import { EndingFields } from '../../../../src/ui/EndingFields';
+import { ViaFields } from '../../../../src/ui/ViaFields';
+import { CompanyLimit } from '../../../../src/ui/CompanyLimit';
+import { RecordQr } from '../../../../src/ui/RecordQr';
+import { JobAsks } from '../../../../src/ui/JobAsks';
+import type { AnswerValue } from '../../../../src/tailor/answerAsked';
+import { withTask } from '../../../../src/tracker/tasks';
+import { SentCopyView } from '../../../../src/ui/SentCopyView';
+import { EmailApply } from '../../../../src/ui/EmailApply';
+import { CriteriaCard, hasCriteria } from '../../../../src/ui/CriteriaCard';
+import { PackCard } from '../../../../src/ui/PackCard';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { resumeOfRecord } from '../../../../src/letters/recordResume';
 import { useLanguage } from '../../../../src/i18n';
+import type { SavedAnswer } from '../../../../src/library';
 import type { Profile } from '../../../../src/schema';
+import type { SaveDocument } from '../settings/ExportSheet';
 import { Notice } from '../dialogs';
 import { Icon } from '../Icon';
 import { useMT } from '../i18n';
@@ -12,8 +27,18 @@ import { LanguageTag } from '../ResumeSwitcher';
 import type { AppState, ApplicationRecord, ApplicationStatus, Deadline } from '../store/appStateStore';
 import { IconButton, Sheet, SheetAction, type ToastMessage } from '../ui';
 import { DeadlineSheet } from './DeadlineSheet';
+import { EventsSection } from './EventsSection';
+import { InterviewSection } from './InterviewSection';
+import { JobSection } from './JobSection';
+import { LetterSection } from './LetterSection';
+import { MessageSection } from './MessageSection';
+import { OfferSection } from './OfferSection';
+import { PeopleSection } from './PeopleSection';
+import { TasksSection } from './TasksSection';
+import { CompanySection } from './CompanySection';
+import { PageSection } from './PageSection';
 import { defaultTimeZone, formatDate, formatDateTime, localDate } from './model/dates';
-import { deleteRecord, displayName, editRecord, restoreRecord, setDeadline, setRemind, setStatus } from './model/records';
+import { deleteRecord, displayName, editRecord, restoreRecord, setDeadline, setEnding, setRemind, setSent, setStar, setStatus, setTags, setTasks, setVia } from './model/records';
 import { StatusPicker } from './StatusPicker';
 import { useNotificationPermission } from './useNotificationPermission';
 import './tracker.css';
@@ -28,9 +53,21 @@ export interface ApplicationDetailProps {
   reminders: RemindersPlugin | null;
   onBack: () => void;
   onOpenPage: (record: ApplicationRecord) => void;
+  /** Another record of the list. */
+  onOpenOther?: ((id: string) => void) | undefined;
+  /** The list of people, at those of one company. */
+  onPeople?: ((company: string) => void) | undefined;
   onMissing: () => void;
   onPin?: (record: ApplicationRecord) => void;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
+  /** The system's save dialog, for a letter as a Word file. */
+  saveDocument?: SaveDocument | undefined;
+  /** A stored attachment, for the files of an application saved together. */
+  readFile?: ((id: string) => Promise<{ info: { name: string; type: string }; bytes: Uint8Array } | null>) | undefined;
+  /** One answer about the applicant, for the resume. */
+  onAnswer?: ((resumeId: string, path: string, value: AnswerValue) => void) | undefined;
+  /** profile.answerLibrary changed: an answer to a common question was written here. */
+  onAnswerLibrary?: ((list: SavedAnswer[]) => void) | undefined;
   now?: () => number;
   timeZone?: string;
 }
@@ -60,8 +97,14 @@ function DetailBody({
   reminders,
   onBack,
   onOpenPage,
+  onOpenOther,
+  onPeople,
   onPin,
   showToast,
+  saveDocument,
+  readFile,
+  onAnswerLibrary,
+  onAnswer,
   now = Date.now,
   timeZone,
   onDeleted,
@@ -70,8 +113,11 @@ function DetailBody({
   const language = useLanguage();
   const ids = useId();
   const zone = timeZone ?? defaultTimeZone();
+  const [openedAt] = useState(() => now());
+  const ownResume = useMemo(() => (profile ? resumeOfRecord(profile, record) : null), [profile, record]);
   const permission = useNotificationPermission(reminders);
   const [draft, setDraft] = useState<Draft>({ company: record.company, position: record.position, notes: record.notes });
+  const [codeOpen, setCodeOpen] = useState(false);
   const [deadlineOpen, setDeadlineOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
@@ -258,6 +304,7 @@ function DetailBody({
           <h1 className="m-title">{name}</h1>
           {record.position ? <p className="rt-detail__position">{record.position}</p> : null}
         </div>
+        <IconButton icon={record.star ? 'star-fill' : 'star'} label={t(record.star ? 'mark.unstar' : 'mark.star')} onClick={() => void save((s) => setStar(s, record.id, !record.star, now()))} />
       </header>
 
       <button
@@ -371,6 +418,114 @@ function DetailBody({
         )}
       </section>
 
+      <EventsSection
+        record={record}
+        records={appState.applications}
+        save={save}
+        permission={permission}
+        onDenied={() => showToast({ text: t('m.perm.denied') })}
+        now={now}
+        timeZone={zone}
+      />
+
+      <JobSection record={record} save={save} now={now} />
+      <CompanyLimit records={appState.applications} company={record.company} text={record.job?.text ?? ''} except={record.id} now={openedAt} classes={{ box: 'rt-section', label: 'm-label', note: 'm-help' }} />
+      {record.job?.text && ownResume ? (
+        <details className="rt-section">
+          <summary className="rt-section__title">{t('m.asks.title')}</summary>
+          <JobAsks
+            text={record.job.text}
+            resume={ownResume}
+            today={localDate(now(), zone)}
+            classes={{ box: 'm-sheet-stack', label: 'm-label', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions', input: 'm-input' }}
+            onAnswer={onAnswer}
+            onTasks={(words) => {
+              void save((s) => setTasks(s, record.id, (tasks) => words.reduce((list, w) => withTask(list, w, crypto.randomUUID()), tasks ?? []), now()));
+              showToast({ text: t('asks.added') });
+            }}
+          />
+        </details>
+      ) : null}
+      {profile && profile.resumes.length > 0 ? (
+        <EmailApply
+          record={record}
+          profile={profile}
+          classes={{ box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
+          onSay={(text) => showToast({ text })}
+          onSent={record.status === 'wish' || record.status === 'filling' ? () => void changeStatus('submitted') : undefined}
+        />
+      ) : null}
+      {profile && profile.resumes.length > 0 ? (
+        <LetterSection record={record} records={appState.applications} profile={profile} save={save} saveDocument={saveDocument} showToast={showToast} now={now} timeZone={zone} />
+      ) : null}
+      {profile && profile.resumes.length > 0 && saveDocument && onAnswerLibrary && hasCriteria(record) ? (
+        <details className="rt-section">
+          <summary className="rt-section__title">{t('criteria.title')}</summary>
+          <CriteriaCard
+            record={record}
+            profile={profile}
+            onLibrary={onAnswerLibrary}
+            save={async (bytes, name) => (await saveDocument({ name, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes })) === 'saved'}
+            classes={{ box: 'm-sheet-stack', title: 'm-label', label: 'm-label', input: 'm-input', textarea: 'm-input m-textarea', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
+            onSay={(text) => showToast({ text })}
+          />
+        </details>
+      ) : null}
+      {profile && profile.resumes.length > 0 && saveDocument && readFile ? (
+        <details className="rt-section">
+          <summary className="rt-section__title">{t('pack.title')}</summary>
+          <PackCard
+            record={record}
+            profile={profile}
+            read={async (id) => {
+              const file = await readFile(id);
+              return file ? { name: file.info.name, type: file.info.type, bytes: file.bytes } : null;
+            }}
+            save={async (bytes, name) => (await saveDocument({ name, mimeType: 'application/zip', bytes })) === 'saved'}
+            classes={{ box: 'm-sheet-stack', label: 'm-sheet-text', button: 'm-button m-button--wide', note: 'm-help', row: 'm-row-actions' }}
+            onSay={(text) => showToast({ text })}
+          />
+        </details>
+      ) : null}
+      {profile && profile.resumes.length > 0 ? (
+        <InterviewSection save={save} record={record} records={appState.applications} profile={profile} onLibrary={onAnswerLibrary} showToast={showToast} now={now} timeZone={zone} />
+      ) : null}
+
+      <div className="m-field">
+        <label className="m-label" htmlFor={`${ids}-tags`}>
+          {t('mark.tags')}
+        </label>
+        <input
+          id={`${ids}-tags`}
+          key={(record.tags ?? []).join('|')}
+          className="m-input"
+          defaultValue={(record.tags ?? []).join('，')}
+          aria-describedby={`${ids}-tags-help`}
+          onBlur={(e) => {
+            const tags = e.target.value.split(/[,，、;；]/);
+            if (tags.map((x) => x.trim()).filter(Boolean).join('|') !== (record.tags ?? []).join('|')) void save((s) => setTags(s, record.id, tags, now()));
+          }}
+        />
+        <p id={`${ids}-tags-help`} className="m-help">
+          {t('mark.tagsHelp')}
+        </p>
+      </div>
+      {onOpenOther && onPeople ? <CompanySection record={record} all={appState.applications} onOpen={onOpenOther} onPeople={onPeople} /> : null}
+      <TasksSection record={record} save={save} now={now} />
+      <PeopleSection record={record} save={save} now={now} />
+      <details className="rt-section">
+        <summary className="rt-section__title">{t('via.title')}</summary>
+        <ViaFields key={record.id} via={record.via} jobText={record.job?.text} classes={{ button: 'm-button m-button--small', box: 'm-sheet-stack', field: 'm-field', label: 'm-label', input: 'm-input', note: 'm-help' }} onChange={(via) => void save((s) => setVia(s, record.id, via, now()))} />
+      </details>
+      {hasEnded(record) && record.outcome !== 'offer' ? (
+        <details className="rt-section" open={record.ending !== undefined || undefined}>
+          <summary className="rt-section__title">{t('ending.title')}</summary>
+          <EndingFields key={record.id} record={record} classes={{ box: 'm-sheet-stack', field: 'm-field', label: 'm-label', input: 'm-input', area: 'm-input m-textarea', note: 'm-help', choices: 'm-field m-slot', choice: 'm-check' }} onChange={(ending) => void save((s) => setEnding(s, record.id, ending, now()))} />
+        </details>
+      ) : null}
+      <OfferSection record={record} notice={ownResume?.jobIntention.noticePeriod ?? ''} save={save} now={now} />
+      {profile ? <MessageSection record={record} records={appState.applications} profile={profile} showToast={showToast} now={now} timeZone={zone} /> : null}
+
       <div className="m-field">
         <label className="m-label" htmlFor={`${ids}-notes`}>
           {t('m.app.notes')}
@@ -385,6 +540,27 @@ function DetailBody({
           onBlur={flush}
         />
       </div>
+
+      {record.sent ? (
+        <details className="rt-section">
+          <summary className="rt-section__title">{t('sentCopy.title')}</summary>
+          <SentCopyView
+            copy={record.sent}
+            classes={{ box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
+            onSay={(text) => showToast({ text })}
+            onForget={() => {
+              const before = record.sent ?? null;
+              void save((s) => setSent(s, record.id, () => null, now()));
+              showToast({ text: t('sentCopy.forgot'), action: { label: t('options.undo'), onClick: () => void save((s) => setSent(s, record.id, () => before, now())) } });
+            }}
+          />
+        </details>
+      ) : null}
+      <details className="rt-section" onToggle={(e) => setCodeOpen(e.currentTarget.open)}>
+        <summary className="rt-section__title">{t('rec.toOther')}</summary>
+        {codeOpen ? <RecordQr record={record} classes={{ box: 'm-sheet-stack', button: 'm-button m-button--wide', note: 'm-help', check: 'm-check' }} onSay={(text) => showToast({ text })} /> : null}
+      </details>
+      <PageSection record={record} saveDocument={saveDocument} showToast={showToast} />
 
       <section className="rt-section" aria-labelledby={`${ids}-history`}>
         <h2 id={`${ids}-history`} className="rt-section__title">

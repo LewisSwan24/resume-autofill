@@ -7,6 +7,7 @@ import { MODULES, getByPath, type FieldMeta, type ModuleName } from '../../../..
 import type { FieldKey } from '../../../../src/engine/types';
 import { domainFor, entryFieldText, optionLabel, resolveValue } from '../../../../src/engine/values';
 import type { Language } from '../../../../src/i18n';
+import type { SavedAnswer } from '../../../../src/library/schema';
 import type { Locale, Profile, Region, Resume } from '../../../../src/schema';
 import { getFieldKeyDef } from '../../../../src/schema/fieldKeys';
 import { endLike } from '../../../../src/schema/optionalDay';
@@ -228,10 +229,10 @@ function basicsGroup(ui: Language, r: Resume): DraftSection[] {
     r,
     'basics',
     [
-      ['salutation'], ['familyName', ['name']], ['givenName', ['name']], ['middleName', ['name']], ['englishName', ['name']],
+      ['salutation'], ['familyName', ['name']], ['givenName', ['name']], ['middleName', ['name']], ['englishName', ['name']], ['familyNamePinyin', ['name']], ['givenNamePinyin', ['name']],
       ['preferredName', ['name']], ['pronouns'],
       ['gender'], ['birthDate', ['date']], ['nationality'], ['ethnicity'], ['politicalStatus'], ['partyJoinDate', ['date']],
-      ['maritalStatus'], ['height', ['number']], ['weight', ['number']], ['nativePlace', ['address']], ['studentOrigin', ['address']],
+      ['maritalStatus'], ['height', ['number']], ['weight', ['number']], ['nativePlace', ['address']], ['birthPlace', ['address']], ['studentOrigin', ['address']],
       ['household', ['address']], ['currentLocation', ['address']],
     ],
     items,
@@ -277,16 +278,30 @@ function skillsGroup(ui: Language, r: Resume): DraftSection[] {
     }
   };
   listed('languages', r.languages, [['language'], ['proficiency'], ['certificate'], ['score', ['number']]], 'language');
+  listed('papers', r.papers, [['title'], ['venue'], ['date', ['date']], ['authorship'], ['number'], ['link']], 'title');
+  listed('training', r.training, [['name'], ['organization'], ['startDate', ['date']], ['endDate', ['date']], ['certificate'], ['description']], 'name');
   listed('certificates', r.certificates, [['name'], ['date', ['date']], ['issuer'], ['number']], 'name');
   return out;
 }
 
-function aboutGroup(ui: Language, r: Resume): DraftSection[] {
+/** Saved answers on the keyboard: general ones, in the resume's language, those used or changed last first. */
+const LIBRARY_ON_KEYBOARD = 40;
+function libraryFor(r: Resume, library: readonly SavedAnswer[]): SavedAnswer[] {
+  const zh = langOf(r) === 'zh';
+  return library
+    .filter((a) => a.company === '' && /\p{Script=Han}/u.test(a.answer) === zh)
+    .sort((a, b) => (b.usedAt ?? b.updatedAt) - (a.usedAt ?? a.updatedAt))
+    .slice(0, LIBRARY_ON_KEYBOARD);
+}
+
+function aboutGroup(ui: Language, r: Resume, library: readonly SavedAnswer[]): DraftSection[] {
   const out: DraftSection[] = [];
   const intro = objectItems(ui, r, 'about', [['selfIntroduction'], ['hobbies']]);
   if (intro.length > 0) out.push({ title: null, a11y: null, items: intro });
   let n = 0;
-  for (const a of r.customAnswers) {
+  const own = r.customAnswers;
+  const asked = new Set(own.map((a) => a.question.trim()));
+  for (const a of [...own, ...libraryFor(r, library).filter((x) => !asked.has(x.question.trim()))]) {
     const items: Draft[] = [];
     push(items, 'answer', mt(ui, 'm.kb.item.answer'), a.answer);
     if (items.length === 0) continue;
@@ -326,7 +341,7 @@ function otherGroup(ui: Language, r: Resume): DraftSection[] {
   return out;
 }
 
-function groupSections(id: KeyboardGroupId, ui: Language, r: Resume): DraftSection[] {
+function groupSections(id: KeyboardGroupId, ui: Language, r: Resume, library: readonly SavedAnswer[]): DraftSection[] {
   switch (id) {
     case 'basics':
       return basicsGroup(ui, r);
@@ -338,7 +353,7 @@ function groupSections(id: KeyboardGroupId, ui: Language, r: Resume): DraftSecti
         r.education,
         [
           ['school', ['school']], ['schoolEn', ['school']], ['major', ['major']], ['minor', ['major']], ['department'], ['degree'],
-          ['educationType'], ...DATED, ['gpa', ['number']], ['gpaScale', ['number']], ['ranking'], ['courses'], ['thesis'], ['honors'],
+          ['educationType'], ...DATED, ['gpa', ['number']], ['gpaScale', ['number']], ['averageMark', ['number']], ['ranking'], ['courses'], ['thesis'], ['honors'],
           ['country', ['address']], ['city', ['address']],
         ],
         (e) => str(e.school) || str(e.schoolEn) || (str(e.degree) ? entryValue(r, 'education', 'degree', e) : ''),
@@ -360,6 +375,7 @@ function groupSections(id: KeyboardGroupId, ui: Language, r: Resume): DraftSecti
         ['positions', ['position']], ['cities', ['address']], ['industry'], ['employmentType'], ['salaryMin', ['number']], ['salaryMax', ['number']],
         ['salaryCurrency'], ['salaryPeriod'], ['availableFrom', ['date']], ['noticePeriod'], ['howDidYouHear'],
       ]);
+      push(items, 'week', mt(ui, 'week.title'), derivedValue('jobIntention.week', r));
       return [{ title: null, a11y: null, items }];
     }
     case 'links': {
@@ -367,7 +383,7 @@ function groupSections(id: KeyboardGroupId, ui: Language, r: Resume): DraftSecti
       return [{ title: null, a11y: null, items }];
     }
     case 'about':
-      return aboutGroup(ui, r);
+      return aboutGroup(ui, r, library);
     case 'other':
       return otherGroup(ui, r);
   }
@@ -393,9 +409,9 @@ function limitItems(groups: { id: KeyboardGroupId; sections: DraftSection[] }[])
   }
 }
 
-function buildGroups(r: Resume, ui: Language, hidden: ReadonlySet<KeyboardGroupId>): KbGroup[] {
+function buildGroups(r: Resume, ui: Language, hidden: ReadonlySet<KeyboardGroupId>, library: readonly SavedAnswer[]): KbGroup[] {
   const drafts = KEYBOARD_GROUP_IDS.filter((id) => !hidden.has(id))
-    .map((id) => ({ id, sections: groupSections(id, ui, r).filter((s) => s.items.length > 0) }))
+    .map((id) => ({ id, sections: groupSections(id, ui, r, library).filter((s) => s.items.length > 0) }))
     .filter((g) => g.sections.length > 0);
   limitItems(drafts);
   return drafts
@@ -463,13 +479,30 @@ const utf8Length = (text: string) => new TextEncoder().encode(text).length;
 
 /** Null when no resume has a single item left (the caller clears the keyboard file). Throws KeyboardDataTooLarge
  *  when even the default resume and its counterpart are over KB_LIMITS.jsonBytes. */
-export function buildKeyboardData(
+export function buildKeyboardData(profile: Profile, o: { language: Language; fillLanguage: FillLanguage; hidden: readonly KeyboardGroupId[] }): KeyboardData | null {
+  const library = profile.answerLibrary ?? [];
+  if (library.length === 0) return buildFrom(profile, o, []);
+  const full = (() => {
+    try {
+      return buildFrom(profile, o, library);
+    } catch (error) {
+      if (error instanceof KeyboardDataTooLarge) return null;
+      throw error;
+    }
+  })();
+  // The resumes come first: when the saved answers push one of them out, the answers stay off the keyboard.
+  const plain = buildFrom(profile, o, []);
+  return full && (!plain || full.resumes.length >= plain.resumes.length) ? full : plain;
+}
+
+function buildFrom(
   profile: Profile,
   o: { language: Language; fillLanguage: FillLanguage; hidden: readonly KeyboardGroupId[] },
+  library: readonly SavedAnswer[],
 ): KeyboardData | null {
   const ui = o.language;
   const hidden = new Set(o.hidden);
-  const kept: Kept[] = profile.resumes.map((resume) => ({ resume, groups: buildGroups(resume, ui, hidden) })).filter((k) => k.groups.length > 0);
+  const kept: Kept[] = profile.resumes.map((resume) => ({ resume, groups: buildGroups(resume, ui, hidden, library) })).filter((k) => k.groups.length > 0);
   if (kept.length === 0) return null;
 
   const fill = resolveFillResume(profile, o.fillLanguage)?.resume;

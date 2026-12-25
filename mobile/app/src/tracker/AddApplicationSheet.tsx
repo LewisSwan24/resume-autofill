@@ -6,12 +6,18 @@ import { Icon } from '../Icon';
 import { useMT } from '../i18n';
 import type { AppState } from '../store/appStateStore';
 import { Sheet, type ToastMessage } from '../ui';
-import { addManual } from './model/records';
+import type { JobPost } from '../../../../src/answers/jobPost';
+import { readFileText } from '../resumeImport/readFileText';
+import { JobPostPaste } from '../../../../src/ui/JobPostPaste';
+import { defaultTimeZone, localDate } from './model/dates';
+import { addManual, keepJob } from './model/records';
 import './tracker.css';
 
 export interface AddApplicationSheetProps {
   open: boolean;
   onClose: () => void;
+  /** The pasted text holds several jobs, and all of them are wanted. */
+  onSeveral?: (text: string) => void;
   appState: AppState;
   updateAppState: (change: (s: AppState) => AppState) => Promise<boolean>;
   onOpenDetail: (id: string) => void;
@@ -28,7 +34,7 @@ export function AddApplicationSheet(props: AddApplicationSheetProps) {
   );
 }
 
-function AddBody({ onClose, appState, updateAppState, onOpenDetail, showToast, now }: AddApplicationSheetProps) {
+function AddBody({ onClose, onSeveral, appState, updateAppState, onOpenDetail, showToast, now }: AddApplicationSheetProps) {
   const t = useMT();
   const ids = useId();
   const [link, setLink] = useState('');
@@ -36,6 +42,8 @@ function AddBody({ onClose, appState, updateAppState, onOpenDetail, showToast, n
   const [position, setPosition] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The message the record is made from, if one was pasted. */
+  const [post, setPost] = useState<JobPost | null>(null);
 
   const save = async () => {
     if (busy) return;
@@ -59,7 +67,8 @@ function AddBody({ onClose, appState, updateAppState, onOpenDetail, showToast, n
     const ok = await updateAppState((s) => {
       const r = addManual(s, page, at, () => planned.id);
       id = r.id;
-      return r.state;
+      if (!post) return r.state;
+      return keepJob(r.state, { url: page.url, company, position, city: post.city, salary: post.salary, text: post.text, ...(post.deadline ? { deadline: post.deadline } : {}) }, at).state;
     });
     setBusy(false);
     if (!ok) {
@@ -79,6 +88,22 @@ function AddBody({ onClose, appState, updateAppState, onOpenDetail, showToast, n
         void save();
       }}
     >
+      <JobPostPaste
+        readFile={readFileText}
+        today={localDate(now(), defaultTimeZone())}
+        classes={{ box: 'm-field', label: 'm-label', input: 'm-input m-textarea', note: 'm-help', button: 'm-button m-button--small' }}
+        {...(onSeveral ? { onSeveral } : {})}
+        onRead={(read) => {
+          setPost(read);
+          if (!read) return;
+          if (read.url) {
+            setLink(read.url);
+            setError(null);
+          }
+          if (read.company) setCompany(read.company);
+          if (read.position) setPosition(read.position);
+        }}
+      />
       <div className="m-field">
         <label className="m-label" htmlFor={`${ids}-link`}>
           {t('m.add.link')}

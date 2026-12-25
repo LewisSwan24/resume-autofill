@@ -1,15 +1,19 @@
 // Home (首页): the copied-link card when there is one, the resume used for filling, the paste-a-link box,
 // the sample form, and the applications sections (快截止了 / 正在填写). Opening a link goes through App's openLink,
 // which records it in the tracker; the sample form is never recorded. The old recent-pages list is no longer shown.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Locale, Profile } from '../../../../src/schema';
+import { entryNames, type WorkNote } from '../../../../src/editor/workNotes';
+import { wallClock } from '../../../../src/tracker/events';
+import { WorkNotes } from '../../../../src/ui/WorkNotes';
 import { DEMO_URL } from '../browser/model/constants';
 import { Icon } from '../Icon';
 import { useMT } from '../i18n';
 import type { FoundLink } from '../incoming/route';
 import type { BrowserOpen } from '../navigation';
 import type { AppState } from '../store/appStateStore';
-import type { ToastMessage } from '../ui';
+import { IconButton, type ToastMessage } from '../ui';
+import { FindSheet } from './FindSheet';
 import { PasteLinkCard, type PasteFocusRequest } from './PasteLinkCard';
 import { ResumeSummaryCard } from './ResumeSummaryCard';
 import type { JumpTarget } from './summary';
@@ -40,6 +44,10 @@ export interface HomeScreenProps {
   onPasteFocusDone?: () => void;
   /** The resume keyboard's setup screen, for the WeChat hint under the paste box; absent without the plugin. */
   onKeyboardSetup?: () => void;
+  /** profile.workNotes changed here. */
+  onNotes?: (notes: WorkNote[]) => void;
+  /** Opens one application's page. */
+  onOpenApplication?: (id: string) => void;
   now?: () => number;
 }
 
@@ -54,6 +62,7 @@ export function HomeScreen({
   onOpenSettings,
   onOpenBrowser,
   onOpenLink,
+  onNotes,
   showToast,
   clipboardCard,
   applications,
@@ -61,14 +70,17 @@ export function HomeScreen({
   readClipboard,
   onPasteFocusDone,
   onKeyboardSetup,
+  onOpenApplication,
 }: HomeScreenProps) {
   const t = useMT();
+  const [finding, setFinding] = useState(false);
   return (
     <>
       <header className="m-header">
         <h1 className="m-title" tabIndex={-1}>
           {t('m.home.title')}
         </h1>
+        {profile && onOpenApplication ? <IconButton icon="search" label={t('find.label')} onClick={() => setFinding(true)} /> : null}
       </header>
       {clipboardCard}
       <ResumeSummaryCard
@@ -81,6 +93,22 @@ export function HomeScreen({
         onImportResume={onImportResume}
         onOpenSettings={onOpenSettings}
       />
+      {profile && profile.resumes.length > 0 && onNotes ? (
+        <section className="m-card m-card--padded" aria-label={t('workNotes.title')}>
+          <WorkNotes
+            notes={profile.workNotes}
+            entries={(() => {
+              const own = profile.resumes.find((r) => r.id === profile.activeResumeId) ?? profile.resumes[0]!;
+              // What is still going on comes first: that is what a note of today is about.
+              const jobs = [...own.work].sort((a, b) => Number(b.current) - Number(a.current));
+              return [...entryNames(jobs, 'work'), ...entryNames(own.projects, 'projects')].filter(Boolean);
+            })()}
+            today={wallClock().slice(0, 10)}
+            classes={{ box: 'm-sheet-stack', field: 'm-field', label: 'm-label', input: 'm-input', area: 'm-input m-textarea', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions', list: 'm-sheet-stack' }}
+            onChange={onNotes}
+          />
+        </section>
+      ) : null}
       <PasteLinkCard
         showToast={showToast}
         onOpen={async (link) => {
@@ -108,6 +136,9 @@ export function HomeScreen({
         </p>
       </div>
       {applications}
+      {profile && onOpenApplication ? (
+        <FindSheet open={finding} profile={profile} appState={appState} onJump={onJump} onOpenApplication={onOpenApplication} onClose={() => setFinding(false)} />
+      ) : null}
     </>
   );
 }

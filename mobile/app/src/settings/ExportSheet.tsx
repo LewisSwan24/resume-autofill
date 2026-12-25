@@ -20,6 +20,8 @@ export interface ExportSheetProps {
   readStoredProfile: () => Promise<Profile>;
   saveDocument?: SaveDocument;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
+  /** The file is saved. */
+  onSaved?: (() => void) | undefined;
   now?: () => number;
   /** App state: its 网申 records can go into the same file. Optional until the app passes it. */
   appState?: AppState | null;
@@ -39,7 +41,7 @@ type Phase = 'idle' | 'encrypting' | 'saving';
 type Failure = 'read' | 'unavailable' | 'save';
 const FAILURE_KEY = { read: 'm.export.failedRead', unavailable: 'm.export.unavailable', save: 'm.export.failed' } as const;
 
-function ExportBody({ onClose, profile, readStoredProfile, saveDocument, showToast, now = Date.now, appState }: ExportSheetProps) {
+function ExportBody({ onClose, profile, readStoredProfile, saveDocument, showToast, onSaved, now = Date.now, appState }: ExportSheetProps) {
   const t = useMT();
   const [usePassword, setUsePassword] = useState(false);
   const [withRecords, setWithRecords] = useState(true);
@@ -102,6 +104,7 @@ function ExportBody({ onClose, profile, readStoredProfile, saveDocument, showToa
         setPassword('');
         setAgain('');
         onClose();
+        onSaved?.();
         showToast({ text: t('m.export.done') });
       }
     } catch {

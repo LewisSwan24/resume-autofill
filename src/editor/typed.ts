@@ -1,0 +1,173 @@
+// What the applicant typed into a page by hand, and where it could be kept: an empty place in the resume, or the answer
+// library. Nothing is kept until they say so, and nothing written in the resume is ever changed by it. Pure.
+import { isNeverFill, resolveCode } from '../dictionary';
+import type { FieldReport } from '../engine/types';
+import { isWrittenQuestion } from '../library/openQuestions';
+import { matchAnswers } from '../library/match';
+import { askKey } from '../library/askKey';
+import { SITE_ANSWER_MAX, canRemember, siteOf, withSiteAnswer } from '../library/siteAnswers';
+import { oneOfAKind } from '../engine/ownAnswers';
+import { keepAnswer } from '../library/edit';
+import type { SavedAnswer } from '../library/schema';
+import type { Profile, Resume } from '../schema';
+import { isSensitiveFieldKey } from '../schema/sensitive';
+import { enumLabel } from './enumLabels';
+import { MODULES, type FieldMeta, type ModuleMeta, type ModuleName } from './modules';
+import { getByPath, setByPath, updateResume } from './mutations';
+
+export interface TypedValue {
+  fieldId: string;
+  frameId: number;
+  value: string;
+}
+
+export type Destination =
+  | { to: 'resume'; path: string; value: string | number | boolean; shown: string; labelKey: string }
+  | { to: 'library'; question: string; answer: string }
+  /** An employer's own short question: kept for its next form only. */
+  | { to: 'site'; site: string; question: string; answer: string };
+
+/** Asked for equal-opportunity counts, or a file: never offered. */
+const NOT_KEPT = /^(?:diversity|attachments|answers|customAnswers)\./;
+
+const isText = (label: string): boolean => /[\p{L}]/u.test(label);
+
+/** The rows worth reading back: the fill left them to the applicant. */
+export const rowsToRead = (fields: readonly FieldReport[]): FieldReport[] =>
+  fields.filter(
+    (f) =>
+      (f.outcome === 'no_data' || f.outcome === 'unmatched' || f.outcome === 'needs_review') &&
+      f.note !== 'answer_held' && f.note !== 'sensitive_held' && f.note !== 'entry_held' && f.note !== 'same_file_held' &&
+      !f.fieldId.startsWith('section:') && isText(f.label) && !isNeverFill(f.label) &&
+      !isSensitiveFieldKey(f.fieldKey) && !(f.fieldKey && NOT_KEPT.test(f.fieldKey)),
+  );
+
+const ADDRESS: Readonly<Record<string, string>> = {
+  addressCountry: 'address.country', addressProvince: 'address.province', addressCity: 'address.city',
+  addressDistrict: 'address.district', addressStreet: 'address.street', postcode: 'address.postcode',
+};
+
+function dayOf(text: string, meta: FieldMeta): string | null {
+  const m = /(\d{4})\s*[-/.年]\s*(\d{1,2})(?:\s*[-/.月]\s*(\d{1,2}))?/.exec(text);
+  if (!m || +m[2]! < 1 || +m[2]! > 12) return null;
+  const month = `${m[1]}-${m[2]!.padStart(2, '0')}`;
+  return meta.input === 'month' || !m[3] ? month : `${month}-${m[3].padStart(2, '0')}`;
+}
+
+function valueFor(meta: FieldMeta, text: string): string | number | boolean | null {
+  switch (meta.input) {
+    case 'text':
+    case 'textarea':
+      return text;
+    case 'number': {
+      const n = Number(/^\s*(\d+(?:\.\d+)?)\s*(?:cm|kg|分|天|个月|小时|元)?\s*$/i.exec(text.replace(/,/g, ''))?.[1] ?? NaN);
+      return Number.isFinite(n) ? n : null;
+    }
+    case 'bool': {
+      const code = resolveCode('yesNo', text);
+      return code === 'yes' ? true : code === 'no' ? false : null;
+    }
+    case 'select':
+      return resolveCode(meta.enumDomain ?? null, text) ?? null;
+    case 'date':
+    case 'month':
+      return dayOf(text, meta);
+    default:
+      return null;
+  }
+}
+
+/** The editor's own field of a key; null for one that is worked out from others. */
+function editorField(fieldKey: string): { meta: ModuleMeta; own: FieldMeta; key: string } | null {
+  const [head = '', ...tail] = fieldKey.split('.');
+  const name = head === 'misc' ? 'about' : head;
+  const key = head === 'contact' ? (ADDRESS[tail.join('.')] ?? tail.join('.')) : tail.join('.');
+  const meta = MODULES.find((m) => m.module === (name as ModuleName));
+  const own = meta?.fields.find((f) => f.key === key);
+  return meta && own ? { meta, own, key } : null;
+}
+
+/** Null for a field of a list, which needs to know which entry. */
+const pathOf = (meta: ModuleMeta, key: string): string | null => (meta.container === 'root' ? key : meta.container === 'object' ? `${meta.module}.${key}` : null);
+
+/** Where a key that a resume has once is kept. */
+export function placeOf(fieldKey: string): { module: ModuleName; field: FieldMeta; path: string } | null {
+  const found = NOT_KEPT.test(fieldKey) ? null : editorField(fieldKey);
+  const path = found && pathOf(found.meta, found.key);
+  return found && path ? { module: found.meta.module, field: found.own, path } : null;
+}
+
+const isEmpty = (v: unknown): boolean => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** `resume` is the one that would be written to: facts about a person belong to the resume a version was made from. */
+export function destinationOf(field: FieldReport, raw: string, resume: Resume, library: readonly SavedAnswer[], language: 'zh' | 'en', site: string | null = null): Destination | null {
+  const text = raw.trim();
+  if (!text || text === field.value?.trim() || [...text].length > 8000) return null;
+  if (!field.fieldKey) {
+    const question = field.label.replace(/\s+/g, ' ').replace(/^[*＊\s]+|[*＊\s]+$/g, '').trim();
+    if (!isWrittenQuestion(question) || [...text].length < 6) return canRemember(site, question) && text.length <= SITE_ANSWER_MAX ? { to: 'site', site, question, answer: text } : null;
+    if (matchAnswers(question, library, { limit: 3 }).some((m) => m.answer.answer.trim() === text)) return null;
+    return { to: 'library', question, answer: text };
+  }
+  const found = editorField(field.fieldKey);
+  if (!found) return null;
+  const { meta, own, key } = found;
+  let path = pathOf(meta, key);
+  if (path === null) {
+    // A row of an entry says which one through its number; jobs and internships are counted apart, so those are left out.
+    if (meta.module === 'work' || field.entry === undefined || resume.variantOf) return null;
+    if (!(resume as unknown as Record<string, unknown[]>)[meta.module]?.[field.entry]) return null;
+    path = `${meta.module}.${field.entry}.${key}`;
+  }
+  if (!isEmpty(getByPath(resume, path))) return null;
+  const value = valueFor(own, text);
+  if (value === null || value === '') return null;
+  const shown = own.input === 'select' && own.enumDomain ? enumLabel(own.enumDomain, String(value), language) : own.input === 'bool' ? text : String(value);
+  return { to: 'resume', path, value, shown, labelKey: own.labelKey };
+}
+
+export interface TypedRow {
+  id: string;
+  label: string;
+  destination: Destination;
+}
+
+/** The resume facts are written to: the one a version was made from, else the active one itself. */
+function resumeToKeep(profile: Profile, resumeId: string | null): Resume | undefined {
+  const active = profile.resumes.find((r) => r.id === resumeId);
+  return profile.resumes.find((r) => r.id === active?.variantOf) ?? active;
+}
+
+/** The boxes read back that have somewhere to go, each place once. */
+export function typedRows(fields: readonly FieldReport[], values: readonly TypedValue[], profile: Profile, resumeId: string | null, language: 'zh' | 'en', pageUrl = ''): TypedRow[] {
+  const resume = resumeToKeep(profile, resumeId);
+  if (!resume) return [];
+  const site = siteOf(pageUrl);
+  // The same question twice on one form: nothing would say which of the two an answer belongs to.
+  const once = oneOfAKind(fields.map((f) => f.label));
+  const seen = new Set<string>();
+  return rowsToRead(fields).flatMap((field) => {
+    const frameId = field.frameId ?? 0;
+    const typed = values.find((v) => v.fieldId === field.fieldId && v.frameId === frameId);
+    const destination = typed ? destinationOf(field, typed.value, resume, profile.answerLibrary ?? [], language, once.has(askKey(field.label)) ? site : null) : null;
+    const key = destination?.to === 'resume' ? destination.path : destination?.question;
+    if (!destination || !key || seen.has(key)) return [];
+    seen.add(key);
+    return [{ id: `${frameId}:${field.fieldId}`, label: field.label, destination }];
+  });
+}
+
+/** Write the ticked rows. A place filled in the meantime is left as it is. */
+export function keepTyped(profile: Profile, rows: readonly TypedRow[], resumeId: string | null, company: string): Profile {
+  const id = resumeToKeep(profile, resumeId)?.id;
+  let next = profile;
+  let answers = profile.answerLibrary ?? [];
+  let siteAnswers = profile.siteAnswers;
+  for (const { destination: d } of rows) {
+    if (d.to === 'library') answers = keepAnswer(answers, { question: d.question, answer: d.answer, company: company && d.answer.toLowerCase().includes(company.toLowerCase()) ? company : '' });
+    else if (d.to === 'site') siteAnswers = withSiteAnswer(siteAnswers, { site: d.site, question: d.question, answer: d.answer }, Date.now());
+    else if (id) next = updateResume(next, id, (r) => (isEmpty(getByPath(r, d.path)) ? setByPath(r, d.path, d.value) : r));
+  }
+  if (siteAnswers !== profile.siteAnswers) next = { ...next, siteAnswers };
+  return answers === (profile.answerLibrary ?? []) || answers.length === 0 ? next : { ...next, answerLibrary: answers };
+}

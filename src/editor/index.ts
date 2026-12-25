@@ -1,8 +1,16 @@
 export * from './modules';
 export * from './mutations';
+export * from './compare';
+export * from './pair';
+export * from './twin';
+export * from './pieces';
+export * from './backup';
 export * from './enumLabels';
 export * from './importExport';
 export * from './autosave';
 export * from './validation';
 export * from './fieldTarget';
+export * from './typed';
+export * from './gaps';
+export * from './stale';
 export { daysOf, withDay, withMonth } from '../schema/optionalDay';

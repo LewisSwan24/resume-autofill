@@ -1,11 +1,15 @@
 // Attachment slots (resume PDF, photo, transcript): a drop zone per slot that states its limits up front,
 // the uploaded file as a list row (name, size · date, delete), and the error text under the zone.
 import { useEffect, useId, useState } from 'react';
-import { ATTACHMENT_SLOTS, type AttachmentSlot } from '../../src/editor';
+import { ATTACHMENT_SLOTS, RARE_ATTACHMENT_SLOTS, type AttachmentSlot } from '../../src/editor';
 import { useLanguage, useT } from '../../src/i18n';
-import { inheritedValue, type Resume } from '../../src/schema';
+import { inheritedValue, materializeResume, type Resume } from '../../src/schema';
 import { getFile } from '../../src/storage';
+import { readFileText } from '../../src/import/read';
+import { FileCheck } from '../../src/ui/FileCheck';
+import { PhotoCopy } from '../../src/ui/PhotoCopy';
 import { formatSize, formatWhen } from './format';
+import { saveBytes } from './output';
 import { Button, IconButton, ListItem, Progress } from './ui/controls';
 import { FileUpload } from './ui/FileUpload';
 
@@ -16,6 +20,10 @@ const SLOT_LABEL: Record<AttachmentSlot, string> = {
   photoFileId: 'options.attach.photo',
   transcriptFileId: 'options.attach.transcript',
   portfolioFileId: 'options.attach.portfolio',
+  coverLetterFileId: 'options.attach.coverLetter',
+  diplomaFileId: 'options.attach.diploma',
+  languageCertFileId: 'options.attach.languageCert',
+  certificatesFileId: 'options.attach.certificates',
 };
 
 type TypeKind = 'pdf' | 'image' | 'pdfOrImage';
@@ -24,6 +32,10 @@ const SLOT_KIND: Record<AttachmentSlot, TypeKind> = {
   photoFileId: 'image',
   transcriptFileId: 'pdfOrImage',
   portfolioFileId: 'pdfOrImage',
+  coverLetterFileId: 'pdf',
+  diplomaFileId: 'pdfOrImage',
+  languageCertFileId: 'pdfOrImage',
+  certificatesFileId: 'pdfOrImage',
 };
 const KIND_ACCEPT: Record<TypeKind, string> = {
   pdf: 'application/pdf,.pdf',
@@ -73,11 +85,13 @@ interface SlotProps {
   onRemove: (slot: AttachmentSlot) => void;
   /** A variant without its own file in this slot uses this one from its base resume. */
   inheritedId?: string | undefined;
+  /** The resume with what it inherits: the uploaded resume is checked against it. */
+  against?: Resume | undefined;
   /** The resume is a variant: its own file replaces the base's, removing it goes back to the base's. */
   variant?: boolean;
 }
 
-function Slot({ slot, fileId, error, busy, onUpload, onRemove, inheritedId, variant }: SlotProps) {
+function Slot({ slot, fileId, error, busy, onUpload, onRemove, inheritedId, variant, against }: SlotProps) {
   const t = useT();
   const language = useLanguage();
   const info = useFileInfo(fileId);
@@ -121,6 +135,28 @@ function Slot({ slot, fileId, error, busy, onUpload, onRemove, inheritedId, vari
             meta={`${t('options.variant.inheritedFile')} · ${formatSize(inheritedInfo.size)}`}
           />
         ) : null}
+        {slot === 'resumeFileId' && against && (fileId ?? inheritedId) ? (
+          <FileCheck
+            key={fileId ?? inheritedId}
+            resume={against}
+            stored={async () => {
+              const rec = await getFile((fileId ?? inheritedId)!);
+              return rec ? new File([rec.blob], rec.name, { type: rec.type }) : null;
+            }}
+            read={readFileText}
+            classes={{ box: 'raf-form-stack', button: 'raf-btn', note: 'raf-field__help', list: 'raf-list' }}
+          />
+        ) : null}
+        {slot === 'photoFileId' && (fileId ?? inheritedId) ? (
+          <PhotoCopy
+            classes={{ box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help' }}
+            read={async () => {
+              const rec = await getFile((fileId ?? inheritedId)!);
+              return rec ? { name: rec.name, type: rec.type, bytes: new Uint8Array(await rec.blob.arrayBuffer()) } : null;
+            }}
+            save={(file) => (saveBytes(file.bytes, file.name, file.type), true)}
+          />
+        ) : null}
         {variant && fileId ? <p className="raf-field__help raf-variant-hint">{t('options.variant.ownFile')}</p> : null}
       </fieldset>
     </li>
@@ -139,23 +175,29 @@ interface Props {
 
 export function Attachments({ resume, errors, busy, onUpload, onRemove, allResumes }: Props) {
   const t = useT();
+  const inherited = (slot: AttachmentSlot) => (allResumes ? (inheritedValue(resume, allResumes, `attachments.${slot}`) as string | undefined) : undefined);
+  const slotRow = (slot: AttachmentSlot) => (
+    <Slot
+      key={slot}
+      slot={slot}
+      fileId={resume.attachments[slot]}
+      error={errors[slot] ?? null}
+      busy={busy[slot] === true}
+      onUpload={onUpload}
+      onRemove={onRemove}
+      variant={Boolean(resume.variantOf && allResumes)}
+      against={slot === 'resumeFileId' ? materializeResume(resume, allResumes ?? [resume]) : undefined}
+      inheritedId={inherited(slot)}
+    />
+  );
+  const rare = ATTACHMENT_SLOTS.filter((slot) => RARE_ATTACHMENT_SLOTS.has(slot));
   return (
     <div className="raf-attachments">
-      <ul className="raf-list raf-list--loose">
-        {ATTACHMENT_SLOTS.map((slot) => (
-          <Slot
-            key={slot}
-            slot={slot}
-            fileId={resume.attachments[slot]}
-            error={errors[slot] ?? null}
-            busy={busy[slot] === true}
-            onUpload={onUpload}
-            onRemove={onRemove}
-            variant={Boolean(resume.variantOf && allResumes)}
-            inheritedId={allResumes ? (inheritedValue(resume, allResumes, `attachments.${slot}`) as string | undefined) : undefined}
-          />
-        ))}
-      </ul>
+      <ul className="raf-list raf-list--loose">{ATTACHMENT_SLOTS.filter((slot) => !RARE_ATTACHMENT_SLOTS.has(slot)).map(slotRow)}</ul>
+      <details className="raf-form-stack" open={rare.some((slot) => resume.attachments[slot] ?? inherited(slot)) || undefined}>
+        <summary>{t('options.attach.more')}</summary>
+        <ul className="raf-list raf-list--loose">{rare.map(slotRow)}</ul>
+      </details>
       <p className="raf-field__help">{t('options.attach.hint')}</p>
     </div>
   );

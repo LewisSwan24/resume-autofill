@@ -28,6 +28,9 @@ import {
   type VaultStatus,
 } from './vault';
 
+import { forgetSealedApplications, openApplications, resealApplications } from '../tracker/store';
+import { clearHistory, loadHistory, rememberVersions, resealHistory } from './historyRepo';
+
 export const PROFILE_STORAGE_KEY = 'profile';
 
 // ------------------------------------------------------------------ helpers
@@ -91,6 +94,7 @@ async function writeProfile(input: Profile, rawDekOverride?: Uint8Array<ArrayBuf
   } else {
     await browser.storage.local.set({ [PROFILE_STORAGE_KEY]: parsed });
   }
+  await rememberVersions(previous, parsed, rawDekOverride);
   return parsed;
 }
 
@@ -220,8 +224,13 @@ export async function getMaterializedActiveResume(): Promise<Resume | null> {
 export async function enableProfileVault(passphrase: string, options?: VaultEnableOptions): Promise<VaultStatus> {
   return exclusive(async () => {
     const current = await readProfile();
+    const versions = await loadHistory();
+    const applications = await openApplications();
     const { rawDek } = await createVaultMetaAndSession(passphrase, options);
     await writeProfile(current, rawDek);
+    await resealHistory(versions, rawDek);
+    await resealApplications(applications, rawDek);
+    await browser.storage.local.remove('typedDrafts');
     return getVaultStatus();
   });
 }
@@ -257,8 +266,12 @@ export async function disableProfileVault(passphrase: string): Promise<Profile> 
       : raw === undefined
         ? emptyProfile()
         : migrateProfile(raw);
+    const versions = await loadHistory({ rawDek }).catch(() => []);
+    const applications = await openApplications(rawDek);
     await browser.storage.local.set({ [PROFILE_STORAGE_KEY]: current });
     await browser.storage.local.remove(VAULT_META_KEY);
+    await resealHistory(versions);
+    await resealApplications(applications);
     await lockVault();
     return current;
   });
@@ -272,6 +285,8 @@ export async function disableProfileVault(passphrase: string): Promise<Profile> 
 export function forgetProfileVault(): Promise<void> {
   return exclusive(async () => {
     await browser.storage.local.remove([PROFILE_STORAGE_KEY, VAULT_META_KEY]);
+    await clearHistory();
+    await forgetSealedApplications();
     await lockVault();
   });
 }

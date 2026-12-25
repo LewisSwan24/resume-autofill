@@ -1,4 +1,8 @@
 // Conflict-aware resume + tracker + SHA-256 deduplicated attachment merge engine for `.raf` and WebRTC sync.
+import { mergeAnswers } from '../library/edit';
+import { mergeNotes } from '../editor/workNotes';
+import { mergeSiteAnswers } from '../library/siteAnswers';
+import { mergeWatch } from '../watch/pages';
 import { mapResumeFileIds, pruneMissingAttachments, referencedFileIds } from '../editor';
 import type { Profile, Resume, Settings } from '../schema';
 import { mergeTrackerRecords, recordKey } from '../tracker';
@@ -253,6 +257,10 @@ export async function applySyncMerge(
       : {
           ...existingProfile,
           resumes: repairedResumes,
+          ...(incoming.profile.answerLibrary?.length ? { answerLibrary: mergeAnswers(existingProfile.answerLibrary ?? [], incoming.profile.answerLibrary) } : {}),
+          ...(incoming.profile.siteAnswers?.length ? { siteAnswers: mergeSiteAnswers(existingProfile.siteAnswers, incoming.profile.siteAnswers) } : {}),
+          ...(incoming.profile.watchPages?.length ? { watchPages: mergeWatch(existingProfile.watchPages, incoming.profile.watchPages) } : {}),
+          ...(incoming.profile.workNotes?.length ? { workNotes: mergeNotes(existingProfile.workNotes, incoming.profile.workNotes) } : {}),
           settings: {
             ...existingProfile.settings,
             ...(existingProfile.settings.mappingPresetId || !incoming.profile.settings.mappingPresetId

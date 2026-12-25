@@ -185,7 +185,9 @@ export function setLinkedResume(profile: Profile, id: string, linkedId: string |
 
 // ------------------------------------------------------------------ attachments
 
-export const ATTACHMENT_SLOTS = ['resumeFileId', 'photoFileId', 'transcriptFileId', 'portfolioFileId'] as const;
+export const ATTACHMENT_SLOTS = ['resumeFileId', 'photoFileId', 'transcriptFileId', 'portfolioFileId', 'coverLetterFileId', 'diplomaFileId', 'languageCertFileId', 'certificatesFileId'] as const;
+/** The ones a form seldom asks for, folded away until they hold a file. */
+export const RARE_ATTACHMENT_SLOTS: ReadonlySet<string> = new Set(['coverLetterFileId', 'diplomaFileId', 'languageCertFileId', 'certificatesFileId']);
 export type AttachmentSlot = (typeof ATTACHMENT_SLOTS)[number];
 
 /** Set (string) or clear (`null`) an attachment id. */

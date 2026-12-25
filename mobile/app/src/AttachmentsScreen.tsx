@@ -3,10 +3,14 @@
 // it with undo. Files go to the FileStore; the resume keeps only their ids. Clearing files that no resume points at
 // any more is App's job (it knows every resume), not this screen's.
 import { useEffect, useRef, useState } from 'react';
-import { ATTACHMENT_SLOTS, setAttachment, type AttachmentSlot } from '../../../src/editor';
+import { ATTACHMENT_SLOTS, RARE_ATTACHMENT_SLOTS, setAttachment, type AttachmentSlot } from '../../../src/editor';
 import { useLanguage } from '../../../src/i18n';
 import type { Resume } from '../../../src/schema';
 import { formatSize, formatWhen } from '../../../entrypoints/options/format';
+import { FileCheck } from '../../../src/ui/FileCheck';
+import { readFileText } from './resumeImport/readFileText';
+import { PhotoCopy } from '../../../src/ui/PhotoCopy';
+import type { SaveDocument } from './settings/ExportSheet';
 import { findFieldTarget, revealField, type ResumeEdit } from './fields';
 import { Icon, type IconName } from './Icon';
 import { useMT } from './i18n';
@@ -24,9 +28,22 @@ const SLOT_LABEL: Record<AttachmentSlot, string> = {
   photoFileId: 'options.attach.photo',
   transcriptFileId: 'options.attach.transcript',
   portfolioFileId: 'options.attach.portfolio',
+  coverLetterFileId: 'options.attach.coverLetter',
+  diplomaFileId: 'options.attach.diploma',
+  languageCertFileId: 'options.attach.languageCert',
+  certificatesFileId: 'options.attach.certificates',
 };
 type Kind = 'pdf' | 'image' | 'pdfOrImage';
-const SLOT_KIND: Record<AttachmentSlot, Kind> = { resumeFileId: 'pdf', photoFileId: 'image', transcriptFileId: 'pdfOrImage', portfolioFileId: 'pdfOrImage' };
+const SLOT_KIND: Record<AttachmentSlot, Kind> = {
+  resumeFileId: 'pdf',
+  photoFileId: 'image',
+  transcriptFileId: 'pdfOrImage',
+  portfolioFileId: 'pdfOrImage',
+  coverLetterFileId: 'pdf',
+  diplomaFileId: 'pdfOrImage',
+  languageCertFileId: 'pdfOrImage',
+  certificatesFileId: 'pdfOrImage',
+};
 const KIND_ACCEPT: Record<Kind, string> = { pdf: 'application/pdf,.pdf', image: 'image/*', pdfOrImage: 'application/pdf,image/*,.pdf' };
 
 /** The picker's `accept` is only a hint, so check the file itself. */
@@ -205,9 +222,10 @@ interface SlotProps {
   onStored: (id: string) => void;
   /** Read the stored resume PDF into the resume import (resume PDF slot only). */
   onReadStored?: (fileId: string, resumeId: string) => void;
+  saveDocument?: SaveDocument | undefined;
 }
 
-function Slot({ slot, resume, files, edit, showToast, onStored, onReadStored }: SlotProps) {
+function Slot({ slot, resume, files, edit, showToast, onStored, onReadStored, saveDocument }: SlotProps) {
   const t = useMT();
   const language = useLanguage();
   const fileId = resume.attachments[slot];
@@ -296,6 +314,28 @@ function Slot({ slot, resume, files, edit, showToast, onStored, onReadStored }: 
             <span>{t('m.ri.fromAttachment')}</span>
           </button>
         ) : null}
+        {slot === 'resumeFileId' && fileId && shown?.state === 'ok' ? (
+          <FileCheck
+            key={fileId}
+            resume={resume}
+            stored={async () => {
+              const got = await files.read(fileId);
+              return got ? new File([got.bytes.slice().buffer], got.info.name, { type: got.info.type }) : null;
+            }}
+            read={readFileText}
+            classes={{ box: 'm-sheet-stack', button: 'm-button m-button--wide', note: 'm-help', list: 'rt-sources' }}
+          />
+        ) : null}
+        {slot === 'photoFileId' && fileId && shown?.state === 'ok' && saveDocument ? (
+          <PhotoCopy
+            classes={{ box: 'm-photo-copy', label: 'm-label', input: 'm-input m-select', button: 'm-button m-button--wide', note: 'm-help' }}
+            read={async () => {
+              const file = await files.read(fileId);
+              return file ? { name: shown.info.name, type: shown.info.type, bytes: file.bytes } : null;
+            }}
+            save={async (file) => (await saveDocument({ name: file.name, mimeType: file.type, bytes: file.bytes })) === 'saved'}
+          />
+        ) : null}
         {fileId && shown?.state === 'missing' ? (
           <div className="m-file">
             <p className="m-help m-help--error m-file__text">{t('options.attach.missing', { id: fileId })}</p>
@@ -328,6 +368,7 @@ interface Props {
   onStored: (id: string) => void;
   /** Read the stored resume PDF into the resume import. */
   onReadStored?: (fileId: string, resumeId: string) => void;
+  saveDocument?: SaveDocument | undefined;
   /** A jump from Home to a slot: put the cursor on it, then call onFocusDone. */
   focus?: FocusTarget | null;
   onFocusDone?: () => void;
@@ -335,6 +376,7 @@ interface Props {
 
 export function AttachmentsBody({ focus, onFocusDone, ...props }: Props) {
   const t = useMT();
+  const rare = ATTACHMENT_SLOTS.filter((slot) => RARE_ATTACHMENT_SLOTS.has(slot));
   const rootRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onFocusDone);
   doneRef.current = onFocusDone;
@@ -349,10 +391,18 @@ export function AttachmentsBody({ focus, onFocusDone, ...props }: Props) {
   return (
     <div className="m-entries" ref={rootRef}>
       <ul className="m-slots">
-        {ATTACHMENT_SLOTS.map((slot) => (
+        {ATTACHMENT_SLOTS.filter((slot) => !RARE_ATTACHMENT_SLOTS.has(slot)).map((slot) => (
           <Slot key={slot} slot={slot} {...props} />
         ))}
       </ul>
+      <details open={rare.some((slot) => props.resume.attachments[slot] ?? slot === field) || undefined}>
+        <summary className="m-label">{t('options.attach.more')}</summary>
+        <ul className="m-slots">
+          {rare.map((slot) => (
+            <Slot key={slot} slot={slot} {...props} />
+          ))}
+        </ul>
+      </details>
       <p className="m-help">{t('m.attach.hint')}</p>
     </div>
   );

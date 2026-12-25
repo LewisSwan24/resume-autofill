@@ -9,6 +9,8 @@ import { displayName, nativeSafeId } from './records';
 export interface PlannedReminder {
   id: string;
   recordId: string;
+  /** Set for a test, an interview and the like; absent for the deadline. */
+  eventId?: string;
   kind: 'd1' | 'd0';
   /** Wall clock 'YYYY-MM-DDTHH:MM'. */
   at: string;
@@ -33,13 +35,9 @@ const fromMinutes = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0'
 export function planReminders(state: AppState, now: number, timeZone: string): PlannedReminder[] {
   const { time, dayBefore, dayOf } = state.reminders;
   const planned: { p: PlannedReminder; instant: number }[] = [];
-  for (const r of state.applications) {
-    if (!r.remind || !r.deadline || (r.status !== 'wish' && r.status !== 'filling')) continue;
-    // Native code rejects the whole sync for one id it cannot take; such a record gets no reminder instead.
-    if (!nativeSafeId(r.id)) continue;
-    const { date, time: due } = r.deadline;
+  const plan = (recordId: string, eventId: string | undefined, date: string, due: string | undefined) => {
     const end = `${date}T${due ?? '23:59'}`;
-    if (wallToEpoch(date, due ?? '23:59', timeZone) <= now) continue;
+    if (wallToEpoch(date, due ?? '23:59', timeZone) <= now) return;
     const candidates: { kind: 'd1' | 'd0'; date: string; time: string }[] = [];
     if (dayBefore) candidates.push({ kind: 'd1', date: addDays(date, -1), time });
     if (dayOf) {
@@ -52,8 +50,16 @@ export function planReminders(state: AppState, now: number, timeZone: string): P
     for (const c of candidates) {
       const instant = wallToEpoch(c.date, c.time, timeZone);
       if (instant < now - REMINDER_LATE_MS) continue;
-      planned.push({ p: { id: `${r.id}:${c.kind}`, recordId: r.id, kind: c.kind, at: `${c.date}T${c.time}`, end }, instant });
+      const id = eventId ? `${recordId}:${eventId}:${c.kind}` : `${recordId}:${c.kind}`;
+      planned.push({ p: { id, recordId, ...(eventId ? { eventId } : {}), kind: c.kind, at: `${c.date}T${c.time}`, end }, instant });
     }
+  };
+  for (const r of state.applications) {
+    // Native code rejects the whole sync for one id it cannot take; such a record gets no reminder instead.
+    if (!nativeSafeId(r.id)) continue;
+    if (r.remind && r.deadline && (r.status === 'wish' || r.status === 'filling')) plan(r.id, undefined, r.deadline.date, r.deadline.time);
+    if (r.status === 'closed') continue;
+    for (const e of r.events ?? []) if (e.remind && !e.done && nativeSafeId(e.id)) plan(r.id, e.id, e.date, e.time);
   }
   return planned.sort((a, b) => a.instant - b.instant).map(({ p }) => p);
 }
@@ -73,6 +79,15 @@ export function reminderEntries(plan: readonly PlannedReminder[], records: reado
     const r = byId.get(p.recordId);
     if (!r) continue;
     const name = displayName(r);
+    const event = p.eventId ? r.events?.find((e) => e.id === p.eventId) : undefined;
+    if (p.eventId) {
+      if (!event) continue;
+      const what = event.title || t(`tracker.kind.${event.kind}`);
+      const title = t(p.kind === 'd1' ? 'm.notif.eventDayBefore' : 'm.notif.eventDayOf', { name, what });
+      const text = [event.time, event.place, r.position].filter(Boolean).join(' · ') || r.host;
+      entries.push({ id: p.id, recordId: p.recordId, at: p.at, end: p.end, title: cut(title), text: cut(text) });
+      continue;
+    }
     const what = r.position || r.host;
     const title = t(p.kind === 'd1' ? 'm.notif.dayBefore' : 'm.notif.dayOf', { name });
     const text = r.deadline?.time ? t('m.notif.bodyAt', { what, time: r.deadline.time }) : t('m.notif.body', { what });

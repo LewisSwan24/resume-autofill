@@ -47,7 +47,7 @@ function fromRecentPage(p: RecentPage): ApplicationRecord {
     url: p.url,
     host: p.host,
     ...(p.title !== undefined ? { title: p.title } : {}),
-    company: guessCompany(p.title, p.host),
+    company: guessCompany(p.title, p.url),
     companyGuessed: true,
     position: '',
     status: 'wish',

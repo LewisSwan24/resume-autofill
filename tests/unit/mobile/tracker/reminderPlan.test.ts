@@ -154,8 +154,8 @@ describe('reminderEntries', () => {
   it('the sync payload carries the channel, the lock-screen text and the action label', () => {
     const s = state([rec({ id: 'a', company: '示例科技' })]);
     const payload = reminderPayload(planReminders(s, NOW, SH), s.applications, zh);
-    expect(payload.channel).toEqual({ name: '网申截止提醒', description: '截止日期前一天和当天提醒你' });
-    expect(payload.publicText).toBe('有一个网申快截止了');
+    expect(payload.channel).toEqual({ name: '截止与面试提醒', description: '截止日期、笔试和面试的前一天与当天提醒你' });
+    expect(payload.publicText).toBe('有一项求职安排快到了');
     expect(payload.openPageLabel).toBe('打开网申页面');
     expect(payload.entries).toHaveLength(2);
   });

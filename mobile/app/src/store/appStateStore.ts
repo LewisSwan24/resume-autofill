@@ -3,6 +3,9 @@
 // the device it is encrypted like the profile (files/state.enc through the ProfileVault plugin). One contract, three backends: vault,
 // localStorage (desktop browser preview) and memory (tests). Older versions are migrated on load (appStateMigrate).
 import { z } from 'zod';
+import { ApplicationEventSchema, EVENTS_MAX, EndingSchema, JobInfoSchema, LetterSchema, OfferSchema, PRACTICE_MAX, PeopleSchema, PracticeSchema, STATUS_LOG_MAX, SentCopySchema, StatusLogSchema, TAGS_MAX, TASKS_MAX, TagSchema, TaskSchema, ViaSchema } from '../../../../src/tracker/schema';
+import { MetGapsSchema } from '../../../../src/editor/gaps';
+import { OPEN_QUESTIONS_MAX, OpenQuestionSchema } from '../../../../src/library/openQuestions';
 import { KEYBOARD_GROUP_IDS } from '../keyboard/keyboardData';
 import { migrateAppState } from './appStateMigrate';
 
@@ -71,6 +74,21 @@ export const ApplicationRecordSchema = z.object({
   openedAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
   history: z.array(FillEntrySchema).max(HISTORY_MAX).default([]),
+  events: z.array(ApplicationEventSchema).max(EVENTS_MAX).optional(),
+  job: JobInfoSchema.optional(),
+  /** Written on the computer; kept so that a move between devices does not lose it. */
+  letter: LetterSchema.optional(),
+  offer: OfferSchema.optional(),
+  sent: SentCopySchema.optional(),
+  via: ViaSchema.optional(),
+  ending: EndingSchema.optional(),
+  tasks: z.array(TaskSchema).max(TASKS_MAX).optional(),
+  people: PeopleSchema.optional(),
+  practice: z.array(PracticeSchema).max(PRACTICE_MAX).optional(),
+  log: z.array(StatusLogSchema).max(STATUS_LOG_MAX).optional(),
+  tags: z.array(TagSchema).max(TAGS_MAX).optional(),
+  star: z.literal(true).optional(),
+  distinct: z.array(z.string().max(64)).max(20).optional(),
 });
 export const ReminderSettingsSchema = z.object({
   time: z.string().regex(HHMM).default('09:00'),
@@ -97,6 +115,12 @@ export const AppStateSchema = z.object({
   reminders: ReminderSettingsSchema.prefault({}),
   clipboard: ClipboardSettingsSchema.prefault({}),
   keyboard: KeyboardSettingsSchema.prefault({}),
+  /** Written questions that fills left open: the words and the site, never what was typed. */
+  openQuestions: z.array(OpenQuestionSchema).max(OPEN_QUESTIONS_MAX).default([]).catch([]),
+  /** Fields the fills on this phone found empty in the resume. */
+  metGaps: MetGapsSchema.default({}).catch({}),
+  /** The last backup file saved from this phone, and until when to keep quiet about it. Never exported. */
+  backup: z.object({ savedAt: z.number().int().nonnegative().nullable(), quietUntil: z.number().int().nonnegative() }).optional().catch(undefined),
   /** Sites (origins) where the person agreed to auto-advance in the fill browser: asked once per site. */
   advanceSites: z.array(z.string().max(2048)).max(ADVANCE_SITES_MAX).default([]).catch([]),
 });
@@ -192,3 +216,6 @@ export function createMemoryAppStateStore(initial?: unknown): AppStateStore {
     },
   );
 }
+
+/** A backup file was just saved. */
+export const backedUp = (state: AppState): AppState => ({ ...state, backup: { savedAt: Date.now(), quietUntil: 0 } });

@@ -31,6 +31,8 @@ import java.util.concurrent.Executors;
 public class DocumentSaverPlugin extends Plugin {
     private static final String MIME_JSON = "application/json";
     private static final String MIME_BIN = "application/octet-stream";
+    private static final String MIME_CALENDAR = "text/calendar";
+    private static final String MIME_CSV = "text/csv";
     private static final String MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final int MAX_NAME_LENGTH = 128;
     private static final int MAX_BYTES = 64 * 1024 * 1024;
@@ -39,7 +41,8 @@ public class DocumentSaverPlugin extends Plugin {
     private static final String WRITE_FAILED = "WRITE_FAILED";
 
     private static boolean allowedMime(String mime) {
-        return MIME_JSON.equals(mime) || MIME_BIN.equals(mime) || MIME_DOCX.equals(mime);
+        return MIME_JSON.equals(mime) || MIME_BIN.equals(mime) || MIME_DOCX.equals(mime)
+            || MIME_CALENDAR.equals(mime) || MIME_CSV.equals(mime);
     }
 
     private final ExecutorService writer = Executors.newSingleThreadExecutor();

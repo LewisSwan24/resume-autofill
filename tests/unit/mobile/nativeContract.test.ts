@@ -142,9 +142,9 @@ describe('ways-in and reminder plugins', () => {
     expect(sorted(registered)).toEqual(sorted([
       'ProfileVaultPlugin', 'DocumentSaverPlugin', 'IncomingFilePlugin', 'FillBrowserPlugin',
       'IncomingIntentPlugin', 'ClipboardPeekPlugin', 'RemindersPlugin', 'AppShortcutsPlugin', 'BrowserRolePlugin',
-      'ResumeKeyboardPlugin', 'PrintBridgePlugin',
+      'ResumeKeyboardPlugin', 'PrintBridgePlugin', 'AgendaWidgetPlugin',
     ]));
-    expect([...source.matchAll(/registerPlugin\(/g)]).toHaveLength(11);
+    expect([...source.matchAll(/registerPlugin\(/g)]).toHaveLength(12);
   });
 
   it('window focus reaches ClipboardPeekPlugin through the bridge', () => {

@@ -245,7 +245,8 @@ final class ReminderScheduler {
         }
     }
 
-    private static PendingIntent openIntent(Context context, String recordId, String open) {
+    /** Opens one application in the app; the widget uses it too. */
+    static PendingIntent openIntent(Context context, String recordId, String open) {
         Intent intent = new Intent(context, MainActivity.class)
             .setAction(IncomingIntents.ACTION_OPEN_APPLICATION)
             .putExtra(IncomingIntents.EXTRA_RECORD_ID, recordId)

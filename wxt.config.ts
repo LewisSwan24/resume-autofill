@@ -33,9 +33,17 @@ export default defineConfig({
     // No `tabs` permission: tabs.query/sendMessage/onUpdated work without it, and tab URLs are
     // already visible through host_permissions. Icons come from public/icon/{16,32,48,128}.png.
     // A recorder build (`pnpm build:recorder`, src/capture/build.ts) adds debugger and scripting; a store build never does.
-    permissions: recorderPermissions(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation'], mode),
+    permissions: recorderPermissions(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation', 'alarms'], mode),
+    // Asked for when the applicant turns reminders on, never at install.
+    optional_permissions: ['notifications'],
     host_permissions: ['<all_urls>'],
     side_panel: { default_path: 'sidepanel.html' },
+    // Only suggestions: the browser drops one that is taken, and the applicant can change both.
+    commands: {
+      'fill-page': { suggested_key: { default: 'Alt+Shift+F' }, description: '填写当前网页 / Fill this page' },
+      'open-panel': { suggested_key: { default: 'Alt+Shift+R' }, description: '打开侧边栏 / Open the side panel' },
+      'next-box': { suggested_key: { default: 'Alt+Shift+N' }, description: '跳到下一个要补的框 / Go to the next box to fill in' },
+    },
     action: { default_title: '网申简历一键填写助手 / Resume Autofill' },
   }),
 });

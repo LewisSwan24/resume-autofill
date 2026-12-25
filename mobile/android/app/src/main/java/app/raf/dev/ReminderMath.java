@@ -19,7 +19,8 @@ final class ReminderMath {
     static final long LATE_POST_MS = 6L * 60 * 60 * 1000;
 
     private static final Pattern WALL = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}");
-    private static final Pattern ENTRY_ID = Pattern.compile("[A-Za-z0-9-]{1,64}:(d0|d1)");
+    /** record:d1 for a deadline, record:event:d1 for a test or an interview. */
+    private static final Pattern ENTRY_ID = Pattern.compile("[A-Za-z0-9-]{1,64}:(?:[A-Za-z0-9-]{1,64}:)?(d0|d1)");
     private static final DateTimeFormatter STRICT =
         DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm").withResolverStyle(ResolverStyle.STRICT);
 

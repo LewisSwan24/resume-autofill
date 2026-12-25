@@ -256,7 +256,7 @@ describe('privacy guards', () => {
       attrs: m[1]!,
       body: m[2] ?? '',
     }));
-    expect(receivers.map((r) => attr(r.attrs, 'name')[0]).sort()).toEqual(['.BootReceiver', '.ReminderReceiver']);
+    expect(receivers.map((r) => attr(r.attrs, 'name')[0]).sort()).toEqual(['.AgendaWidget', '.BootReceiver', '.ReminderReceiver']);
     const reminder = receivers.find((r) => r.attrs.includes('.ReminderReceiver'))!;
     expect(reminder.attrs).toMatch(/android:exported="false"/);
     expect(reminder.body).not.toMatch(/intent-filter/);

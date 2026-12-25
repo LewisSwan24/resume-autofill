@@ -18,6 +18,7 @@ public class BootReceiver extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 ReminderScheduler.rescheduleAll(app);
+                AgendaWidget.refresh(app);
             } catch (RuntimeException e) {
                 // The next sync from the app schedules them again.
             } finally {

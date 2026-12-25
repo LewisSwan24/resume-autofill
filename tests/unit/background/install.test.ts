@@ -6,6 +6,8 @@ import { registerBackground } from '../../../src/background';
 beforeEach(() => {
   fakeBrowser.reset();
   // Not implemented by the fake browser; registerBackground calls it first.
+  vi.spyOn(fakeBrowser.commands.onCommand, 'addListener').mockImplementation(() => undefined);
+  vi.spyOn(fakeBrowser.permissions.onAdded, 'addListener').mockImplementation(() => undefined);
   vi.spyOn(fakeBrowser.sidePanel, 'setPanelBehavior').mockResolvedValue(undefined);
 });
 afterEach(() => {

@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(IncomingIntentPlugin.class);
         registerPlugin(ClipboardPeekPlugin.class);
         registerPlugin(RemindersPlugin.class);
+        registerPlugin(AgendaWidgetPlugin.class);
         registerPlugin(AppShortcutsPlugin.class);
         registerPlugin(BrowserRolePlugin.class);
         registerPlugin(ResumeKeyboardPlugin.class);

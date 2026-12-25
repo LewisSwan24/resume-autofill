@@ -36,7 +36,7 @@ import app.raf.dev.keyboard.KeyboardDataStore;
  * App state (onboarding, fill language, recent application pages) is one more JSON string in {@code state.enc},
  * sealed the same way under the same key. {@link #wipe} deletes all of it and the key itself, together with the
  * deadline reminders (alarms, reminders.enc, posted notifications), the launcher shortcuts and the resume keyboard's
- * keyboard.enc.
+ * keyboard.enc and the home-screen widget's agenda.enc.
  *
  * The sealing itself lives in {@link VaultCrypto} (file layout described there).
  */
@@ -162,12 +162,17 @@ public class ProfileVaultPlugin extends Plugin {
                 }
                 dir.delete();
                 // The resume keyboard's projection, before the key: under the same lock as its writes.
-                synchronized (VaultCrypto.FILES_LOCK) { KeyboardDataStore.delete(context); }
+                synchronized (VaultCrypto.FILES_LOCK) {
+                    KeyboardDataStore.delete(context);
+                    AgendaStore.delete(context);
+                }
+                AgendaWidget.refresh(context);
                 clean = VaultCrypto.deleteKey() && clean;
                 File[] left = dir.listFiles();
                 clean = clean
                     && !KeyboardDataStore.exists(context)
                     && !ReminderStore.exists(context)
+                    && !AgendaStore.exists(context)
                     && !sealedExists(profileFile())
                     && !sealedExists(stateFile())
                     && !dir.exists()

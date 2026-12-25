@@ -5,6 +5,9 @@
     <string name="shortcut_demo_short">Sample form</string>
     <string name="shortcut_demo_long">Try the sample form</string>
     <string name="shortcut_deleted">This application was deleted</string>
+    <string name="widget_name">Coming up</string>
+    <string name="widget_description">Application deadlines, tests and interviews</string>
+    <string name="widget_first">Open the app once to see your next dates here</string>
     <string name="notification_channel">Application deadlines</string>
     <!-- The resume keyboard. Mirrors m.kb.native.* in mobile/app/src/i18n.ts; keyboardStrings.test.ts keeps them equal. -->
     <string name="kb_name">Resume keyboard</string>

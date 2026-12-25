@@ -25,6 +25,8 @@ const V2_DEFAULTS = {
   clipboard: { offer: true, lastStamp: null, dismissed: [] },
   keyboard: { show: true, hidden: [] },
   advanceSites: [],
+  openQuestions: [],
+  metGaps: {},
 };
 
 /** Every field set: a record with deadline, notes and history; non-default reminders and clipboard. */

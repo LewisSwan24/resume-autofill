@@ -57,7 +57,7 @@ describe('useReminderSync', () => {
     const payload = native.synced[0]!;
     expect(payload.entries.map((e) => e.id)).toEqual(['a:d1', 'a:d0', 'b:d1', 'b:d0']);
     expect(payload.entries[0]).toMatchObject({ title: '明天截止：示例科技', at: '2026-11-19T09:00', end: '2026-11-20T23:59' });
-    expect(payload.publicText).toBe('有一个网申快截止了');
+    expect(payload.publicText).toBe('有一项求职安排快到了');
   });
 
   it('debounces changes', async () => {
@@ -82,7 +82,7 @@ describe('useReminderSync', () => {
     await tick(1000);
     expect(native.synced).toHaveLength(2);
     expect(native.synced[1]!.entries[0]!.title).toBe('Due tomorrow: 示例科技');
-    expect(native.synced[1]!.channel.name).toBe('Application deadlines');
+    expect(native.synced[1]!.channel.name).toBe('Deadlines and interviews');
   });
 
   it('does not sync an unchanged plan', async () => {

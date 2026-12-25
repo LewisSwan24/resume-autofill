@@ -43,6 +43,7 @@ async function open(settings: Partial<Settings> = {}) {
   window.history.replaceState({}, '', `/sidepanel.html?tabId=${TAB_ID}`);
   const sent: UiToBg[] = [];
   fakeBrowser.runtime.onMessage.addListener(((msg: UiToBg, _s: unknown, sendResponse: (r: unknown) => void) => {
+    if (msg.type === 'job:read') return null;
     sent.push(msg);
     if (msg.type !== 'field:apply') return undefined;
     sendResponse(msg.undo ? row : { ...row, outcome: 'filled', value: msg.text, observed: msg.text });

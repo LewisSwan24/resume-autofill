@@ -1,9 +1,10 @@
 // Side panel: toolbar (title, active resume, the way to the profile and help pages, refresh) + fill report of the current tab.
 // Layout follows DESIGN-SYSTEM §6.2-B: a `paper` page with `surface` islands, no shadows.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldReport } from '../../src/engine/types';
-import { resolveLanguage, setLanguage, useT } from '../../src/i18n';
-import { loadProfile, saveProfile, setUiLanguage } from '../../src/storage';
+import { resolveLanguage, setLanguage, useLanguage, useT } from '../../src/i18n';
+import { systemName, systemOf } from '../../src/sites/systems';
+import { addMetGaps, addOpenQuestions, loadProfile, saveProfile, setUiLanguage } from '../../src/storage';
 import { Icon } from '../../src/ui/Icon';
 import { LanguageToggle } from '../../src/ui/LanguageToggle';
 import { HELP_PAGE, openExtensionPage, openProfilePage } from '../../src/ui/pages';
@@ -14,9 +15,18 @@ import { countGroups, filterByGroups, sortBySeverity, toggleGroup } from './mode
 import { EmptyState, IconButton, LoadingList, Notice, Toast } from './parts';
 import { PreviewList, type PreviewCommitPayload } from './PreviewList';
 import { EntryOverview } from './EntryOverview';
+import { JobCard } from './JobCard';
+import { JobLinksCard } from './JobLinksCard';
+import { PickCard } from './PickCard';
 import { ReportList } from './ReportList';
+import { KeepSentCard } from './KeepSentCard';
+import { KeepTypedCard } from './KeepTypedCard';
+import { NextCard } from './NextCard';
+import { SentCard } from './SentCard';
+import { TypedDraftsCard } from './TypedDraftsCard';
 import { ResumeSwitcher } from './ResumeSwitcher';
 import { useActiveTab } from './useActiveTab';
+import { useApplications, useJobPage } from './useJobPage';
 import { useFieldActions } from './useFieldActions';
 import { usePreview } from './usePreview';
 import { useProfile } from './useProfile';
@@ -25,8 +35,10 @@ import { browser } from 'wxt/browser';
 import type { InspectorTargetInfo } from '../../src/content/inspector';
 import { FIELD_KEYS, materializeResume, type SiteRecipe, type SiteRecipeFingerprint } from '../../src/schema';
 import { wizardKey, type WizardSessionState } from '../../src/background/wizardSession';
-import { isFromExtension, isValidMessage, sendToBackground } from '../../src/messaging';
-import { isHttpUrl, recordFillApplication } from '../../src/tracker';
+import { isFromExtension, isValidMessage, sendToBackground, type UndoFillResult } from '../../src/messaging';
+import { keepAnswer, questionsLeft, usedAnswer } from '../../src/library';
+import { guessCompany, isHttpUrl, recordFillApplication, saveJobApplication } from '../../src/tracker';
+import { SendCheck } from '../../src/ui/SendCheck';
 import '../../src/ui/fonts.css';
 import '../../src/ui/theme.css';
 import './sidepanel.css';
@@ -45,12 +57,17 @@ function ProfileButton({ label }: { label: string }) {
 
 export default function App() {
   const t = useT();
+  const language = useLanguage();
   const { profile, vaultLocked } = useProfile();
   const tabId = useActiveTab();
   const preview = usePreview(tabId, Boolean(profile?.settings.previewBeforeFill));
   const { report, loading, error, reload, patchField } = useReport(tabId);
+  const { page: jobPage, reread } = useJobPage(tabId);
+  const applications = useApplications();
   const { focus, apply, fillOne } = useFieldActions(tabId, patchField);
   const [retryBusy, setRetryBusy] = useState(false);
+  /** What the last undo could not put back; shown until the next fill or the applicant closes it. */
+  const [undone, setUndone] = useState<UndoFillResult | null>(null);
   const [replaceBusy, setReplaceBusy] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<StatusGroupId>>(new Set());
   const [switchFailed, setSwitchFailed] = useState(false);
@@ -83,6 +100,7 @@ export default function App() {
 
   // One sentence in the same groups as the chips (and the FAB card): filled, to review, not filled.
   // "No data" is neutral and never counted as something to look at.
+  const system = useMemo(() => (report ? systemOf(report.url) : null), [report]);
   const { filled, review, failed } = counts;
   const summary =
     review > 0 && failed > 0
@@ -106,6 +124,21 @@ export default function App() {
       setRetryBusy(false);
     }
   }, [tabId, t]);
+
+  const undoFill = useCallback(async () => {
+    if (tabId === null) return;
+    setRetryBusy(true);
+    const result = await sendToBackground({ type: 'fill:undo', tabId }).catch(() => null);
+    setRetryBusy(false);
+    if (!result) return setToast({ id: Date.now(), text: t('panel.undoFailed') });
+    reload();
+    setUndone(result.manual.length > 0 || result.addedCards > 0 ? result : null);
+    setToast({ id: Date.now(), text: t('panel.undone', { n: result.restored }) });
+  }, [tabId, reload, t]);
+  useEffect(() => setUndone(null), [tabId]);
+  useEffect(() => {
+    if (report?.finishedAt) setUndone(null);
+  }, [report?.finishedAt]);
 
   // A page holding an earlier resume (a site's own resume, being updated): the resume's answers over every box that
   // kept its own, one box after another, the way "fill this one" writes one.
@@ -144,15 +177,16 @@ export default function App() {
     return raw && profile ? materializeResume(raw, profile.resumes) : raw;
   }, [profile]);
 
+  useEffect(() => setWizard(null), [tabId]);
+  // A new report has it read again; until then the buttons stay where they are.
   useEffect(() => {
-    setWizard(null);
     if (tabId === null) return;
     const key = wizardKey(tabId);
     void browser.storage.session
       .get(key)
       .then((stored) => {
         const res = stored[key] as WizardSessionState | undefined;
-        if (res && typeof res.stepCount === 'number') setWizard(res);
+        setWizard(res && typeof res.stepCount === 'number' ? res : null);
       })
       .catch(() => undefined);
   }, [tabId, report?.finishedAt]);
@@ -276,25 +310,42 @@ export default function App() {
     }
   }, [pickedState, pickedFieldKey, persistLearnedSiteRule, tabId, t]);
 
-  const saveCustomAnswer = useCallback(async (question: string, answer: string) => {
-    const q = question.trim();
-    const a = answer.trim();
-    if (!q || !a) return;
-    const current = await loadProfile();
-    const targetId = current.activeResumeId;
-    if (!targetId) return;
-    const now = Date.now();
-    const nextResumes = current.resumes.map((r) => {
-      if (r.id !== targetId) return r;
-      const idx = r.customAnswers.findIndex((item) => item.question.trim().toLowerCase() === q.toLowerCase());
-      const customAnswers =
-        idx >= 0
-          ? r.customAnswers.map((item, i) => (i === idx ? { question: q, answer: a } : item))
-          : [...r.customAnswers, { question: q, answer: a }];
-      return { ...r, customAnswers, updatedAt: now };
-    });
-    await saveProfile({ ...current, resumes: nextResumes });
-  }, []);
+  const pageCompany = jobPage?.job?.company || (report ? guessCompany(jobPage?.title, report.url) : '');
+  const answerLibrary = useMemo(
+    () => ({
+      list: profile?.answerLibrary ?? [],
+      company: pageCompany,
+      onUsed: async (id: string) => {
+        const current = await loadProfile();
+        if (current.answerLibrary) await saveProfile({ ...current, answerLibrary: usedAnswer(current.answerLibrary, id) });
+      },
+    }),
+    [profile?.answerLibrary, pageCompany],
+  );
+  const saveCustomAnswer = useCallback(
+    async (question: string, answer: string) => {
+      const current = await loadProfile();
+      // An answer that names the company is for that company only.
+      const company = pageCompany && answer.toLowerCase().includes(pageCompany.toLowerCase()) ? pageCompany : '';
+      await saveProfile({ ...current, answerLibrary: keepAnswer(current.answerLibrary ?? [], { question, answer, company }) });
+    },
+    [pageCompany],
+  );
+
+  // What this form asked and nothing here could answer waits in the library, once for each fill.
+  const notedReport = useRef<unknown>(null);
+  useEffect(() => {
+    if (!report || !profile || preview || notedReport.current === report) return;
+    notedReport.current = report;
+    let host = '';
+    try {
+      host = new URL(report.url).host;
+    } catch {
+      return;
+    }
+    void addMetGaps(fields).catch(() => undefined);
+    void addOpenQuestions(questionsLeft(fields, profile.answerLibrary ?? []), host).catch(() => undefined);
+  }, [report, profile, preview, fields]);
 
   const saveReportToTracker = useCallback(async () => {
     if (!report || !isHttpUrl(report.url)) return;
@@ -307,9 +358,11 @@ export default function App() {
       ...(profile?.activeResumeId ? { resumeId: profile.activeResumeId } : {}),
       ...(activeResume ? { variantId: activeResume.id, variantTitle: activeResume.title } : {}),
       locale: activeResume?.locale,
+      ...(jobPage?.url === report.url ? { title: jobPage.title } : {}),
     });
+    if (jobPage?.job && jobPage.url === report.url) await saveJobApplication({ url: jobPage.url, title: jobPage.title, ...jobPage.job });
     setToast({ id: Date.now(), text: t('panel.savedTracker') });
-  }, [report, counts, fields.length, profile, t]);
+  }, [report, counts, fields.length, profile, jobPage, t]);
 
   return (
     <div className="raf-panel-app">
@@ -321,7 +374,7 @@ export default function App() {
               {/* A failed write leaves the language as it was, which the toggle then still shows: nothing else to say. */}
               <LanguageToggle onChange={(language) => void setUiLanguage(language).catch(() => undefined)} />
               <IconButton icon="book" label={t('common.help')} onClick={() => openExtensionPage(HELP_PAGE)} />
-              <IconButton icon="arrow-clockwise" label={t('panel.refresh')} onClick={reload} />
+              <IconButton icon="arrow-clockwise" label={t('panel.refresh')} onClick={() => (reload(), reread())} />
             </div>
           </div>
           {profile ? (
@@ -472,6 +525,49 @@ export default function App() {
           </Notice>
         ) : null}
 
+        {undone ? (
+          <Notice
+            action={
+              <button type="button" className="raf-btn" onClick={() => setUndone(null)}>
+                {t('common.close')}
+              </button>
+            }
+          >
+            {undone.manual.length > 0 ? <p>{t('panel.undone.manual', { names: undone.manual.slice(0, 12).join(language === 'zh' ? '、' : ', ') })}</p> : null}
+            {undone.addedCards > 0 ? <p>{t('panel.undone.cards', { n: undone.addedCards })}</p> : null}
+          </Notice>
+        ) : null}
+
+        {jobPage ? (
+          <SentCard key={`sent:${jobPage.url}`} page={jobPage} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} />
+        ) : null}
+        {jobPage && tabId !== null ? <NextCard key={`next:${jobPage.url}`} tabId={tabId} url={jobPage.url} records={applications} /> : null}
+        {jobPage && tabId !== null ? (
+          <TypedDraftsCard key={`drafts:${jobPage.url}`} tabId={tabId} url={jobPage.url} filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
+        ) : null}
+        {jobPage?.links ? <JobLinksCard key={`links:${jobPage.url}`} page={jobPage} profile={profile} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} /> : null}
+        {jobPage ? (
+          <JobCard
+            key={jobPage.url}
+            page={jobPage}
+            profile={profile}
+            resume={activeResume}
+            records={applications}
+            startOpen={fields.length === 0 && !preview}
+            onToast={(text) => setToast({ id: Date.now(), text })}
+          />
+        ) : null}
+
+        {activeResume && tabId !== null && !preview ? (
+          <PickCard
+            tabId={tabId}
+            resume={activeResume}
+            answers={profile?.answerLibrary ?? []}
+            startOpen={false}
+            onToast={(text) => setToast({ id: Date.now(), text })}
+          />
+        ) : null}
+
         {preview && tabId !== null ? (
           <PreviewList
             preview={preview}
@@ -508,6 +604,12 @@ export default function App() {
                     <span>{t('panel.replaceHeld', { n: heldRows.length })}</span>
                   </button>
                 ) : null}
+                {counts.filled + counts.review > 0 ? (
+                  <button type="button" className="raf-btn" disabled={retryBusy || replaceBusy} onClick={() => void undoFill()}>
+                    <Icon name="arrow-counterclockwise" size={14} />
+                    <span>{t('panel.undo')}</span>
+                  </button>
+                ) : null}
                 {report && isHttpUrl(report.url) ? (
                   <button type="button" className="raf-btn" onClick={() => void saveReportToTracker()}>
                     <Icon name="check-circle" size={14} />
@@ -515,6 +617,7 @@ export default function App() {
                   </button>
                 ) : null}
               </div>
+              {system && system.status !== 'recorded' ? <p className="raf-help">{t(`site.${system.status}`, { name: systemName(system, language) })}</p> : null}
               {report?.entries?.length ? <EntryOverview entries={report.entries} fields={report.fields} /> : null}
               <FilterChips
                 counts={counts}
@@ -524,6 +627,24 @@ export default function App() {
                 onClear={() => setSelected(new Set())}
               />
             </section>
+            {tabId !== null ? (
+              <SendCheck
+                key={`check:${tabId}:${report?.finishedAt ?? 0}`}
+                check={() => sendToBackground({ type: 'page:check', tabId })}
+                focus={async (frameId, id) => (await sendToBackground({ type: 'page:checkFocus', tabId, frameId, id })) === true}
+                resume={activeResume}
+                company={pageCompany}
+                records={applications}
+                classes={{ box: 'raf-overview', title: 'raf-summary', note: 'raf-help', list: 'raf-typed', link: 'raf-link', button: 'raf-btn raf-btn-small', row: 'raf-job-actions' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
+            ) : null}
+            {tabId !== null && profile && profile.resumes.length > 0 ? (
+              <KeepTypedCard key={`typed:${report?.finishedAt ?? 0}`} tabId={tabId} url={report?.url ?? ''} fields={fields} company={pageCompany} onToast={(text) => setToast({ id: Date.now(), text })} />
+            ) : null}
+            {tabId !== null && jobPage ? (
+              <KeepSentCard key={`copy:${report?.finishedAt ?? 0}`} tabId={tabId} url={jobPage.url} fields={fields} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} />
+            ) : null}
             {rows.length === 0 ? (
               <EmptyState compact icon="search" text={t('panel.filter.none')} />
             ) : (
@@ -534,6 +655,7 @@ export default function App() {
                 onFocus={focus}
                 onApply={apply}
                 onFillOne={fillOne}
+                library={answerLibrary}
                 onSaveCustomAnswer={saveCustomAnswer}
                 onRecordRecipe={report?.url ? recordFieldRecipe : undefined}
                 onApplied={onApplied}

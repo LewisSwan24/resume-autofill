@@ -814,7 +814,7 @@ describe('Side panel – auto-advance', () => {
   });
   const storeSession = (s: unknown) => fakeBrowser.storage.session.set({ [`wizard:${TAB_ID}`]: s });
   const sent = () => {
-    const spy = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue({ ok: true } as never);
+    const spy = vi.spyOn(browser.runtime, 'sendMessage').mockImplementation((async (m: { type?: string }) => (m.type === 'job:read' ? null : { ok: true })) as never);
     return () => spy.mock.calls.map((c) => c[0] as unknown as { type: string; tabId?: number }).filter((m) => m.type.startsWith('wizard:'));
   };
 

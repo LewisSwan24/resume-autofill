@@ -23,6 +23,7 @@ import { OUTCOME_STATUS } from '../../src/ui/status';
 import { confidencePercent, displayValue, fieldKey, formatConfidence, hasCandidateChoices, hasConfidence } from './model';
 import { ConfidenceBadge, IconButton, StatusBadge, StatusIcon } from './parts';
 import { DraftBox } from './DraftBox';
+import { SavedAnswers, type AnswerLibrary } from './SavedAnswers';
 import { describeSource } from './sourceLabel';
 import type { ApplyInput, ApplyResult } from './useFieldActions';
 
@@ -35,6 +36,8 @@ export interface ReportListProps {
   /** Fill the box with the resume's answer for a key ("fill this one", "use as"). */
   onFillOne?: (field: FieldReport, fieldKey: string) => Promise<ApplyResult>;
   onSaveCustomAnswer?: (question: string, answer: string) => Promise<void>;
+  /** Answers written before, offered on rows that ask something similar. */
+  library?: AnswerLibrary;
   onRecordRecipe?: (field: FieldReport, answerText: string) => Promise<void>;
   /** Called after a field was applied successfully (the app shows a Toast). */
   onApplied?: () => void;
@@ -50,6 +53,7 @@ function FieldItem({
   onFocus,
   onApply,
   onFillOne,
+  library,
   onSaveCustomAnswer,
   onRecordRecipe,
   onApplied,
@@ -142,7 +146,7 @@ function FieldItem({
   const run = (input: ApplyInput) => perform(() => onApply(field, input), input);
   const fillBy = (key: string) => perform(() => onFillOne!(field, key));
 
-  const perform = async (action: () => Promise<ApplyResult>, input?: ApplyInput) => {
+  const perform = async (action: () => Promise<ApplyResult>, input?: ApplyInput): Promise<boolean> => {
     setBusy(true);
     setError(null);
     const result = await action();
@@ -152,10 +156,11 @@ function FieldItem({
         await onSaveCustomAnswer(field.label.trim(), input.text.trim());
       }
       onApplied?.();
-      return;
+      return true;
     }
     const reason = result.outcome ? t(OUTCOME_STATUS[result.outcome].labelKey) : (result.message ?? t('panel.noResponse'));
     setError(t('panel.applyFailed', { message: reason }));
+    return false;
   };
 
   return (
@@ -194,6 +199,9 @@ function FieldItem({
           </div>
 
           {field.note === 'same_file_held' ? <p className="raf-help raf-field-note">{t('panel.note.sameFileHeld')}</p> : null}
+          {field.limit ? <p className="raf-help raf-field-note">{t(field.limit.unit === 'words' ? 'panel.note.textCut.words' : 'panel.note.textCut', field.limit)}</p> : null}
+          {field.note === 'photo_fitted' ? <p className="raf-help raf-field-note">{t('panel.note.photoFitted')}</p> : null}
+          {field.note === 'file_over_limit' ? <p className="raf-help raf-field-note">{t('panel.note.fileOverLimit')}</p> : null}
           {field.note === 'answer_held' ? <p className="raf-help raf-field-note">{t('panel.note.answerHeld')}</p> : null}
           {field.note === 'sensitive_held' ? <p className="raf-help raf-field-note">{t('panel.note.sensitiveHeld')}</p> : null}
           {field.note === 'sensitive_filled' ? <p className="raf-help raf-field-note">{t('panel.note.sensitiveFilled')}</p> : null}
@@ -292,6 +300,16 @@ function FieldItem({
                 ))}
               </div>
             </div>
+          ) : null}
+
+          {library && (isDraft || supportsAiDraft) ? (
+            <SavedAnswers
+              question={field.label}
+              library={library}
+              busy={busy}
+              onEdit={isDraft ? undefined : setDraft}
+              onFill={(text) => run({ text })}
+            />
           ) : null}
 
           {supportsAiDraft ? (
@@ -432,7 +450,7 @@ function FieldItem({
 
           {isDraft ? (
             <>
-              <DraftBox field={field} label={label} resume={resume} settings={settings} busy={busy} run={run} />
+              <DraftBox field={field} label={label} resume={resume} settings={settings} busy={busy} run={async (input) => void (await run(input))} />
               {error ? (
                 <span className="raf-help raf-help-error" role="alert">
                   <Icon name="exclamation-triangle" size={14} />
@@ -499,7 +517,7 @@ function FieldItem({
   );
 }
 
-export function ReportList({ fields, resume, settings, onFocus, onApply, onFillOne, onSaveCustomAnswer, onRecordRecipe, onApplied }: ReportListProps) {
+export function ReportList({ fields, resume, settings, onFocus, onApply, onFillOne, library, onSaveCustomAnswer, onRecordRecipe, onApplied }: ReportListProps) {
   return (
     <ul className="raf-list" role="list">
       {fields.map((field) => (
@@ -511,6 +529,7 @@ export function ReportList({ fields, resume, settings, onFocus, onApply, onFillO
           onFocus={onFocus}
           onApply={onApply}
           {...(onFillOne ? { onFillOne } : {})}
+          library={library}
           onSaveCustomAnswer={onSaveCustomAnswer}
           onRecordRecipe={onRecordRecipe}
           onApplied={onApplied}

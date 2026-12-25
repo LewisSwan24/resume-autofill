@@ -4,6 +4,7 @@
 // available as a tooltip only. Labels come from the options editor metadata (`src/editor/modules.ts`) and the
 // `options.*` i18n keys, so the wording matches the settings page. Pure: no React, no browser APIs.
 import { MODULES, type FieldMeta, type ModuleMeta } from '../../src/editor/modules';
+import { OWN_ANSWER_KEY } from '../../src/engine/ownAnswers';
 import type { MessageKey } from '../../src/i18n';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -14,6 +15,10 @@ const ATTACHMENT_LABEL: Readonly<Record<string, MessageKey>> = {
   photoFileId: 'options.attach.photo',
   transcriptFileId: 'options.attach.transcript',
   portfolioFileId: 'options.attach.portfolio',
+  coverLetterFileId: 'options.attach.coverLetter',
+  diplomaFileId: 'options.attach.diploma',
+  languageCertFileId: 'options.attach.languageCert',
+  certificatesFileId: 'options.attach.certificates',
 };
 
 const PATH_HEAD = /^([A-Za-z]+)(?:\[(\d+)\])?(?:\.(.+))?$/;
@@ -28,6 +33,7 @@ const fieldOf = (module: ModuleMeta, key: string): FieldMeta | undefined => modu
  * to the raw path).
  */
 export function describeSource(path: string, t: Translate): string | null {
+  if (path === OWN_ANSWER_KEY) return t('site.source');
   const parts = path.split('+').map((p) => p.trim());
   const head = PATH_HEAD.exec(parts[0] ?? '');
   if (!head) return null;

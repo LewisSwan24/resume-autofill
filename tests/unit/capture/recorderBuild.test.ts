@@ -19,13 +19,13 @@ const found = (mode: string): string[] => {
 describe('the recorder build switch', () => {
   it('leaves the debugger, scripting and the recorder page out of every other build', () => {
     for (const mode of ['production', 'development']) {
-      expect(manifest(mode).permissions).toEqual(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation']);
+      expect(manifest(mode).permissions).toEqual(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation', 'alarms']);
       expect(found(mode)).toEqual(['background', 'sidepanel']);
     }
   });
 
   it('adds them in recorder mode', () => {
-    expect(manifest('recorder').permissions).toEqual(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation', 'debugger', 'scripting']);
+    expect(manifest('recorder').permissions).toEqual(['storage', 'unlimitedStorage', 'sidePanel', 'webNavigation', 'alarms', 'debugger', 'scripting']);
     expect(found('recorder')).toEqual(['background', 'sidepanel', 'recorder']);
   });
 

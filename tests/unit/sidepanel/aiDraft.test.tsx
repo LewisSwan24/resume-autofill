@@ -55,6 +55,7 @@ describe('Side panel – layered AI draft suggestions & customAnswers self-learn
 
     const sent: UiToBg[] = [];
     fakeBrowser.runtime.onMessage.addListener(((msg: UiToBg, _sender: unknown, sendResponse: (r: unknown) => void) => {
+      if (msg.type === 'job:read') return null;
       sent.push(msg);
       if (msg.type === 'field:apply') {
         sendResponse({ ...report.fields[0]!, outcome: 'filled', observed: msg.text });
@@ -86,14 +87,13 @@ describe('Side panel – layered AI draft suggestions & customAnswers self-learn
     fireEvent.click(useButtons[useButtons.length - 1]!);
     expect(sent).toHaveLength(0);
 
-    // Tick "Save to resume Q&A library (customAnswers)" and click "Save"
-    fireEvent.click(screen.getByLabelText(/Save to resume Q&A library/));
+    // Tick "Keep in the answer library for next time" and click "Save"
+    fireEvent.click(screen.getByLabelText(/Keep in the answer library/));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => {
       const updated = await loadProfile();
-      const active = updated.resumes.find((r) => r.id === 'sample-en')!;
-      expect(active.customAnswers.some((qa) => qa.question === 'Tell us about your proudest backend project' && qa.answer === 'Ollama refined project answer')).toBe(true);
+      expect((updated.answerLibrary ?? []).some((qa) => qa.question === 'Tell us about your proudest backend project' && qa.answer === 'Ollama refined project answer')).toBe(true);
     });
     expect(sent.some((m) => m.type === 'field:apply' && m.text === 'Ollama refined project answer')).toBe(true);
   });

@@ -53,7 +53,8 @@ for (const [name, work] of Object.entries(SCRIPTS)) {
     if (process.env.RAF_SHOTS) await page.screenshot({ path: `${process.env.RAF_SHOTS}/busy-${work[0]}.png` });
     console.log(`BUSY ${name}: worst ${Math.max(0, ...gaps)} ms, blocked ${gaps.reduce((a, b) => a + b, 0)} ms in ${gaps.length}; filled ${report.fields.filter((f) => f.outcome === 'filled').length} [${gaps.join(' ')}]`);
     await expect(page.locator('#name')).toHaveValue('林知远');
-    await expect(page.locator('#school-0')).not.toHaveValue('');
+    // The records it had to add, with what belongs in them.
+    for (const n of [0, 1]) await expect(page.locator(`#school-${n}`)).not.toHaveValue('');
     expect(Math.max(0, ...gaps)).toBeLessThan(1500);
   });
 }

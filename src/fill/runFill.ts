@@ -5,7 +5,7 @@ import { registerAllDrivers } from '../drivers';
 import { intentDisplay, valuesEquivalent } from '../drivers/execute';
 import { getDriver } from '../drivers/registry';
 import type { FileData, FillIntent } from '../drivers/types';
-import { waitFor } from '../drivers/wait';
+import { breathe, waitFor } from '../drivers/wait';
 import { isPlaceholderOption } from '../dictionary';
 import { askedOnItsOwn, baseReport, planFill, type CardDemand, type FillStep } from '../engine/plan';
 import { scanDocument, type ScanResult } from '../engine/scan';
@@ -291,6 +291,7 @@ export async function runFill(doc: Document, payload: FillPayload, opts: RunFill
     }
   }
   lap('cards');
+  await breathe();
   const scan: ScanResult = scanDocument(doc, idFor);
   const { plan, left, entryOf, shown } = planPage(doc, scan, payload);
 

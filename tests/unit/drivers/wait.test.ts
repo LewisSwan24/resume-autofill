@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { animationsDone, nextFrame, waitFor } from '../../../src/drivers/wait';
+import { animationsDone, breathe, nextFrame, waitFor } from '../../../src/drivers/wait';
+
+describe('breathe', () => {
+  it('lets what the page has waiting go first, without a timer a hidden tab would hold back', async () => {
+    const order: string[] = [];
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => order.push('page');
+    channel.port2.postMessage(0);
+    await breathe();
+    order.push('us');
+    expect(order).toEqual(['page', 'us']);
+    channel.port1.close();
+  });
+});
 
 describe('waitFor', () => {
   it('resolves immediately when the probe already hits', async () => {

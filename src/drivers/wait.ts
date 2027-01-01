@@ -95,6 +95,21 @@ export function waitFor<T>(probe: () => T | null | false | undefined, opts: Wait
   });
 }
 
+/**
+ * Let the page have a turn between two long pieces of work of ours: clicks, keys and drawing that are waiting go first.
+ * Not with a timer: a tab in the background gets one of those a second.
+ */
+export function breathe(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(0);
+  });
+}
+
 /** Resolve after the next animation frame (or 50 ms, for background tabs where rAF is paused). */
 export function nextFrame(win: Window = window): Promise<void> {
   return new Promise<void>((resolve) => {

@@ -10,7 +10,7 @@ import { scanDocument } from '../engine/scan';
 import type { SectionKey } from '../engine/types';
 import { entryCount } from '../engine/values';
 import { isVisible } from '../engine/visibility';
-import { waitFor } from '../drivers/wait';
+import { breathe, waitFor } from '../drivers/wait';
 import { simulateClick } from '../drivers/events';
 import type { Resume } from '../schema';
 import { heldEntries } from './heldEntries';
@@ -207,9 +207,12 @@ export async function ensureCards(
   const maxAdds = opts.maxAdds ?? 12;
   // Every control the engine sees: a card on a phone can be pickers alone, with no input behind any of them.
   const fieldCount = () => discover(doc).length;
-  const read = () => sectionStates(doc, resume, opts.idFor);
+  const read = async () => {
+    await breathe();
+    return sectionStates(doc, resume, opts.idFor);
+  };
 
-  const results: SectionGrowth[] = read()
+  const results: SectionGrowth[] = (await read())
     .filter((s) => s.need > s.have && !opts.skip?.has(s.section))
     .map((s) => ({ section: s.section, have: s.have, need: s.need, added: 0, status: 'ok' as const }));
 
@@ -250,7 +253,7 @@ export async function ensureCards(
   if (tried.length === 0) return capCheck(results, maxAdds);
 
   // The rest of the cards of each section whose button made one, without reading the page between clicks.
-  const states = read();
+  const states = await read();
   const more: SectionGrowth[] = [];
   for (const { result, had } of tried) {
     if (!update(result, states)) continue;
@@ -264,7 +267,7 @@ export async function ensureCards(
     if (result.added > 1) more.push(result);
   }
   if (more.length > 0) {
-    const last = read();
+    const last = await read();
     for (const result of more) update(result, last);
   }
   return capCheck(results, maxAdds);

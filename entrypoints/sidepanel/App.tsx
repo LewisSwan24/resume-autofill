@@ -8,7 +8,7 @@ import { addAskedShort, addMetGaps, addOpenQuestions, loadProfile, saveProfile, 
 import { Icon } from '../../src/ui/Icon';
 import { LanguageToggle } from '../../src/ui/LanguageToggle';
 import { HELP_PAGE, openExtensionPage, openProfilePage } from '../../src/ui/pages';
-import type { StatusGroupId } from '../../src/ui/status';
+import { groupOf, type StatusGroupId } from '../../src/ui/status';
 import { isHeldAnswer, isRetryable } from '../../src/fill/report';
 import { FilterChips } from './FilterChips';
 import { countGroups, filterByGroups, sortBySeverity, toggleGroup } from './model';
@@ -670,6 +670,7 @@ export default function App() {
                 selected={selected}
                 onToggle={(g) => setSelected((prev) => toggleGroup(prev, g))}
                 onClear={() => setSelected(new Set())}
+                asTold={fields.every((f) => groupOf(f.outcome) !== 'nodata' || f.note === 'told_empty')}
               />
             </section>
             {tabId !== null ? (

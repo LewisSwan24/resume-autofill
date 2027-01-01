@@ -133,7 +133,7 @@ function FieldItem({
   const percent = hasConfidence(field) ? confidencePercent(field.confidence) : null;
   // A card the page already held keeps its outcome for the counts, and says what happened in its own word.
   const held = field.note === 'entry_held';
-  const word = held ? ('status.entry_held' as const) : picked ? ('panel.picked.word' as const) : undefined;
+  const word = held ? ('status.entry_held' as const) : picked ? ('panel.picked.word' as const) : field.note === 'told_empty' ? ('taught.word' as const) : undefined;
   const statusWord = t(word ?? OUTCOME_STATUS[field.outcome].labelKey);
 
   // A box left alone that the resume answers (one that held its own answer, a sensitive one, one that failed).
@@ -214,6 +214,8 @@ function FieldItem({
             </p>
           ) : null}
           {held ? <p className="raf-help raf-field-note">{t('panel.note.entryHeld')}</p> : null}
+          {field.note === 'as_taught' ? <p className="raf-help raf-field-note">{t('taught.note.done')}</p> : null}
+          {field.note === 'told_empty' ? <p className="raf-help raf-field-note">{t('taught.note.empty')}</p> : null}
 
           {canFillThis ? (
             <button type="button" className="raf-btn raf-btn-small" disabled={busy} onClick={() => void fillBy(field.fieldKey!)}>

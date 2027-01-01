@@ -9,6 +9,7 @@ import { askKey } from '../library/askKey';
 import { canBeCommon, keepCommon, keepCommonAuto, saidInBook } from '../library/commonAnswers';
 import { SITE_ANSWER_MAX, canRemember, siteOf, withSiteAnswer } from '../library/siteAnswers';
 import { oneOfAKind } from '../engine/ownAnswers';
+import { teach } from '../library/taught';
 import { keepAnswer } from '../library/edit';
 import type { SavedAnswer } from '../library/schema';
 import type { Profile, Resume } from '../schema';
@@ -34,7 +35,11 @@ export type Destination =
   /** An employer's own short question: kept for its next form only. */
   | { to: 'site'; site: string; question: string; answer: string }
   /** For every employer that asks it; `auto`: written in by the fill where the words are the same. */
-  | { to: 'common'; site: string | null; question: string; answer: string; auto: boolean };
+  | { to: 'common'; site: string | null; question: string; answer: string; auto: boolean }
+  /** A box filled and then changed: this way on every form that has it. Null: left empty. */
+  | { to: 'taught'; question: string; key: string; was: string; answer: string | null }
+  /** The same, but the resume itself is what gets the new words. */
+  | { to: 'change'; path: string; was: string | number | boolean; value: string | number | boolean; shown: string; labelKey: string };
 
 /** Asked for equal-opportunity counts, or a file: never offered. */
 const NOT_KEPT = /^(?:diversity|attachments|answers|customAnswers)\./;
@@ -96,6 +101,12 @@ function editorField(fieldKey: string): { meta: ModuleMeta; own: FieldMeta; key:
   return meta && own ? { meta, own, key } : null;
 }
 
+/** How a field reads what stands in a box, and shows what it read. */
+export function ownFieldOf(fieldKey: string): { labelKey: string; read: (text: string) => string | number | boolean | null; show: (value: string | number | boolean, text: string) => string } | null {
+  const found = NOT_KEPT.test(fieldKey) ? null : editorField(fieldKey);
+  return found && { labelKey: found.own.labelKey, read: (text) => valueFor(found.own, text.trim()), show: (value, text) => (found.own.input === 'bool' ? text : String(value)) };
+}
+
 /** Null for a field of a list, which needs to know which entry. */
 const pathOf = (meta: ModuleMeta, key: string): string | null => (meta.container === 'root' ? key : meta.container === 'object' ? `${meta.module}.${key}` : null);
 
@@ -139,10 +150,14 @@ export interface TypedRow {
   id: string;
   label: string;
   destination: Destination;
+  /** Other things that could be done with it instead. */
+  others?: Destination[];
+  /** For a box the fill had written: what it wrote, and what is there now. */
+  changed?: { was: string; now: string };
 }
 
 /** Offered without a tick: a phone number or an address belongs in the resume, not among answers used again elsewhere. */
-export const notTicked = (rows: readonly TypedRow[]): Set<string> => new Set(rows.filter(({ label, destination: d }) => d.to !== 'resume' && (isReachable({ label }, d.answer) || cutReach(d.answer).text === '')).map((r) => r.id));
+export const notTicked = (rows: readonly TypedRow[]): Set<string> => new Set(rows.filter(({ label, destination: d }) => d.to === 'taught' || d.to === 'change' || d.to !== 'resume' && (isReachable({ label }, d.answer) || cutReach(d.answer).text === '')).map((r) => r.id));
 
 /** The resume facts are written to: the one a version was made from, else the active one itself. */
 export function resumeToKeep(profile: Profile, resumeId: string | null): Resume | undefined {
@@ -170,7 +185,7 @@ export function typedRows(fields: readonly FieldReport[], values: readonly Typed
     const typed = values.find((v) => v.fieldId === field.fieldId && v.frameId === frameId);
     const mine = once.has(askKey(field.label));
     const destination = typed ? (destinationOf(field, typed.value, resume, profile.answerLibrary ?? [], language, mine ? site : null) ?? (mine && site === null && /^https?:/i.test(pageUrl) ? forAll(field, typed.value) : null)) : null;
-    const key = destination?.to === 'resume' ? destination.path : destination?.question;
+    const key = destination && ('path' in destination ? destination.path : destination.question);
     if (!destination || !key || seen.has(key)) return [];
     if ((destination.to === 'site' || destination.to === 'common') && saidInBook(profile.commonAnswers, destination.question, destination.answer)) return [];
     seen.add(key);
@@ -185,10 +200,14 @@ export function keepTyped(profile: Profile, rows: readonly TypedRow[], resumeId:
   let answers = profile.answerLibrary ?? [];
   let siteAnswers = profile.siteAnswers;
   let commonAnswers = profile.commonAnswers;
+  let taught = profile.taught;
   for (const { destination: d } of rows) {
     if (d.to === 'library') answers = keepAnswer(answers, { question: d.question, answer: d.answer, company: company && d.answer.toLowerCase().includes(company.toLowerCase()) ? company : '' });
     else if (d.to === 'site') siteAnswers = withSiteAnswer(siteAnswers, { site: d.site, question: d.question, answer: d.answer }, Date.now());
-    else if (d.to === 'common') {
+    else if (d.to === 'taught') taught = teach(taught, { question: d.question, key: d.key, was: d.was, to: d.answer }, Date.now(), `t-${crypto.randomUUID()}`);
+    else if (d.to === 'change') {
+      if (resumeId) next = updateResume(next, resumeId, (r) => (getByPath(r, d.path) === d.was ? setByPath(r, d.path, d.value) : r));
+    } else if (d.to === 'common') {
       commonAnswers = (d.auto ? keepCommonAuto : keepCommon)(commonAnswers, d, Date.now(), `c-${crypto.randomUUID()}`);
       // What was kept for this one site would still come first there.
       siteAnswers = siteAnswers?.filter((a) => a.site !== d.site || askKey(a.question) !== askKey(d.question));
@@ -196,5 +215,6 @@ export function keepTyped(profile: Profile, rows: readonly TypedRow[], resumeId:
   }
   if (siteAnswers !== profile.siteAnswers) next = { ...next, siteAnswers };
   if (commonAnswers !== profile.commonAnswers) next = { ...next, commonAnswers };
+  if (taught !== profile.taught) next = { ...next, taught: taught ?? [] };
   return answers === (profile.answerLibrary ?? []) || answers.length === 0 ? next : { ...next, answerLibrary: answers };
 }

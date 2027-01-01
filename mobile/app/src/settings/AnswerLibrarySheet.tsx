@@ -6,7 +6,9 @@ import type { CommonAnswer } from '../../../../src/library/commonAnswers';
 import { answeredBefore } from '../../../../src/library/elsewhere';
 import { alike } from '../../../../src/library/sameQuestion';
 import type { SiteAnswer } from '../../../../src/library/siteAnswers';
+import type { TaughtRule } from '../../../../src/library/taught';
 import { CommonAnswers } from '../../../../src/ui/CommonAnswers';
+import { TaughtList } from '../../../../src/ui/TaughtList';
 import { SiteAnswerList } from '../../../../src/ui/SiteAnswerList';
 import { useId, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../../../../src/i18n';
@@ -29,6 +31,7 @@ export interface AnswerLibrarySheetProps {
   onChange: (list: SavedAnswer[]) => void;
   onSiteAnswers?: ((list: SiteAnswer[]) => void) | undefined;
   onCommonAnswers?: ((list: CommonAnswer[]) => void) | undefined;
+  onTaught?: ((list: TaughtRule[]) => void) | undefined;
   /** Short questions that fills left open; null when they are not noted. */
   askedShort?: readonly AskedShort[] | null;
   onAskedShortOn?: (on: boolean) => void;
@@ -67,7 +70,7 @@ export function AnswerLibrarySheet(props: AnswerLibrarySheetProps) {
   );
 }
 
-function Body({ profile, onChange, onSiteAnswers, onCommonAnswers, askedShort = null, onAskedShortOn, onDropAskedShort, asked = NO_QUESTIONS, onDropOpen, companies = NO_NAMES, records = NO_RECORDS, saveDocument }: AnswerLibrarySheetProps) {
+function Body({ profile, onChange, onSiteAnswers, onCommonAnswers, onTaught, askedShort = null, onAskedShortOn, onDropAskedShort, asked = NO_QUESTIONS, onDropOpen, companies = NO_NAMES, records = NO_RECORDS, saveDocument }: AnswerLibrarySheetProps) {
   const t = useMT();
   const language = useLanguage();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -251,6 +254,7 @@ function Body({ profile, onChange, onSiteAnswers, onCommonAnswers, askedShort = 
           classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small', primary: 'm-button m-button--small m-button--primary', field: 'm-field', label: 'm-label', input: 'm-input', list: 'm-library', item: 'm-library__item', check: 'm-check' }}
         />
       ) : null}
+      {onTaught ? <TaughtList list={profile.taught} classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small', list: 'm-library', item: 'm-library__item' }} onChange={onTaught} /> : null}
       {onSiteAnswers ? <SiteAnswerList list={profile.siteAnswers} classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small' }} onChange={onSiteAnswers} /> : null}
       {list.length === 0 ? (
         <p className="m-help">{t('m.library.empty')}</p>

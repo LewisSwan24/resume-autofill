@@ -47,6 +47,18 @@ const run = (d: Driver, s = step(), timeoutMs?: number, graceMs = 20) =>
   executeStep(s, control, document, { resolveDriver: () => d, graceMs, ...(timeoutMs ? { timeoutMs } : {}) });
 
 describe('executeStep', () => {
+  // The applicant changed this box on an earlier form; the list of this one may not have what they chose.
+  it('says a box follows their change only when it does, and otherwise names what the resume has', async () => {
+    const choice = step({ fieldKey: 'education.major', taught: 'Physics', intent: { kind: 'choice', display: 'Science', query: 'Science', match: () => ({ status: 'none' }) } });
+    const theirs = await run(scripted([{ ok: true, observed: 'Science' }], 'Science'), choice);
+    expect(theirs).toMatchObject({ outcome: 'filled', value: 'Science', note: 'as_taught' });
+    const own = await run(scripted([{ ok: true, observed: 'Physics' }], 'Physics'), choice);
+    expect(own).toMatchObject({ outcome: 'filled', value: 'Physics' });
+    expect(own.note).toBeUndefined();
+    const none = await run(scripted([{ ok: false, observed: null, outcome: 'no_option' }], null), choice);
+    expect(none).toMatchObject({ outcome: 'no_option', value: 'Physics' });
+  });
+
   // Seen on a real page: text typed into a custom select is wiped by the widget a moment later.
   it('does not report filled for a control that is no longer on the page', async () => {
     const gone = document.createElement('input');

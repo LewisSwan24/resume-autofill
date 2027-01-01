@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { keepTyped, rowsToRead, typedRows, type TypedRow } from '../../src/editor';
 import { notTicked } from '../../src/editor/typed';
+import { changedRows, rowsWritten } from '../../src/editor/changed';
+import { keptNote, keptWords } from '../../src/ui/keptWords';
 import { useCutRows } from '../../src/ui/ReachAsk';
 import type { FieldReport } from '../../src/engine/types';
 import { useLanguage, useT } from '../../src/i18n';
@@ -14,19 +16,19 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
   const language = useLanguage();
   const [found, setFound] = useState<TypedRow[] | null>(null);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const cut = useCutRows({ note: 'raf-help', check: 'raf-help' });
+  const cut = useCutRows({ note: 'raf-help', check: 'raf-help', input: 'raf-input' });
   const [busy, setBusy] = useState(false);
-  const rows = rowsToRead(fields);
+  const rows = [...rowsToRead(fields), ...rowsWritten(fields)];
   if (rows.length === 0) return null;
 
   const read = async () => {
     setBusy(true);
     try {
       const asked = rows.map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId }));
-      const values = await sendToBackground({ type: 'fields:read', tabId, fields: asked });
+      const values = await sendToBackground({ type: 'fields:read', tabId, fields: asked, blank: true });
       if (!Array.isArray(values)) throw new Error('no answer');
       const profile = await loadProfile();
-      const typed = typedRows(fields, values, profile, profile.activeResumeId, language, url);
+      const typed = [...changedRows(fields, values, profile, profile.activeResumeId, language), ...typedRows(fields, values, profile, profile.activeResumeId, language, url)];
       setFound(typed);
       setLeft(notTicked(typed));
     } catch {
@@ -77,7 +79,7 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
         <>
           <p className="raf-help">{t('typed.lead')}</p>
           <ul className="raf-typed">
-            {found.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
+            {found.map((row) => [row, cut.view(row)] as const).map(([row, view]) => [row, view, view] as const).map(([row, view, { id, label }]) => (
               <li key={id}>
                 <label>
                   <input
@@ -92,8 +94,8 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
                   />
                   <span>
                     <strong>{label}</strong>
-                    <span className="raf-typed__value">{d.to === 'resume' ? d.shown : d.answer}</span>
-                    <span className="raf-help">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
+                    <span className="raf-typed__value">{keptWords(view, t)}</span>
+                    <span className="raf-help">{keptNote(view, t)}</span>
                   </span>
                 </label>
                 {cut.note(row)}

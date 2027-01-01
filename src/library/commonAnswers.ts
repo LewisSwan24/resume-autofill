@@ -7,6 +7,7 @@ import { travels } from './elsewhere';
 import { yesOrNo } from './fitAnswer';
 import { alike } from './sameQuestion';
 import { withPageAnswers, type SiteAnswer } from './siteAnswers';
+import type { FormResume, TaughtRule } from './taught';
 
 export const COMMON_MAX = 300;
 export const COMMON_ANSWER_MAX = 1000;
@@ -98,8 +99,8 @@ export function mergeCommon(mine: readonly CommonAnswer[] | undefined, theirs: r
 }
 
 /** The resume as a form may see it: what was told this employer before, then what may go into any form, both word for word. */
-export function withFormAnswers(resume: Resume, known: { siteAnswers?: readonly SiteAnswer[] | undefined; commonAnswers?: readonly CommonAnswer[] | undefined } | null | undefined, url: string): Resume {
-  const mine = withPageAnswers(resume, known?.siteAnswers, url);
+export function withFormAnswers(resume: Resume, known: { siteAnswers?: readonly SiteAnswer[] | undefined; commonAnswers?: readonly CommonAnswer[] | undefined; taught?: readonly TaughtRule[] | undefined } | null | undefined, url: string): Resume {
+  const mine: FormResume = { ...withPageAnswers(resume, known?.siteAnswers, url), ...(known?.taught?.length ? { taught: known.taught } : {}) };
   const told = new Set(mine.customAnswers.map((a) => askKey(a.question)));
   const any = (known?.commonAnswers ?? []).filter((a) => a.auto).flatMap((a) => wordings(a).filter((w) => !told.has(askKey(w)) && told.add(askKey(w))).map((question) => ({ question, answer: a.answer })));
   return any.length === 0 ? mine : { ...mine, customAnswers: [...mine.customAnswers, ...any] };

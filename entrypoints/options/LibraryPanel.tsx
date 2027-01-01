@@ -10,6 +10,7 @@ import { ASKED_SHORT_KEY, OPEN_QUESTIONS_KEY, forgetAskedShort, forgetOpenQuesti
 import { answeredBefore } from '../../src/library/elsewhere';
 import { alike } from '../../src/library/sameQuestion';
 import { CommonAnswers } from '../../src/ui/CommonAnswers';
+import { TaughtList } from '../../src/ui/TaughtList';
 import { textOfFile } from '../../src/import/text';
 import { questionBank } from '../../src/interview/bank';
 import { loadApplications, type ApplicationRecord } from '../../src/tracker';
@@ -308,6 +309,7 @@ export function LibraryPanel({ profile, onCommit, start = '' }: Props) {
         onDropAsked={(questions) => void forgetAskedShort(questions)}
         classes={{ box: 'raf-form-stack', note: 'raf-caption', row: 'raf-row', button: 'raf-btn', primary: 'raf-btn raf-btn--primary', field: 'raf-field', label: 'raf-field__label', input: 'raf-input', list: 'raf-answers', item: 'raf-answer', check: 'raf-choice', tick: 'raf-checkbox' }}
       />
+      <TaughtList list={profile.taught} classes={{ box: 'raf-form-stack', note: 'raf-caption', row: 'raf-row', button: 'raf-btn', list: 'raf-answers', item: 'raf-answer' }} onChange={(taught) => void onCommit({ ...profile, taught }, { immediate: true })} />
       <SiteAnswerList list={profile.siteAnswers} classes={{ box: 'raf-form-stack', note: 'raf-caption', row: 'raf-row', button: 'raf-btn' }} onChange={(siteAnswers) => void onCommit({ ...profile, siteAnswers }, { immediate: true })} />
       {list.length === 0 ? (
         editing === 'new' ? null : <EmptyState icon="chat-left-text">{t('library.empty')}</EmptyState>

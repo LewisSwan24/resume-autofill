@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import type { FoundInRow } from '../tracker/sent';
 import { cutReach } from '../tracker/reachInText';
 import { canBeCommon } from '../library/commonAnswers';
+import { keptWhere } from './keptWords';
 
 const short = (text: string): string => (text.length > 90 ? `${text.slice(0, 90)}…` : text);
 
@@ -42,7 +43,7 @@ export function ReachAsk({ found, busy, onChoose, classes: c }: AskProps) {
 }
 
 /** For answers offered to be kept for other forms: each as it will be kept, and a tick to keep it word for word. */
-export function useCutRows(c: { note?: string | undefined; check?: string | undefined; tick?: string | undefined }): { view: (row: TypedRow) => TypedRow; note: (row: TypedRow) => ReactNode } {
+export function useCutRows(c: { note?: string | undefined; check?: string | undefined; tick?: string | undefined; input?: string | undefined }): { view: (row: TypedRow) => TypedRow; note: (row: TypedRow) => ReactNode } {
   const t = useT();
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   /** Said so for this row: for every employer that asks it in these words, not for this one alone. */
@@ -54,14 +55,30 @@ export function useCutRows(c: { note?: string | undefined; check?: string | unde
     return next;
   };
   const wide = (row: TypedRow): TypedRow => ((row.destination.to === 'site' || row.destination.to === 'common') && everywhere.has(row.id) ? { ...row, destination: { ...row.destination, to: 'common', auto: true } } : row);
-  const cut = (row: TypedRow) => (row.destination.to === 'resume' ? null : cutReach(row.destination.answer));
+  const cut = (row: TypedRow) => (row.changed || !('answer' in row.destination) || !row.destination.answer ? null : cutReach(row.destination.answer));
+  /** Which of the things that could be done with a changed box, by its place among them. */
+  const [picked, setPicked] = useState<Readonly<Record<string, number>>>({});
+  const pick = (row: TypedRow): TypedRow => ({ ...row, destination: [row.destination, ...(row.others ?? [])][picked[row.id] ?? 0] ?? row.destination });
   return {
     view: (row) => {
+      if (row.changed) return pick(row);
       const found = whole.has(row.id) ? null : cut(row);
       // Nothing but the number: the row is offered as it is, and without a tick.
-      return wide(found?.text && found.gone.length > 0 && row.destination.to !== 'resume' ? { ...row, destination: { ...row.destination, answer: found.text } } : row);
+      return wide(found?.text && found.gone.length > 0 && 'answer' in row.destination ? { ...row, destination: { ...row.destination, answer: found.text } } : row);
     },
     note: (row) => {
+      if (row.changed) {
+        if (!row.others?.length) return null;
+        return (
+          <select className={c.input} aria-label={t('taught.how', { label: row.label })} value={picked[row.id] ?? 0} onChange={(e) => setPicked({ ...picked, [row.id]: Number(e.target.value) })}>
+            {[row.destination, ...row.others].map((d, i) => (
+              <option key={i} value={i}>
+                {keptWhere({ ...row, destination: d }, t)}
+              </option>
+            ))}
+          </select>
+        );
+      }
       const found = cut(row);
       if (!found || found.gone.length === 0) {
         if ((row.destination.to !== 'site' && row.destination.to !== 'common') || !canBeCommon(row.destination.question)) return null;

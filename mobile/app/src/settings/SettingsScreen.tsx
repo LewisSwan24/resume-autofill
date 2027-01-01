@@ -29,6 +29,7 @@ import type { SavedAnswer } from '../../../../src/library';
 import type { AnswerTemplates } from '../../../../src/schema/resume';
 import { dropAsked, readAskedShort } from '../../../../src/library/askedShort';
 import type { CommonAnswer } from '../../../../src/library/commonAnswers';
+import type { TaughtRule } from '../../../../src/library/taught';
 import { dropQuestion } from '../../../../src/library/openQuestions';
 import type { SensitiveFieldMode } from '../../../../src/schema/sensitive';
 import { LanguageSwitch } from './LanguageSwitch';
@@ -56,6 +57,8 @@ export interface SettingsScreenProps {
   onAnswerLibrary?: (list: SavedAnswer[]) => void;
   /** profile.commonAnswers changed here. */
   onCommonAnswers?: (list: CommonAnswer[]) => void;
+  /** profile.taught changed here. */
+  onTaught?: (list: TaughtRule[]) => void;
   /** profile.siteAnswers changed here. */
   onSiteAnswers?: ((list: SiteAnswer[]) => void) | undefined;
   /** How one resume looks on paper, changed here and kept with it. */
@@ -329,7 +332,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         />
       ) : null}
       {profile && props.onAnswerLibrary ? (
-        <AnswerLibrarySheet {...(props.saveDocument ? { saveDocument: props.saveDocument } : {})} open={sheet === 'library'} profile={profile} onChange={props.onAnswerLibrary} onSiteAnswers={props.onSiteAnswers} onCommonAnswers={props.onCommonAnswers} askedShort={appState.askedShort ? readAskedShort(appState.askedShort, Date.now()) : null} onAskedShortOn={(on) => void updateAppState((s) => ({ ...s, askedShort: on ? (s.askedShort ?? []) : undefined }))} onDropAskedShort={(questions) => void updateAppState((s) => (s.askedShort ? { ...s, askedShort: dropAsked(s.askedShort, questions) } : s))} asked={appState.openQuestions} companies={companies} records={appState.applications} onDropOpen={(question) => void updateAppState((s) => ({ ...s, openQuestions: dropQuestion(s.openQuestions, question) }))} onClose={close} />
+        <AnswerLibrarySheet {...(props.saveDocument ? { saveDocument: props.saveDocument } : {})} open={sheet === 'library'} profile={profile} onChange={props.onAnswerLibrary} onSiteAnswers={props.onSiteAnswers} onCommonAnswers={props.onCommonAnswers} onTaught={props.onTaught} askedShort={appState.askedShort ? readAskedShort(appState.askedShort, Date.now()) : null} onAskedShortOn={(on) => void updateAppState((s) => ({ ...s, askedShort: on ? (s.askedShort ?? []) : undefined }))} onDropAskedShort={(questions) => void updateAppState((s) => (s.askedShort ? { ...s, askedShort: dropAsked(s.askedShort, questions) } : s))} asked={appState.openQuestions} companies={companies} records={appState.applications} onDropOpen={(question) => void updateAppState((s) => ({ ...s, openQuestions: dropQuestion(s.openQuestions, question) }))} onClose={close} />
       ) : null}
       {profile && props.onUploadName ? (
         <Sheet open={sheet === 'uploadName'} title={t('uploadName.label')} onClose={close}>

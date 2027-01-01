@@ -12,6 +12,8 @@ interface Props {
   selected: ReadonlySet<StatusGroupId>;
   onToggle: (group: StatusGroupId) => void;
   onClear: () => void;
+  /** Every row with nothing to act on is a box they said to leave empty. */
+  asTold?: boolean;
 }
 
 function Tick() {
@@ -22,7 +24,7 @@ function Tick() {
   );
 }
 
-export function FilterChips({ counts, total, selected, onToggle, onClear }: Props) {
+export function FilterChips({ counts, total, selected, onToggle, onClear, asTold = false }: Props) {
   const t = useT();
   return (
     <div className="raf-chips raf-chips-scroll" role="group" aria-label={t('panel.filter.label')}>
@@ -41,7 +43,7 @@ export function FilterChips({ counts, total, selected, onToggle, onClear }: Prop
               <Icon name={status.icon} size={14} />
             </span>
             <span className="raf-chip-text">
-              {t(status.labelKey)} <span className="raf-chip-count">{counts[group]}</span>
+              {t(asTold && group === 'nodata' ? 'taught.word' : status.labelKey)} <span className="raf-chip-count">{counts[group]}</span>
             </span>
           </button>
         );

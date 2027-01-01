@@ -10,6 +10,7 @@
 //    (card alignment needs the count) but only the requested leaves + alignment leaves;
 //  - attachments: only the file ids of the requested attachment keys.
 // Never copied: title, linkedResumeId, timestamps, the resume's own customAnswers, any module nothing asked for.
+import { taughtFor, taughtIn, type FormResume } from '../library/taught';
 import { askKey } from '../library/askKey';
 import {
   ATTACHMENT_PROP,
@@ -168,6 +169,9 @@ export function buildResumeSubset(
 
   // `resume.customAnswers` holds what was answered on this employer's site; the frame gets the ones it asks for.
   out.customAnswers = answersAsked(resume, needs);
+  // The same of what was taught: only about the boxes this frame has.
+  const taught = taughtFor(taughtIn(resume), new Set(needs.fieldKeys));
+  if (taught.length > 0) (out as FormResume).taught = taught;
 
   // Attachments: file ids of the requested upload controls only.
   for (const key of attachmentKeys) {

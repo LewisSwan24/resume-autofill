@@ -1263,6 +1263,7 @@ function AppContent({
           onUploadName={chooseUploadName}
           onAnswerLibrary={saveLibrary}
           onCommonAnswers={(commonAnswers) => edit((p) => ({ ...p, commonAnswers }), { immediate: true })}
+          onTaught={(taught) => edit((p) => ({ ...p, taught }), { immediate: true })}
           onSiteAnswers={(siteAnswers) => edit((p) => ({ ...p, siteAnswers }), { immediate: true })}
           onLayout={(id, layout) => editor.edit((p) => updateResume(p, id, (r) => ({ ...r, layout })))}
           appState={appState}

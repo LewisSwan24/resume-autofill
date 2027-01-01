@@ -5,6 +5,7 @@ import { WatchPageSchema } from '../watch/pages';
 import { WorkNoteSchema } from '../editor/workNotes';
 import { CommonAnswerSchema } from '../library/commonAnswers';
 import { SiteAnswerSchema } from '../library/siteAnswers';
+import { TaughtRuleSchema } from '../library/taught';
 import { z } from 'zod';
 import { DEFAULT_SENSITIVE_FIELD_MODE, SENSITIVE_FIELD_MODES } from './sensitive';
 import { ResumeLayoutSchema } from './layout';
@@ -549,6 +550,8 @@ export const ProfileSchema = z.object({
   siteAnswers: z.array(SiteAnswerSchema).optional(),
   /** Short questions many employers ask, answered once for all of them. */
   commonAnswers: z.array(CommonAnswerSchema).optional(),
+  /** What the applicant changed after a fill and asked to have done that way again. */
+  taught: z.array(TaughtRuleSchema).optional(),
   /** Careers pages and searches to go back to. */
   watchPages: z.array(WatchPageSchema).optional(),
   /** What went well at work, written down on the day. */

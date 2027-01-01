@@ -4,6 +4,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resumeToKeep, typedRows, type TypedRow } from '../editor';
 import { notTicked } from '../editor/typed';
+import { keptWhere, keptWords } from './keptWords';
 import { useCutRows } from './ReachAsk';
 import type { FamilyAnswer } from '../editor/askFamily';
 import { FamilyAsk } from './FamilyAsk';
@@ -562,7 +563,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
             <section className={c.box} aria-label={t('wordForm.remember')}>
               <h3 className={c.heading}>{t('wordForm.remember')}</h3>
               <p className={c.note}>{t('wordForm.rememberLead')}</p>
-              {found.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
+              {found.map((row) => [row, cut.view(row)] as const).map(([row, view]) => [row, view, view] as const).map(([row, view, { id, label }]) => (
                 <Fragment key={id}>
                 <label className={c.check}>
                   <input
@@ -577,8 +578,8 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
                     }}
                   />
                   <span>
-                    {t('wordForm.typed', { label, value: d.to === 'resume' ? d.shown : d.answer })}
-                    <span className={c.note}> {d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t('typed.toLibrary')}</span>
+                    {t('wordForm.typed', { label, value: keptWords(view, t) })}
+                    <span className={c.note}> {keptWhere(view, t)}</span>
                   </span>
                 </label>
                 {cut.note(row)}

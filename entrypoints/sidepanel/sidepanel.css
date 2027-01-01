@@ -1183,6 +1183,9 @@ select {
   padding-top: var(--raf-space-3);
   border-top: var(--raf-border-width) solid var(--raf-color-border);
 }
+.raf-typed select {
+  margin-top: var(--raf-space-2);
+}
 .raf-typed__value {
   display: -webkit-box;
   overflow: hidden;

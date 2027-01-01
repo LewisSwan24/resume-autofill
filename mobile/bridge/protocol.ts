@@ -8,6 +8,7 @@ import { ASKED_LENGTH_MAX, ASKED_MAX, ATTACHMENT_KEYS, REPEAT_SECTIONS, isAttach
 import { OUTCOMES } from '../../src/engine/types';
 import { getFieldKeyDef, type SectionKey } from '../../src/schema/fieldKeys';
 import { AnswerTemplateSetSchema, ResumeSchema } from '../../src/schema/resume';
+import { PageRuleSchema } from '../../src/library/taught';
 import { SENSITIVE_FIELD_MODES } from '../../src/schema/sensitive';
 
 export const PROTOCOL_VERSION = 1;
@@ -29,6 +30,9 @@ export const MAX_FILES = 5;
 /** Boxes one frame may tell about in the check before sending; content/pageCheck.ts stops at the same number. */
 export const MAX_CHECKED = 300;
 export const MAX_DATA_URL_CHARS = 15_000_000;
+
+/** A resume as a form gets it: with what was taught about that form's boxes, which no stored resume holds. */
+export const ResumeOnItsWay = ResumeSchema.extend({ taught: z.array(PageRuleSchema).optional() });
 
 const SECTION_KEYS = [
   'basics', 'contact', 'jobIntention', 'education', 'work', 'internship', 'projects', 'works', 'papers', 'training', 'campus', 'awards', 'languages',
@@ -78,7 +82,7 @@ const FieldRowShape = z.strictObject({
     )
     .max(MAX_CANDIDATES)
     .optional(),
-  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft', 'day_missing', 'photo_fitted', 'file_over_limit', 'text_cut']).optional(),
+  note: z.enum(['same_file_held', 'entry_held', 'answer_held', 'picked_other_name', 'sensitive_held', 'sensitive_filled', 'draft', 'day_missing', 'photo_fitted', 'file_over_limit', 'text_cut', 'as_taught', 'told_empty']).optional(),
   limit: z.strictObject({ max: z.number().int().min(0), unit: z.enum(['characters', 'words']), length: z.number().int().min(0), kept: z.number().int().min(0) }).optional(),
   entry: z.number().int().min(0).max(MAX_ENTRY_INDEX).optional(),
 });
@@ -208,7 +212,7 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
     runId: reqId,
     /** The origin the person agreed to send this to; a document with any other origin refuses the fill. */
     origin: z.string().max(2048),
-    resume: ResumeSchema,
+    resume: ResumeOnItsWay,
     files: z.record(z.string().max(64), FileDataShape).refine((f) => Object.keys(f).length <= MAX_FILES),
     /** settings.sensitiveFields; absent means the default, remind. */
     sensitiveFields: z.enum(SENSITIVE_FIELD_MODES).optional(),

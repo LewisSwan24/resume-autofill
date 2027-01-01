@@ -167,9 +167,10 @@ export interface FieldReport {
    * `sensitive_held`: a sensitive field the settings say to leave to the applicant. `sensitive_filled`: one they
    * said to fill, and it was.
    * `draft`: a long-text answer drafted from the resume (`value`), written only when the applicant says so.
+   * `as_taught`: filled the way the applicant changed it to on an earlier form. `told_empty`: left empty because they said so.
    * `day_missing`: the box wants a day and the resume holds only the month (`value`), so it was left to the applicant.
    */
-  note?: 'same_file_held' | 'entry_held' | 'answer_held' | 'picked_other_name' | 'sensitive_held' | 'sensitive_filled' | 'draft' | 'day_missing' | 'photo_fitted' | 'file_over_limit' | 'text_cut';
+  note?: 'same_file_held' | 'entry_held' | 'answer_held' | 'picked_other_name' | 'sensitive_held' | 'sensitive_filled' | 'draft' | 'day_missing' | 'photo_fitted' | 'file_over_limit' | 'text_cut' | 'as_taught' | 'told_empty';
   /** With `text_cut`: what the page takes, and how much of the answer went in. */
   limit?: { max: number; unit: 'characters' | 'words'; length: number; kept: number };
   /** Which entry of its section (0-based, in the resume's order for that section) this field belongs to. */

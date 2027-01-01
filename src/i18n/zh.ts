@@ -1496,10 +1496,10 @@ export const zh = {
   'linkedin.failed': '这个压缩包里没有找到领英的简历数据。',
 
   // Keeping what was typed into the page by hand
-  'typed.ask': '手动补填完了？可以把空着的那几项记下来，下次自动填。',
+  'typed.ask': '手动补填或改过了？可以记下来，下次照着填。',
   'typed.read': '看看我填了什么',
-  'typed.none': '没有可以记的：要么还空着，要么简历里已经有了。',
-  'typed.lead': '勾选要保存的。只会写进资料里空着的地方，不会改你已有的内容。',
+  'typed.none': '没有可以记的：还空着，或者和简历一样。',
+  'typed.lead': '勾选要保存的。只有选「改进简历」才会改你已有的内容。',
   'typed.toResume': '存进简历：{field}',
   'typed.toLibrary': '存进答案库',
   'typed.save': '保存 {n} 项',
@@ -2825,6 +2825,20 @@ export const zh = {
   'shortq.askedSave': '存好答了的（{n}）',
   'shortq.askedDrop': '不用答',
   'shortq.askedDropOne': '不用答「{question}」',
+  'taught.title': '记住的改法（{n}）',
+  'taught.lead': '填完以后你改过、并让这里记住的格子。题目、内容和简历都没变时，下次直接照着填。',
+  'taught.instead': '「{was}」改成「{to}」',
+  'taught.empty': '这一格留空',
+  'taught.emptied': '「{was}」删掉了',
+  'taught.toRule': '同样的格子以后都这样填',
+  'taught.toEmpty': '以后这一格留空',
+  'taught.toChange': '改进简历：{field}',
+  'taught.how': '「{label}」怎么记',
+  'taught.note.done': '照你上次改的填。不想这样，到答案库的「记住的改法」里删掉。',
+  'taught.note.empty': '你说过这一格留空。想再填，到答案库的「记住的改法」里删掉。',
+  'taught.word': '照你说的留空',
+  'help.more.shortq': '常答的短问题：通勤多久、是否吸烟这类简历里没有的题，在答案库里答一次，别家问到时拿出来给你用。',
+  'help.more.taught': '改过的，记一次：填完后你改过哪几格，点“看看我填了什么”会列出来，勾上就照着填下一张表；记住了什么，在答案库里能看、能删。',
 };
 
 export type MessageKey = keyof typeof zh;

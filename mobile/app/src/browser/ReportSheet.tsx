@@ -224,7 +224,7 @@ function ReportBody(p: BodyProps) {
                   <section key={reason.outcome} className={`m-br-reason m-br-reason--${status.tone}`}>
                     <h3 className="m-br-reason__head">
                       <Icon name={STATUS_ICONS[status.icon] ?? 'info-circle'} />
-                      <span>{t(status.labelKey)}</span>
+                      <span>{t(reason.rows.every((r) => r.note === 'told_empty') ? 'taught.word' : status.labelKey)}</span>
                       <span className="m-br-reason__count">{reason.rows.length}</span>
                     </h3>
                     <Rows
@@ -243,7 +243,7 @@ function ReportBody(p: BodyProps) {
             )}
             {p.familyAsk}
             {p.otherLanguage}
-            {group !== 'filled' ? p.keepTyped : null}
+            {p.keepTyped}
             {p.sendCheck}
             {p.compareSent}
             {p.pauseFill}
@@ -523,6 +523,10 @@ function rowMeta(t: ReturnType<typeof useMT>, row: ReportRow): { place: string; 
     ? t(row.limit.unit === 'words' ? 'panel.note.textCut.words' : 'panel.note.textCut', row.limit)
     : row.note === 'sensitive_held'
       ? t('fab.item.sensitiveHeld')
+      : row.note === 'as_taught'
+        ? t('taught.note.done')
+        : row.note === 'told_empty'
+        ? t('taught.note.empty')
       : row.note === 'sensitive_filled'
         ? t('panel.note.sensitiveFilled')
         : row.note === 'photo_fitted'

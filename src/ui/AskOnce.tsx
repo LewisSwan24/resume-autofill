@@ -9,6 +9,7 @@ import type { FieldReport } from '../engine/types';
 import { useLanguage, useT } from '../i18n';
 import { answeredBefore, earlierAnswers, firstChoice, type EarlierAnswer } from '../library/elsewhere';
 import { siteOf } from '../library/siteAnswers';
+import { keptWhere, keptWords } from './keptWords';
 import type { Profile } from '../schema';
 
 interface Props {
@@ -150,7 +151,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
         <>
           <p className={c.note}>{t('askOnce.keep')}</p>
           <ul className={c.list}>
-            {offered.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
+            {offered.map((row) => [row, cut.view(row)] as const).map(([row, view]) => [row, view, view] as const).map(([row, view, { id, label }]) => (
               <li key={id}>
                 <label className={c.check}>
                   <input
@@ -165,8 +166,8 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
                   />
                   <span>
                     <strong>{label}</strong>
-                    <span>{d.to === 'resume' ? d.shown : d.answer.length > 120 ? `${d.answer.slice(0, 120)}…` : d.answer}</span>
-                    <span className={c.note}>{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey as Parameters<typeof t>[0]) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
+                    <span>{keptWords(view, t)}</span>
+                    <span className={c.note}>{keptWhere(view, t)}</span>
                   </span>
                 </label>
                 {cut.note(row)}

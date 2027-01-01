@@ -21,6 +21,8 @@ export interface FillStep {
   /** Human label of the field, for the report. */
   label: string;
   section?: SectionKey | null;
+  /** Follows a change the applicant made on an earlier form. What the resume itself has for the box. */
+  taught?: string;
 }
 
 /** Names a site may list under its own wording (a short form, a campus): a pick under another name is the user's to confirm. */
@@ -224,6 +226,11 @@ export async function executeStep(
       report.outcome = 'action_failed';
     } else if (result.ok) {
       report.outcome = 'filled';
+      if (step.taught !== undefined) {
+        if (intent.kind === 'text' || valuesEquivalent(report.value ?? '', report.observed)) report.note = 'as_taught';
+        // Their choice is not on this list: what was picked is the resume's own.
+        else report.value = step.taught;
+      }
       if (result.note) report.note = result.note;
       const wanted = report.value ?? '';
       if (
@@ -242,6 +249,7 @@ export async function executeStep(
       }
     } else {
       report.outcome = result.outcome ?? 'action_failed';
+      if (step.taught !== undefined) report.value = step.taught;
       if (result.note) report.note = result.note;
       if (result.candidates && result.candidates.length > 0) {
         report.candidates = result.candidates.map((label) => ({ label }));

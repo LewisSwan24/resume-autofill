@@ -8,6 +8,7 @@ import { rightsAskedNear } from './rightsCountry';
 import { ASKED_OF_RESUME, answerFromResume, askedOfResume } from './askedOfResume';
 import { askedWithUnit } from './unitBeside';
 import { OWN_ANSWER_KEY, oneOfAKind, ownAnswer } from './ownAnswers';
+import { applyTaught, taughtIn } from '../library/taught';
 import {
   draftLongText, isDraftKind, langOf, lengthLimitOf, longTextKindOf, type JobContext, type TemplateLang, type Templates,
 } from '../answers';
@@ -352,7 +353,10 @@ export function planFill(
 
   // A box that takes every skill leaves none waiting for a card.
   const demand = cardDemand(contexts, classifications, resume, hasInternshipSection).filter((d) => !(skillsInOneBox && d.section === 'skills'));
-  return { steps, reports, cardDemand: demand };
+  const told = applyTaught(steps, taughtIn(resume));
+  // Nothing to act on: it is the way they want it.
+  for (const s of told.empty) reports.push({ fieldId: s.fieldId, label: s.label, fieldKey: s.fieldKey, section: s.section ?? null, outcome: 'no_control', confidence: s.confidence, note: 'told_empty' });
+  return { steps: told.steps, reports, cardDemand: demand };
 }
 
 /** 中文名 beside 中文姓 is the given name; alone it is the whole name. */

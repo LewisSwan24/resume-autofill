@@ -2,6 +2,8 @@
 // answer library. The page is read only when they ask.
 import { Fragment, useState } from 'react';
 import { useCutRows } from '../../../../src/ui/ReachAsk';
+import { changedRows, rowsWritten } from '../../../../src/editor/changed';
+import { keptNote, keptWords } from '../../../../src/ui/keptWords';
 import { notTicked, rowsToRead, typedRows, type TypedRow, type TypedValue } from '../../../../src/editor/typed';
 import type { FieldReport } from '../../../../src/engine/types';
 import { useLanguage } from '../../../../src/i18n';
@@ -24,9 +26,9 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
   const language = useLanguage();
   const [rows, setRows] = useState<TypedRow[] | null>(null);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const cut = useCutRows({ note: 'm-help', check: 'm-check' });
+  const cut = useCutRows({ note: 'm-help', check: 'm-check', input: 'm-input' });
   const [busy, setBusy] = useState(false);
-  const asked = rowsToRead(fields);
+  const asked = [...rowsToRead(fields), ...rowsWritten(fields)];
   if (asked.length === 0) return null;
 
   const look = async () => {
@@ -34,7 +36,7 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
     const values = await read(asked.map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId }))).catch(() => null);
     setBusy(false);
     if (!values) return onSay(t('typed.failed'));
-    const found = typedRows(fields, values, profile, resumeId, language, url);
+    const found = [...changedRows(fields, values, profile, resumeId, language), ...typedRows(fields, values, profile, resumeId, language, url)];
     setLeft(notTicked(found));
     setRows(found);
   };
@@ -55,7 +57,7 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
   return (
     <div className="m-card m-card--padded m-sheet-stack">
       <p className="m-help">{t('typed.lead')}</p>
-      {rows.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
+      {rows.map((row) => [row, cut.view(row)] as const).map(([row, view]) => [row, view, view] as const).map(([row, view, { id, label }]) => (
         <Fragment key={id}>
         <label className="m-check">
           <input
@@ -70,8 +72,8 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
           />
           <span className="m-row__text">
             <span className="m-row__name">{label}</span>
-            <span>{d.to === 'resume' ? d.shown : d.answer.length > 120 ? `${d.answer.slice(0, 120)}…` : d.answer}</span>
-            <span className="m-row__caption">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
+            <span>{keptWords(view, t)}</span>
+            <span className="m-row__caption">{keptNote(view, t)}</span>
           </span>
         </label>
         {cut.note(row)}

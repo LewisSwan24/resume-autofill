@@ -38,7 +38,9 @@ for (const lang of ['zh', 'en'] as const) {
     await tab.click();
     await options.getByText(x.book).click();
     expect(await notes()).toBeUndefined();
-    await options.getByLabel(x.note).check();
+    // Ticked once it is stored, a moment after the click.
+    await options.getByLabel(x.note).click();
+    await expect(options.getByLabel(x.note)).toBeChecked();
 
     const first = await fillFixture(context, serviceWorker, x.fixture, x.locale, { beforeFill: add(line('raf-a', x.smoke) + line('raf-b', x.commute)) });
     await expect(first.page.locator('#raf-a')).toHaveValue('');

@@ -31,6 +31,10 @@ encrypted vault if you use one, and are part of your backups. If you turn on "no
 the extension also keeps those questions and how often each came up, on this computer only: never what is on the page,
 and no question that has not come up for 90 days. It is off until you turn it on, and turning it off deletes the list.
 
+If you change a box after a fill and choose to have it done that way again, the box's name, the start of what your resume
+said there and what you put instead are stored with your resumes in the same way. Nothing is remembered unless you tick
+it, and each can be deleted in Answers.
+
 **What goes over the network.** The scripts that run in web pages and in the background make no network requests.
 The extension's own pages may connect to one address only: a local Ollama on `127.0.0.1:11434` or
 `localhost:11434`, and only if you turn on local AI. That is a program on your own computer; nothing leaves it.

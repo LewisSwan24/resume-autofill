@@ -102,7 +102,7 @@ async function fillOpenEditor(
   for (const step of plan.steps) rows.push(await runStep(step, run.controls, doc));
   run.results.push(...rows.map((r) => ({ ...r, entry })));
   if (plan.steps.length === 0) return 'empty';
-  return rows.some((r) => WANTS_THE_USER.has(r.outcome)) ? 'held' : 'ready';
+  return rows.some((r) => WANTS_THE_USER.has(r.outcome) && r.note !== 'told_empty') ? 'held' : 'ready';
 }
 
 async function fillSection(doc: Document, editor: EntryEditor, opts: RunOptions, run: EditorsRun): Promise<void> {

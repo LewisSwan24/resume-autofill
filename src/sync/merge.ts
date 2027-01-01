@@ -3,6 +3,7 @@ import { mergeAnswers } from '../library/edit';
 import { mergeNotes } from '../editor/workNotes';
 import { mergeCommon } from '../library/commonAnswers';
 import { mergeSiteAnswers } from '../library/siteAnswers';
+import { mergeTaught } from '../library/taught';
 import { mergeWatch } from '../watch/pages';
 import { mapResumeFileIds, pruneMissingAttachments, referencedFileIds } from '../editor';
 import type { Profile, Resume, Settings } from '../schema';
@@ -264,6 +265,7 @@ export async function applySyncMerge(
           ...(incoming.profile.answerLibrary?.length ? { answerLibrary: mergeAnswers(existingProfile.answerLibrary ?? [], incoming.profile.answerLibrary) } : {}),
           ...(incoming.profile.siteAnswers?.length ? { siteAnswers: mergeSiteAnswers(existingProfile.siteAnswers, incoming.profile.siteAnswers) } : {}),
           ...(incoming.profile.commonAnswers?.length ? { commonAnswers: mergeCommon(existingProfile.commonAnswers, incoming.profile.commonAnswers) } : {}),
+          ...(incoming.profile.taught?.length ? { taught: mergeTaught(existingProfile.taught, incoming.profile.taught) } : {}),
           ...(incoming.profile.watchPages?.length ? { watchPages: mergeWatch(existingProfile.watchPages, incoming.profile.watchPages) } : {}),
           ...(incoming.profile.workNotes?.length ? { workNotes: mergeNotes(existingProfile.workNotes, incoming.profile.workNotes) } : {}),
           settings: {

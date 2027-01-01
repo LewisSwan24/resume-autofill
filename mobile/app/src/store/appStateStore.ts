@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { ApplicationEventSchema, EVENTS_MAX, EndingSchema, JobInfoSchema, LetterSchema, OfferSchema, PRACTICE_MAX, PausedSchema, PeopleSchema, PracticeSchema, STATUS_LOG_MAX, SentCopySchema, StatusLogSchema, TAGS_MAX, TASKS_MAX, TagSchema, TaskSchema, ViaSchema, withoutOldPause } from '../../../../src/tracker/schema';
 import { MetGapsSchema } from '../../../../src/editor/gaps';
+import { ASKED_SHORT_MAX, AskedShortSchema } from '../../../../src/library/askedShort';
 import { OPEN_QUESTIONS_MAX, OpenQuestionSchema } from '../../../../src/library/openQuestions';
 import { KEYBOARD_GROUP_IDS } from '../keyboard/keyboardData';
 import { migrateAppState } from './appStateMigrate';
@@ -118,6 +119,8 @@ export const AppStateSchema = z.object({
   keyboard: KeyboardSettingsSchema.prefault({}),
   /** Written questions that fills left open: the words and the site, never what was typed. */
   openQuestions: z.array(OpenQuestionSchema).max(OPEN_QUESTIONS_MAX).default([]).catch([]),
+  /** Short questions that fills left open. Only while switched on: absent means off. */
+  askedShort: z.array(AskedShortSchema).max(ASKED_SHORT_MAX).optional().catch(undefined),
   /** Fields the fills on this phone found empty in the resume. */
   metGaps: MetGapsSchema.default({}).catch({}),
   /** The last backup file saved from this phone, and until when to keep quiet about it. Never exported. */

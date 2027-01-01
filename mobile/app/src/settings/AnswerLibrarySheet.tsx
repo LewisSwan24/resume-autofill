@@ -1,7 +1,12 @@
 // 答案库: answers written once and used again, the same list as the extension's (profile.answerLibrary). Search, sort by
 // tag, add, change, copy, delete. The fill report offers them where a page asks something similar, and the resume
 // keyboard has them under 关于我.
+import type { AskedShort } from '../../../../src/library/askedShort';
+import type { CommonAnswer } from '../../../../src/library/commonAnswers';
+import { answeredBefore } from '../../../../src/library/elsewhere';
+import { alike } from '../../../../src/library/sameQuestion';
 import type { SiteAnswer } from '../../../../src/library/siteAnswers';
+import { CommonAnswers } from '../../../../src/ui/CommonAnswers';
 import { SiteAnswerList } from '../../../../src/ui/SiteAnswerList';
 import { useId, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../../../../src/i18n';
@@ -23,6 +28,11 @@ export interface AnswerLibrarySheetProps {
   profile: Profile;
   onChange: (list: SavedAnswer[]) => void;
   onSiteAnswers?: ((list: SiteAnswer[]) => void) | undefined;
+  onCommonAnswers?: ((list: CommonAnswer[]) => void) | undefined;
+  /** Short questions that fills left open; null when they are not noted. */
+  askedShort?: readonly AskedShort[] | null;
+  onAskedShortOn?: (on: boolean) => void;
+  onDropAskedShort?: (questions: readonly string[]) => void;
   /** Written questions that fills left open. */
   asked?: readonly OpenQuestion[];
   onDropOpen?: (question: string) => void;
@@ -57,7 +67,7 @@ export function AnswerLibrarySheet(props: AnswerLibrarySheetProps) {
   );
 }
 
-function Body({ profile, onChange, onSiteAnswers, asked = NO_QUESTIONS, onDropOpen, companies = NO_NAMES, records = NO_RECORDS, saveDocument }: AnswerLibrarySheetProps) {
+function Body({ profile, onChange, onSiteAnswers, onCommonAnswers, askedShort = null, onAskedShortOn, onDropAskedShort, asked = NO_QUESTIONS, onDropOpen, companies = NO_NAMES, records = NO_RECORDS, saveDocument }: AnswerLibrarySheetProps) {
   const t = useMT();
   const language = useLanguage();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -68,7 +78,7 @@ function Body({ profile, onChange, onSiteAnswers, asked = NO_QUESTIONS, onDropOp
   const [draft, setDraft] = useState<Draft | null>(null);
   const [before, setBefore] = useState<{ list: readonly SavedAnswer[]; said?: string } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const waiting = useMemo(() => stillOpen(asked, list), [asked, list]);
+  const waiting = useMemo(() => stillOpen(asked, list).filter((q) => !askedShort?.some((a) => alike(a.question, q.question)) && !answeredBefore(q.question, profile, null)), [asked, list, askedShort, profile]);
   const bank = useMemo(() => questionBank(records, list), [records, list]);
   const tags = useMemo(() => tagsIn(list), [list]);
   const usedTag = tag !== null && tags.some((x) => x.tag === tag) ? tag : null;
@@ -230,6 +240,16 @@ function Body({ profile, onChange, onSiteAnswers, asked = NO_QUESTIONS, onDropOp
             ))}
           </ul>
         </details>
+      ) : null}
+      {onCommonAnswers && onAskedShortOn && onDropAskedShort ? (
+        <CommonAnswers
+          profile={profile}
+          asked={askedShort}
+          onChange={onCommonAnswers}
+          onAskedOn={onAskedShortOn}
+          onDropAsked={onDropAskedShort}
+          classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small', primary: 'm-button m-button--small m-button--primary', field: 'm-field', label: 'm-label', input: 'm-input', list: 'm-library', item: 'm-library__item', check: 'm-check' }}
+        />
       ) : null}
       {onSiteAnswers ? <SiteAnswerList list={profile.siteAnswers} classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small' }} onChange={onSiteAnswers} /> : null}
       {list.length === 0 ? (

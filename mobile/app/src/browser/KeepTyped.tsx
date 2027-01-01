@@ -71,7 +71,7 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
           <span className="m-row__text">
             <span className="m-row__name">{label}</span>
             <span>{d.to === 'resume' ? d.shown : d.answer.length > 120 ? `${d.answer.slice(0, 120)}…` : d.answer}</span>
-            <span className="m-row__caption">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
+            <span className="m-row__caption">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
           </span>
         </label>
         {cut.note(row)}

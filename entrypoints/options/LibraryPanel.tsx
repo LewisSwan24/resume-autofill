@@ -5,7 +5,11 @@ import { browser } from 'wxt/browser';
 import { useLanguage, useT } from '../../src/i18n';
 import { answersInResumes, answersToCsv, answersToMarkdown, readAnswers, withFileAnswers, dropAnswer, editAnswer, keepAnswer, readOpenQuestions, searchAnswers, stillOpen, tagsIn, ANSWER_MAX, QUESTION_MAX, type OpenQuestion, type SavedAnswer } from '../../src/library';
 import type { Profile } from '../../src/schema';
-import { OPEN_QUESTIONS_KEY, forgetOpenQuestion, loadOpenQuestions } from '../../src/storage';
+import { readAskedShort, type AskedShort } from '../../src/library/askedShort';
+import { ASKED_SHORT_KEY, OPEN_QUESTIONS_KEY, forgetAskedShort, forgetOpenQuestion, loadAskedShort, loadOpenQuestions, setAskedShortOn } from '../../src/storage';
+import { answeredBefore } from '../../src/library/elsewhere';
+import { alike } from '../../src/library/sameQuestion';
+import { CommonAnswers } from '../../src/ui/CommonAnswers';
 import { textOfFile } from '../../src/import/text';
 import { questionBank } from '../../src/interview/bank';
 import { loadApplications, type ApplicationRecord } from '../../src/tracker';
@@ -127,6 +131,20 @@ function useOpenQuestions(): readonly OpenQuestion[] {
   return list;
 }
 
+function useAskedShort(): readonly AskedShort[] | null {
+  const [list, setList] = useState<readonly AskedShort[] | null>(null);
+  useEffect(() => {
+    void loadAskedShort().then(setList, () => undefined);
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      const change = area === 'local' ? changes[ASKED_SHORT_KEY] : undefined;
+      if (change) setList(readAskedShort(change.newValue, Date.now()));
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
+  }, []);
+  return list;
+}
+
 export function LibraryPanel({ profile, onCommit, start = '' }: Props) {
   const t = useT();
   const toast = useToast();
@@ -152,7 +170,8 @@ export function LibraryPanel({ profile, onCommit, start = '' }: Props) {
     window.scrollTo({ top: 0 });
   };
   const open = useOpenQuestions();
-  const waiting = useMemo(() => stillOpen(open, list), [open, list]);
+  const askedShort = useAskedShort();
+  const waiting = useMemo(() => stillOpen(open, list).filter((q) => !askedShort?.some((a) => alike(a.question, q.question)) && !answeredBefore(q.question, profile, null)), [open, list, askedShort, profile]);
   const tags = useMemo(() => tagsIn(list), [list]);
   const usedTag = tag !== null && tags.some((x) => x.tag === tag) ? tag : null;
   const shown = useMemo(() => searchAnswers(list, query, usedTag), [list, query, usedTag]);
@@ -281,6 +300,14 @@ export function LibraryPanel({ profile, onCommit, start = '' }: Props) {
           </ul>
         </details>
       ) : null}
+      <CommonAnswers
+        profile={profile}
+        asked={askedShort}
+        onChange={(commonAnswers) => void onCommit({ ...profile, commonAnswers }, { immediate: true })}
+        onAskedOn={(on) => void setAskedShortOn(on)}
+        onDropAsked={(questions) => void forgetAskedShort(questions)}
+        classes={{ box: 'raf-form-stack', note: 'raf-caption', row: 'raf-row', button: 'raf-btn', primary: 'raf-btn raf-btn--primary', field: 'raf-field', label: 'raf-field__label', input: 'raf-input', list: 'raf-answers', item: 'raf-answer', check: 'raf-choice', tick: 'raf-checkbox' }}
+      />
       <SiteAnswerList list={profile.siteAnswers} classes={{ box: 'raf-form-stack', note: 'raf-caption', row: 'raf-row', button: 'raf-btn' }} onChange={(siteAnswers) => void onCommit({ ...profile, siteAnswers }, { immediate: true })} />
       {list.length === 0 ? (
         editing === 'new' ? null : <EmptyState icon="chat-left-text">{t('library.empty')}</EmptyState>

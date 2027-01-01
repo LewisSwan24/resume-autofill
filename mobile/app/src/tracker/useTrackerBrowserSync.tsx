@@ -4,6 +4,7 @@
 // they submitted, as soon as the browser is out of sight. A wipe calls suppressAsk first.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { noteGaps } from '../../../../src/editor/gaps';
+import { noteAsked, readAskedShort, shortQuestionsLeft } from '../../../../src/library/askedShort';
 import { noteQuestions, questionsLeft } from '../../../../src/library/openQuestions';
 import type { Profile } from '../../../../src/schema';
 import { pickResume } from '../browser/model/fillPlan';
@@ -92,7 +93,7 @@ export function useTrackerBrowserSync(o: {
       } catch {
         // no host to name
       }
-      void updateAppState((s) => ({ ...recordFill(s, recordId, entry, at), openQuestions: noteQuestions(s.openQuestions, left, host, at), metGaps: noteGaps(s.metGaps, fields, at) }));
+      void updateAppState((s) => ({ ...recordFill(s, recordId, entry, at), openQuestions: noteQuestions(s.openQuestions, left, host, at), ...(s.askedShort ? { askedShort: noteAsked(readAskedShort(s.askedShort, at) ?? [], shortQuestionsLeft(fields), at) } : {}), metGaps: noteGaps(s.metGaps, fields, at) }));
     }
     const fill = session.fills.get(run.runId);
     if (fill && !fill.undone && run.undo !== null) {

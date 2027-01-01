@@ -5,6 +5,7 @@ import type { TypedRow } from '../editor/typed';
 import { useT } from '../i18n';
 import type { FoundInRow } from '../tracker/sent';
 import { cutReach } from '../tracker/reachInText';
+import { canBeCommon } from '../library/commonAnswers';
 
 const short = (text: string): string => (text.length > 90 ? `${text.slice(0, 90)}…` : text);
 
@@ -44,16 +45,32 @@ export function ReachAsk({ found, busy, onChoose, classes: c }: AskProps) {
 export function useCutRows(c: { note?: string | undefined; check?: string | undefined; tick?: string | undefined }): { view: (row: TypedRow) => TypedRow; note: (row: TypedRow) => ReactNode } {
   const t = useT();
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  /** Said so for this row: for every employer that asks it in these words, not for this one alone. */
+  const [everywhere, setEverywhere] = useState<ReadonlySet<string>>(new Set());
+  const flip = (was: ReadonlySet<string>, id: string, on: boolean) => {
+    const next = new Set(was);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
+  const wide = (row: TypedRow): TypedRow => ((row.destination.to === 'site' || row.destination.to === 'common') && everywhere.has(row.id) ? { ...row, destination: { ...row.destination, to: 'common', auto: true } } : row);
   const cut = (row: TypedRow) => (row.destination.to === 'resume' ? null : cutReach(row.destination.answer));
   return {
     view: (row) => {
       const found = whole.has(row.id) ? null : cut(row);
       // Nothing but the number: the row is offered as it is, and without a tick.
-      return found?.text && found.gone.length > 0 && row.destination.to !== 'resume' ? { ...row, destination: { ...row.destination, answer: found.text } } : row;
+      return wide(found?.text && found.gone.length > 0 && row.destination.to !== 'resume' ? { ...row, destination: { ...row.destination, answer: found.text } } : row);
     },
     note: (row) => {
       const found = cut(row);
-      if (!found || found.gone.length === 0) return null;
+      if (!found || found.gone.length === 0) {
+        if ((row.destination.to !== 'site' && row.destination.to !== 'common') || !canBeCommon(row.destination.question)) return null;
+        return (
+          <label className={c.check}>
+            <input type="checkbox" className={c.tick} checked={everywhere.has(row.id)} onChange={(e) => setEverywhere(flip(everywhere, row.id, e.target.checked))} /> <span>{t('typed.everywhere')}</span>
+          </label>
+        );
+      }
       if (!found.text) return <p className={c.note}>{t('reach.only')}</p>;
       return (
         <div>
@@ -65,12 +82,7 @@ export function useCutRows(c: { note?: string | undefined; check?: string | unde
               type="checkbox"
               className={c.tick}
               checked={whole.has(row.id)}
-              onChange={(e) => {
-                const next = new Set(whole);
-                if (e.target.checked) next.add(row.id);
-                else next.delete(row.id);
-                setWhole(next);
-              }}
+              onChange={(e) => setWhole(flip(whole, row.id, e.target.checked))}
             />{' '}
             <span>{t('reach.wholeTick')}</span>
           </label>

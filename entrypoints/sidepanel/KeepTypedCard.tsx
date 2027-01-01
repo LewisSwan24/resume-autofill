@@ -93,7 +93,7 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
                   <span>
                     <strong>{label}</strong>
                     <span className="raf-typed__value">{d.to === 'resume' ? d.shown : d.answer}</span>
-                    <span className="raf-help">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
+                    <span className="raf-help">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
                   </span>
                 </label>
                 {cut.note(row)}

@@ -4,7 +4,7 @@
 // (the values the page reported writing). Never logs.
 import type { Via } from '../../../../../src/tracker/schema';
 import { linksOfPage, trustedFrame } from '../../../../../src/answers/frameLinks';
-import { withPageAnswers } from '../../../../../src/library/siteAnswers';
+import { withFormAnswers } from '../../../../../src/library/commonAnswers';
 import { withVia } from '../../../../../src/tracker/via';
 import type { FileInfo } from '../../store/fileStore';
 import type { FillLanguage } from '../../store/appStateStore';
@@ -605,7 +605,7 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
     if ('empty' in pick) return 'no_resume';
     const sensitiveFields = ctx.profile?.settings.sensitiveFields === 'fill' ? ('fill' as const) : undefined;
     const answerTemplates = ctx.profile?.settings.answerTemplates;
-    void executeRun(runCtx, { ...pick, ...(pick.sample ? {} : { resume: withPageAnswers(withVia(pick.resume, ctx.via), ctx.profile?.siteAnswers, state.url) }), ...(sensitiveFields ? { sensitiveFields } : {}), ...(answerTemplates ? { answerTemplates } : {}), ...(ctx.profile?.settings.uploadFileName ? { uploadFileName: ctx.profile.settings.uploadFileName } : {}) }).catch(() => {
+    void executeRun(runCtx, { ...pick, ...(pick.sample ? {} : { resume: withFormAnswers(withVia(pick.resume, ctx.via), ctx.profile, state.url) }), ...(sensitiveFields ? { sensitiveFields } : {}), ...(answerTemplates ? { answerTemplates } : {}), ...(ctx.profile?.settings.uploadFileName ? { uploadFileName: ctx.profile.settings.uploadFileName } : {}) }).catch(() => {
       if (isRunActive(state.run)) patch({ run: { phase: 'failed', code: 'failed' } });
     });
     return 'started';

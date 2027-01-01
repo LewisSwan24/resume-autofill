@@ -13,7 +13,7 @@ import { isValidPresetId, type MappingPresetId } from '../templates/presets';
 import { VaultLockedError, fileToFileData, getFile, loadProfile } from '../storage';
 import { FRAME_TIMEOUT_MS, NEEDS_TIMEOUT_MS, collectFrameReports, collectFrames, listFrameIds, watchFrame, withTimeout } from './frames';
 import { isFieldReport, isFramePreview, isSectionRow, mergeFramePreviews, mergeFrameReports, sameField } from './merge';
-import { withPageAnswers } from '../library/siteAnswers';
+import { withFormAnswers } from '../library/commonAnswers';
 import { buildResumeSubset, nothingFor } from './subset';
 import { isRetryable } from '../fill/report';
 import { clearPreview, loadPreview, loadReport, patchStoredField, patchStoredFields, savePreview, saveReport } from './tabState';
@@ -278,7 +278,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
 
     const tabInfo = await browser.tabs.get(tabId).catch(() => null);
     const tabUrl = typeof tabInfo?.url === 'string' ? tabInfo.url : '';
-    const resume = withPageAnswers(await withPageVia(materializeResume(rawActive, profile.resumes), tabUrl), profile.siteAnswers, tabUrl);
+    const resume = withFormAnswers(await withPageVia(materializeResume(rawActive, profile.resumes), tabUrl), profile, tabUrl);
     const expected = deps.expectOrigin;
     if (expected !== undefined && (await tabOrigin(tabId)) !== expected) return { ok: false, error: 'origin_changed' };
     /** Throws before a frame gets resume data if the tab has moved to another site meanwhile. */

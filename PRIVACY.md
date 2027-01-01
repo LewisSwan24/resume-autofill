@@ -26,6 +26,11 @@ are kept too, on this computer only and for seven days, so that a page that time
 until you turn it on. Questions about passwords, identity papers and bank details are left out. With the vault on they
 are held only in the browser's memory, and go when it closes.
 
+Short answers you choose to keep, such as how long your commute is, are stored with your resumes, in the same
+encrypted vault if you use one, and are part of your backups. If you turn on "note short questions left unanswered",
+the extension also keeps those questions and how often each came up, on this computer only: never what is on the page,
+and no question that has not come up for 90 days. It is off until you turn it on, and turning it off deletes the list.
+
 **What goes over the network.** The scripts that run in web pages and in the background make no network requests.
 The extension's own pages may connect to one address only: a local Ollama on `127.0.0.1:11434` or
 `localhost:11434`, and only if you turn on local AI. That is a program on your own computer; nothing leaves it.

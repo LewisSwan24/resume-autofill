@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFrameHandlers } from '../../../src/content/handlers';
 import { idFor } from '../../../src/content/ids';
 import { openQuestions, rowsToAsk } from '../../../src/editor/askOnce';
-import type { TypedRow } from '../../../src/editor/typed';
+import { keepTyped, type TypedRow } from '../../../src/editor/typed';
 import type { FieldReport } from '../../../src/engine/types';
 import { setLanguage } from '../../../src/i18n';
 import { createSampleFiles, createSampleProfile } from '../../../src/schema';
@@ -153,9 +153,34 @@ it('shows what they told another employer, and puts it in the list only when pre
   expect(text).not.toContain('不急');
   expect(text).not.toContain('平台组');
   expect((boxOf('夜班') as HTMLSelectElement).value).toBe('');
-  await press('都先用上次的');
+  await press('先不答');
+  await press('先放好以前的答案');
   expect((boxOf('夜班') as HTMLSelectElement).value).toBe('可以接受');
-  expect((boxOf('参观工厂') as HTMLInputElement).value).toBe('2026-12-01');
+  // A day said two months ago is shown, not put in.
+  expect((boxOf('参观工厂') as HTMLInputElement).value).toBe('');
   expect(at<HTMLSelectElement>('shift').value).toBe('');
   expect(wrote).toEqual([]);
+});
+
+it('takes an answer from the book to another wording, says so, and keeps one for every employer when asked to', async () => {
+  document.querySelector('form')!.insertAdjacentHTML('beforeend', '<div><label for="smoke">您是否抽烟</label><select id="smoke"><option value="">请选择</option><option>是</option><option>否</option></select></div>');
+  const { fields, read } = await filled();
+  const mine = { ...profile, commonAnswers: [{ id: '1', question: '是否吸烟', answer: '不会', also: [], at: 1 }] };
+  const keep = vi.fn((_rows: readonly TypedRow[]) => Promise.resolve(true));
+  root = createRoot(card());
+  await act(async () => root!.render(<AskOnce fields={fields} read={read} fill={() => Promise.resolve(true)} profile={() => Promise.resolve(mine)} resumeId="sample-zh" url="https://c.example.com/apply" keep={keep} classes={classes} onSay={() => undefined} />));
+  expect(card().textContent).toContain('其中 1 格以前答过');
+  await press('先放好以前的答案');
+  expect((boxOf('抽烟') as HTMLSelectElement).value).toBe('否');
+  expect(card().textContent).toContain('写的是「不会」。 那次问的是「是否吸烟」。 这里对应「否」。');
+  type(boxOf('能否接受夜班轮换安排'), '可以接受');
+  await press('填进网页（2）');
+  const row = [...card().querySelectorAll('li')].find((li) => li.textContent?.includes('夜班'))!;
+  const [first, everywhere] = [...row.querySelectorAll('input')];
+  await act(async () => first!.click());
+  await act(async () => everywhere!.click());
+  await press('保存');
+  const next = keepTyped(mine, keep.mock.calls[0]![0], 'sample-zh', '');
+  expect(next.commonAnswers?.map((a) => [a.question, a.answer, a.auto])).toEqual([['能否接受夜班轮换安排', '可以接受', true], ['是否吸烟', '不会', undefined]]);
+  expect(next.siteAnswers ?? []).toEqual([]);
 });

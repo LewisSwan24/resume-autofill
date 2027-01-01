@@ -4,6 +4,7 @@ export * from './vault';
 export { HISTORY_STORAGE_KEY, forgetVersion, loadHistory, type ResumeVersion } from './historyRepo';
 export * from './backupState';
 export * from './openQuestionsRepo';
+export * from './askedShortRepo';
 export * from './gapsRepo';
 export * from './typedDraftsRepo';
 export * from './formDraftRepo';

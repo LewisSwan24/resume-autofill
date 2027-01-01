@@ -2,12 +2,12 @@
 // each answer can be kept for the next form. Nothing is written, sent or kept before the person presses. Shared by the side
 // panel and the phone.
 import { useCutRows } from './ReachAsk';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { openQuestions, rowsToAsk, type OpenQuestion } from '../editor/askOnce';
 import { typedRows, type TypedRow, type TypedValue } from '../editor/typed';
 import type { FieldReport } from '../engine/types';
 import { useLanguage, useT } from '../i18n';
-import { answeredElsewhere, fitting, type ElsewhereAnswer } from '../library/elsewhere';
+import { answeredBefore, earlierAnswers, firstChoice, type EarlierAnswer } from '../library/elsewhere';
 import { siteOf } from '../library/siteAnswers';
 import type { Profile } from '../schema';
 
@@ -37,7 +37,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
   // The report as it was when the list was opened: a box that is answered leaves the live one.
   const [asked, setAsked] = useState<{ fields: readonly FieldReport[]; questions: OpenQuestion[]; elsewhere: number } | null>(null);
   /** What they told other employers to the same question. It goes into this list when pressed, and to the page only with the rest. */
-  const [before, setBefore] = useState<ReadonlyMap<string, ElsewhereAnswer[]>>(new Map());
+  const [before, setBefore] = useState<ReadonlyMap<string, EarlierAnswer[]>>(new Map());
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
   const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [offered, setOffered] = useState<TypedRow[]>([]);
@@ -45,11 +45,27 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
   const cut = useCutRows({ note: c.note, check: c.check });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  /** How many of them were answered before, told from the names of the boxes alone. */
+  const [ready, setReady] = useState(0);
 
   const waiting = rowsToAsk(fields);
-  if (!asked && waiting.length < WORTH_ASKING) return null;
+  const names = JSON.stringify(waiting.map((f) => f.label));
+  useEffect(() => {
+    let live = true;
+    const count = async () => {
+      const mine = await profile().catch(() => null);
+      if (live) setReady(mine ? (JSON.parse(names) as string[]).filter((label) => answeredBefore(label, mine, siteOf(url))).length : 0);
+    };
+    void count();
+    return () => {
+      live = false;
+    };
+    // `profile` is a new function at every render; what it gives matters only when the questions change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names, url]);
+  if (!asked && waiting.length < (ready > 0 ? 1 : WORTH_ASKING)) return null;
 
-  const open = async () => {
+  const open = async (place: boolean) => {
     setBusy(true);
     const [values, mine] = await Promise.all([read(waiting.map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId }))).catch(() => null), profile().catch(() => null)]);
     setBusy(false);
@@ -57,10 +73,10 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
     const found = openQuestions(fields, values);
     if (found.questions.length === 0) return onSay(t(found.elsewhere > 0 ? 'askOnce.onPage' : 'askOnce.none', { n: found.elsewhere }));
     setAsked({ fields, ...found });
-    const given = mine?.siteAnswers;
     // The same name twice on one form: nothing says which of the two an earlier answer belongs to.
-    setBefore(new Map(found.questions.filter((q) => q.nth === null).map((q) => [q.id, fitting(answeredElsewhere(q.label, given, siteOf(url)), q)])));
-    setAnswers({});
+    const earlier = new Map(found.questions.filter((q) => q.nth === null).map((q) => [q.id, earlierAnswers(q.label, q, mine, siteOf(url))]));
+    setBefore(earlier);
+    setAnswers(place ? Object.fromEntries([...earlier].flatMap(([id, list]) => { const one = firstChoice(list); return one ? [[id, one.answer]] : []; })) : {});
     setRefused(new Set());
     setOffered([]);
     setTicked(new Set());
@@ -69,9 +85,17 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
   if (!asked) {
     return (
       <section className={c.box} aria-label={t('askOnce.title')}>
-        <p className={c.note}>{t('askOnce.ask', { n: waiting.length })}</p>
+        <p className={c.note}>
+          {t('askOnce.ask', { n: waiting.length })}
+          {ready > 0 ? ` ${t('askOnce.ready', { n: ready })}` : ''}
+        </p>
         <div className={c.row}>
-          <button type="button" className={c.button} disabled={busy} onClick={() => void open()}>
+          {ready > 0 ? (
+            <button type="button" className={c.primary} disabled={busy} onClick={() => void open(true)}>
+              {t('askOnce.place')}
+            </button>
+          ) : null}
+          <button type="button" className={c.button} disabled={busy} onClick={() => void open(false)}>
             {t('askOnce.open')}
           </button>
         </div>
@@ -79,7 +103,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
     );
   }
 
-  const known = asked.questions.filter((q) => (before.get(q.id)?.length ?? 0) > 0 && !answers[q.id]?.trim());
+  const known = asked.questions.filter((q) => firstChoice(before.get(q.id) ?? []) && !answers[q.id]?.trim());
   const written = asked.questions.filter((q) => answers[q.id]?.trim());
 
   const write = async () => {
@@ -104,6 +128,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
   };
 
   const day = (at: number) => new Date(at).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-AU', { year: 'numeric', month: 'long', day: 'numeric' });
+  const brief = (text: string) => ([...text].length > 80 ? `${[...text].slice(0, 80).join('')}…` : text);
   const close = () => {
     setAsked(null);
     setOffered([]);
@@ -141,7 +166,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
                   <span>
                     <strong>{label}</strong>
                     <span>{d.to === 'resume' ? d.shown : d.answer.length > 120 ? `${d.answer.slice(0, 120)}…` : d.answer}</span>
-                    <span className={c.note}>{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey as Parameters<typeof t>[0]) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
+                    <span className={c.note}>{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey as Parameters<typeof t>[0]) }) : t(d.to === 'site' ? 'typed.toSite' : d.to === 'common' ? 'typed.toCommon' : 'typed.toLibrary')}</span>
                   </span>
                 </label>
                 {cut.note(row)}
@@ -163,7 +188,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
           <p className={c.note}>{t('askOnce.lead')}</p>
           {known.length >= WORTH_ASKING ? (
             <div className={c.row}>
-              <button type="button" className={c.button} disabled={busy} onClick={() => setAnswers((was) => ({ ...was, ...Object.fromEntries(known.map((q) => [q.id, before.get(q.id)![0]!.answer])) }))}>
+              <button type="button" className={c.button} disabled={busy} onClick={() => setAnswers((was) => ({ ...was, ...Object.fromEntries(known.map((q) => [q.id, firstChoice(before.get(q.id)!)!.answer])) }))}>
                 {t('askOnce.useAll', { n: known.length })}
               </button>
             </div>
@@ -193,16 +218,18 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
                 ) : (
                   <input id={id} className={c.input} type={q.takes === 'day' ? 'date' : q.takes === 'month' ? 'month' : 'text'} value={value} onChange={(e) => set(e.target.value)} {...about} />
                 )}
-                {(before.get(q.id) ?? [])
-                  .filter((a) => a.answer !== value)
-                  .map((a) => (
+                {(before.get(q.id) ?? []).map((a) => (
                     <p key={a.answer} className={c.note} style={{ overflowWrap: 'anywhere' }}>
-                      {t('askOnce.before', { host: a.host, day: day(a.at), answer: [...a.answer].length > 80 ? `${[...a.answer].slice(0, 80).join('')}…` : a.answer })}{' '}
+                      {a.host === null ? t('askOnce.fromBook', { answer: brief(a.said) }) : t('askOnce.before', { host: a.host, day: day(a.at), answer: brief(a.said) })}
+                      {a.how === 'close' ? ` ${t('askOnce.asked', { question: brief(a.asked) })}` : ''}
+                      {a.answer !== a.said ? ` ${t('askOnce.here', { answer: a.answer })}` : ''}{' '}
+                      {a.answer === value ? null : (
                       <button type="button" className={c.link} style={{ whiteSpace: 'nowrap', flexShrink: 0 }} aria-label={`${t('askOnce.use')} ${q.label} ${a.answer}`} onClick={() => set(a.answer)}>
                         {t('askOnce.use')}
                       </button>
+                      )}
                     </p>
-                  ))}
+                ))}
                 {refused.has(q.id) ? (
                   <p id={`${id}-no`} className={c.note} role="status">
                     {t('askOnce.refused')}

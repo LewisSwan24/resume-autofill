@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldReport } from '../../src/engine/types';
 import { resolveLanguage, setLanguage, useLanguage, useT } from '../../src/i18n';
 import { systemName, systemOf } from '../../src/sites/systems';
-import { addMetGaps, addOpenQuestions, loadProfile, saveProfile, setUiLanguage } from '../../src/storage';
+import { addAskedShort, addMetGaps, addOpenQuestions, loadProfile, saveProfile, setUiLanguage } from '../../src/storage';
 import { Icon } from '../../src/ui/Icon';
 import { LanguageToggle } from '../../src/ui/LanguageToggle';
 import { HELP_PAGE, openExtensionPage, openProfilePage } from '../../src/ui/pages';
@@ -39,6 +39,7 @@ import { isFromExtension, isValidMessage, sendToBackground, type UndoFillResult 
 import { keepAnswer, questionsLeft, usedAnswer } from '../../src/library';
 import { guessCompany, isHttpUrl, leftHere, recordFillApplication, saveJobApplication, updateApplication } from '../../src/tracker';
 import { keepTyped, resumeToKeep, updateResume } from '../../src/editor';
+import { shortQuestionsLeft } from '../../src/library/askedShort';
 import { withFamily } from '../../src/editor/askFamily';
 import { jobOfForm } from '../../src/tailor/answersVsJob';
 import { FamilyAsk } from '../../src/ui/FamilyAsk';
@@ -367,6 +368,7 @@ export default function App() {
       return;
     }
     void addMetGaps(fields).catch(() => undefined);
+    void addAskedShort(shortQuestionsLeft(fields)).catch(() => undefined);
     void addOpenQuestions(questionsLeft(fields, profile.answerLibrary ?? []), host).catch(() => undefined);
   }, [report, profile, preview, fields]);
 

@@ -3,6 +3,7 @@
 import { SavedAnswerSchema } from '../library/schema';
 import { WatchPageSchema } from '../watch/pages';
 import { WorkNoteSchema } from '../editor/workNotes';
+import { CommonAnswerSchema } from '../library/commonAnswers';
 import { SiteAnswerSchema } from '../library/siteAnswers';
 import { z } from 'zod';
 import { DEFAULT_SENSITIVE_FIELD_MODE, SENSITIVE_FIELD_MODES } from './sensitive';
@@ -546,6 +547,8 @@ export const ProfileSchema = z.object({
   answerLibrary: z.array(SavedAnswerSchema).optional(),
   /** Answers to an employer's own questions, for its next form. */
   siteAnswers: z.array(SiteAnswerSchema).optional(),
+  /** Short questions many employers ask, answered once for all of them. */
+  commonAnswers: z.array(CommonAnswerSchema).optional(),
   /** Careers pages and searches to go back to. */
   watchPages: z.array(WatchPageSchema).optional(),
   /** What went well at work, written down on the day. */

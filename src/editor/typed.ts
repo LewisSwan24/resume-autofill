@@ -6,6 +6,7 @@ import type { FieldReport } from '../engine/types';
 import { isWrittenQuestion } from '../library/openQuestions';
 import { matchAnswers } from '../library/match';
 import { askKey } from '../library/askKey';
+import { canBeCommon, keepCommon, keepCommonAuto, saidInBook } from '../library/commonAnswers';
 import { SITE_ANSWER_MAX, canRemember, siteOf, withSiteAnswer } from '../library/siteAnswers';
 import { oneOfAKind } from '../engine/ownAnswers';
 import { keepAnswer } from '../library/edit';
@@ -31,7 +32,9 @@ export type Destination =
   | { to: 'resume'; path: string; value: string | number | boolean; shown: string; labelKey: string }
   | { to: 'library'; question: string; answer: string }
   /** An employer's own short question: kept for its next form only. */
-  | { to: 'site'; site: string; question: string; answer: string };
+  | { to: 'site'; site: string; question: string; answer: string }
+  /** For every employer that asks it; `auto`: written in by the fill where the words are the same. */
+  | { to: 'common'; site: string | null; question: string; answer: string; auto: boolean };
 
 /** Asked for equal-opportunity counts, or a file: never offered. */
 const NOT_KEPT = /^(?:diversity|attachments|answers|customAnswers)\./;
@@ -147,6 +150,13 @@ export function resumeToKeep(profile: Profile, resumeId: string | null): Resume 
   return profile.resumes.find((r) => r.id === active?.variantOf) ?? active;
 }
 
+/** On an address many employers share, with no name of this one: a short answer can only be kept for all of them. */
+function forAll(field: FieldReport, raw: string): Destination | null {
+  const answer = raw.trim();
+  const question = field.label.replace(/\s+/g, ' ').replace(/^[*＊\s]+|[*＊\s]+$/g, '').trim();
+  return !field.fieldKey && answer && answer.length <= SITE_ANSWER_MAX && canBeCommon(question) ? { to: 'common', site: null, question, answer, auto: false } : null;
+}
+
 /** The boxes read back that have somewhere to go, each place once. */
 export function typedRows(fields: readonly FieldReport[], values: readonly TypedValue[], profile: Profile, resumeId: string | null, language: 'zh' | 'en', pageUrl = ''): TypedRow[] {
   const resume = resumeToKeep(profile, resumeId);
@@ -158,9 +168,11 @@ export function typedRows(fields: readonly FieldReport[], values: readonly Typed
   return rowsToRead(fields).flatMap((field) => {
     const frameId = field.frameId ?? 0;
     const typed = values.find((v) => v.fieldId === field.fieldId && v.frameId === frameId);
-    const destination = typed ? destinationOf(field, typed.value, resume, profile.answerLibrary ?? [], language, once.has(askKey(field.label)) ? site : null) : null;
+    const mine = once.has(askKey(field.label));
+    const destination = typed ? (destinationOf(field, typed.value, resume, profile.answerLibrary ?? [], language, mine ? site : null) ?? (mine && site === null && /^https?:/i.test(pageUrl) ? forAll(field, typed.value) : null)) : null;
     const key = destination?.to === 'resume' ? destination.path : destination?.question;
     if (!destination || !key || seen.has(key)) return [];
+    if ((destination.to === 'site' || destination.to === 'common') && saidInBook(profile.commonAnswers, destination.question, destination.answer)) return [];
     seen.add(key);
     return [{ id: `${frameId}:${field.fieldId}`, label: field.label, destination }];
   });
@@ -172,11 +184,17 @@ export function keepTyped(profile: Profile, rows: readonly TypedRow[], resumeId:
   let next = profile;
   let answers = profile.answerLibrary ?? [];
   let siteAnswers = profile.siteAnswers;
+  let commonAnswers = profile.commonAnswers;
   for (const { destination: d } of rows) {
     if (d.to === 'library') answers = keepAnswer(answers, { question: d.question, answer: d.answer, company: company && d.answer.toLowerCase().includes(company.toLowerCase()) ? company : '' });
     else if (d.to === 'site') siteAnswers = withSiteAnswer(siteAnswers, { site: d.site, question: d.question, answer: d.answer }, Date.now());
-    else if (id) next = updateResume(next, id, (r) => (isEmpty(getByPath(r, d.path)) ? setByPath(r, d.path, d.value) : r));
+    else if (d.to === 'common') {
+      commonAnswers = (d.auto ? keepCommonAuto : keepCommon)(commonAnswers, d, Date.now(), `c-${crypto.randomUUID()}`);
+      // What was kept for this one site would still come first there.
+      siteAnswers = siteAnswers?.filter((a) => a.site !== d.site || askKey(a.question) !== askKey(d.question));
+    } else if (id) next = updateResume(next, id, (r) => (isEmpty(getByPath(r, d.path)) ? setByPath(r, d.path, d.value) : r));
   }
   if (siteAnswers !== profile.siteAnswers) next = { ...next, siteAnswers };
+  if (commonAnswers !== profile.commonAnswers) next = { ...next, commonAnswers };
   return answers === (profile.answerLibrary ?? []) || answers.length === 0 ? next : { ...next, answerLibrary: answers };
 }

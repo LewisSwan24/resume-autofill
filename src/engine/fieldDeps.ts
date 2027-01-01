@@ -183,9 +183,10 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'education.schoolEn': ['education.country', 'education.school'],
   'education.isHighest': ['education.degree', 'education.endDate', 'education.current'],
   // Which country the rights are for (rightsCountry.ts): a question about another one is not answered by them.
-  'workRights.hasFullWorkRights': ['workRights.status', 'basics.nationality', 'contact.addressCountry'],
+  // Of several visas on a list, the one that needs no sponsor is known by both answers (rightsAndSponsorship.ts).
+  'workRights.hasFullWorkRights': ['workRights.status', 'workRights.requiresSponsorship', 'basics.nationality', 'contact.addressCountry'],
   'workRights.requiresSponsorship': ['workRights.status', 'basics.nationality', 'contact.addressCountry'],
-  'workRights.status': ['basics.nationality', 'contact.addressCountry'],
+  'workRights.status': ['workRights.hasFullWorkRights', 'workRights.requiresSponsorship', 'basics.nationality', 'contact.addressCountry'],
   'workRights.visaType': ['workRights.status', 'basics.nationality', 'contact.addressCountry'],
   'workRights.visaExpiry': ['workRights.status', 'basics.nationality', 'contact.addressCountry'],
   'workRights.citizenOrResident': ['workRights.status', 'basics.nationality', 'contact.addressCountry'],

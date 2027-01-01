@@ -32,3 +32,30 @@ describe.each(createSampleProfile().resumes.map((r) => [r.id, r] as const))('%s'
     }
   });
 });
+
+// "What are your current work rights?" over a list of visas: which one depends on the sponsorship answer as well.
+describe('work rights on a list of visas', () => {
+  const sample = createSampleProfile().resumes.find((r) => r.locale === 'en-AU')!;
+  const LIST = ['Citizen', 'Permanent resident', 'Valid Visa (Sponsorship required)', 'Valid Visa (No sponsorship required)'];
+  const picked = (resume: typeof sample, label: string) => {
+    document.body.innerHTML = `<div><label for="q">${label}</label><select id="q"><option value="">Select</option>${LIST.map((o) => `<option>${o}</option>`).join('')}</select></div>`;
+    const scan = scanDocument(document);
+    return planFill(scan.contexts, scan.classifications, resume, {}).steps.map((s) => {
+      const hit = s.intent.kind === 'choice' ? s.intent.match(scan.contexts[0]!.control.options ?? []) : null;
+      return hit?.status === 'matched' ? scan.contexts[0]!.control.options![hit.index]!.label : (hit?.status ?? null);
+    });
+  };
+  it.each(['What are your current work rights in Australia?', 'Visa type', 'Work rights status'])('%s', (label) => {
+    const whole = picked(sample, label);
+    expect(whole, 'the whole resume answers it').toEqual(['Valid Visa (No sponsorship required)']);
+    expect(picked(buildResumeSubset(sample, computeFrameNeeds(document)), label)).toEqual(whole);
+  });
+  it('stays silent, sent or whole, while the resume says nothing of sponsorship', () => {
+    const unsaid = { ...sample, workRights: { ...sample.workRights, requiresSponsorship: null } };
+    for (const label of ['What are your current work rights in Australia?']) {
+      const whole = picked(unsaid, label);
+      expect(whole).not.toContain('Valid Visa (No sponsorship required)');
+      expect(picked(buildResumeSubset(unsaid, computeFrameNeeds(document)), label)).toEqual(whole);
+    }
+  });
+});

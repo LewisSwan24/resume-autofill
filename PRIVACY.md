@@ -35,6 +35,12 @@ If you change a box after a fill and choose to have it done that way again, the 
 said there and what you put instead are stored with your resumes in the same way. Nothing is remembered unless you tick
 it, and each can be deleted in Answers.
 
+Three more things are kept only when you ask for them. A copy of the answers you sent can stay with an application; phone
+numbers and addresses are left out of it unless you tick them. For a form you leave half done, the page and the questions
+still open can be noted, without your answers; the note goes once the application is marked as sent, and after 30 days at
+the latest. A form file you are filling (Word, Excel or PDF) can be kept together with its answers until you save it, for
+seven days at most, on this computer only. With the vault on, all three are encrypted under its key.
+
 **What goes over the network.** The scripts that run in web pages and in the background make no network requests.
 The extension's own pages may connect to one address only: a local Ollama on `127.0.0.1:11434` or
 `localhost:11434`, and only if you turn on local AI. That is a program on your own computer; nothing leaves it.
@@ -62,7 +68,9 @@ Next is pressed.
 
 **Where your data lives.** Your resumes, attachments, settings and application records live only on the phone, in
 the app's own folder, encrypted with AES-256-GCM under a key kept in the Android Keystore. They are left out of
-cloud backups and phone-to-phone transfers. The application history keeps counts only, never what was filled in.
+cloud backups and phone-to-phone transfers. The record of each fill holds counts only, never what was
+filled in. A copy of your answers, a note of where you left a form and a half-filled form file are kept only when you
+ask, for as long as in the extension.
 
 **What goes over the network.** The app has no server and sends your data to no one. It uses the network for one
 thing: the built-in browser, which opens the application pages you choose. That browser's sign-ins, cookies and page

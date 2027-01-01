@@ -14,6 +14,7 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
   const language = useLanguage();
   const [found, setFound] = useState<TypedRow[] | null>(null);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const cut = useCutRows({ note: 'raf-help', check: 'raf-help' });
   const [busy, setBusy] = useState(false);
   const rows = rowsToRead(fields);
   if (rows.length === 0) return null;
@@ -35,7 +36,6 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
     }
   };
 
-  const cut = useCutRows({ note: 'raf-help', check: 'raf-help' });
   const chosen = (found ?? []).filter((f) => !left.has(f.id)).map(cut.view);
   const save = async () => {
     setBusy(true);

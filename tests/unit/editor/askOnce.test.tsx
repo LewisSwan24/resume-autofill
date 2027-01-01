@@ -130,3 +130,32 @@ it('never makes up a day, a choice the list does not have, or room for a longer 
   expect(at<HTMLSelectElement>('shift').value).toBe('');
   expect(await write('n1', '长'.repeat(90))).not.toBe('filled');
 });
+
+it('shows what they told another employer, and puts it in the list only when pressed, never into the page by itself', async () => {
+  const { fields, read } = await filled();
+  const told = (site: string, question: string, answer: string) => ({ site, question, answer, at: Date.UTC(2026, 10, 3) });
+  const mine = {
+    ...profile,
+    siteAnswers: [told('a.example.com', '能否接受夜班轮换安排', '可以接受'), told('b.example.com', '参观工厂的日期', '2026-12-01'), told('b.example.com', '紧急程度备注', '不急'), told('b.example.com', '最想加入的小组', '平台组')],
+  };
+  root = createRoot(card());
+  const wrote: string[] = [];
+  act(() =>
+    root!.render(
+      <AskOnce fields={fields} read={read} fill={async (_f, text) => (wrote.push(text), true)} profile={async () => mine} resumeId="sample-zh" url="https://c.example.com/apply" keep={async () => true} classes={classes} onSay={() => undefined} />,
+    ),
+  );
+  await press('一次答完');
+  const text = card().textContent ?? '';
+  expect(text).toContain('a.example.com 答的是「可以接受」');
+  expect(text).toContain('b.example.com 答的是「2026-12-01」');
+  // Two boxes of one name, and a question about the employer's own teams.
+  expect(text).not.toContain('不急');
+  expect(text).not.toContain('平台组');
+  expect((boxOf('夜班') as HTMLSelectElement).value).toBe('');
+  await press('都先用上次的');
+  expect((boxOf('夜班') as HTMLSelectElement).value).toBe('可以接受');
+  expect((boxOf('参观工厂') as HTMLInputElement).value).toBe('2026-12-01');
+  expect(at<HTMLSelectElement>('shift').value).toBe('');
+  expect(wrote).toEqual([]);
+});

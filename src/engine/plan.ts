@@ -3,6 +3,7 @@
 import { relativeOfLine } from './relativeAsked';
 import { refereeAsked, refereesFor, type RefereeCard } from './refereeKind';
 import { askKey } from '../library/askKey';
+import { rightsWithoutSponsor } from './rightsAndSponsorship';
 import { rightsAskedNear } from './rightsCountry';
 import { ASKED_OF_RESUME, answerFromResume, askedOfResume } from './askedOfResume';
 import { askedWithUnit } from './unitBeside';
@@ -297,6 +298,7 @@ export function planFill(
       dialCode: resume.contact.phoneCountryCode.trim(),
       genderAnswer: resume.diversity.genderAnswer,
       rights: resume.workRights.status,
+      unsponsored: /visa|holiday/.test(resume.workRights.status ?? '') && rightsWithoutSponsor(resume.workRights) === true,
       english: resume.languages.find((l) => languageOf(l) === 'en' && l.proficiency)?.proficiency ?? null,
       askedAs,
       schooling: schoolingAt(resume, resolved.source),

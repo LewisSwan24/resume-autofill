@@ -354,7 +354,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   // One box for the whole range; a box for one figure is the minimum or the maximum above.
   'jobIntention.salaryRange': s(
     '期望薪酬|期望薪资范围|薪资范围|期望薪资区间|薪资区间|薪资要求|期望薪酬范围|薪酬要求',
-    'Salary expectations|Salary expectation|What are your salary expectations|Expected salary range|Salary range expectation|Desired salary range|Compensation expectations|What are your compensation expectations|Remuneration expectations|Salary requirements',
+    'Salary expectations|Salary expectation|What are your salary expectations|Expected salary range|Salary range expectation|Desired salary range|Compensation expectations|What are your compensation expectations|Remuneration expectations|Salary requirements|Desired pay|Expected pay|Pay expectations|What are your pay expectations|Desired pay range|Pay requirements|Desired compensation|Desired wage|Expected wage|Asking pay|Asking salary|What salary range are you seeking|What salary are you seeking|Salary sought',
     '最低|最高|下限|上限|minimum|maximum|min|max|currency|币种',
   ),
   'jobIntention.salaryCurrency': s(

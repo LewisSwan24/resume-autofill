@@ -1,6 +1,7 @@
 // "Look it over before I send it": the boxes still empty, refused, or holding something that should not go to this
 // employer. Run when asked, again as often as wanted; each line leads to its box. Shared by the side panel and the phone.
 import { useState } from 'react';
+import { ownClashes, type OwnClash } from '../answers/ownClashes';
 import { problemsOf, type CheckedBox, type FoundProblem } from '../answers/pageCheck';
 import { otherVersion, type FileSlip } from '../editor/fileCheck';
 import type { FieldReport } from '../engine/types';
@@ -36,6 +37,7 @@ export function SendCheck({ check, focus, resume, fileText, job = null, fields =
   const [found, setFound] = useState<FoundProblem[] | null>(null);
   const [slips, setSlips] = useState<FileSlip[]>([]);
   const [beside, setBeside] = useState<JobCheck | null>(null);
+  const [own, setOwn] = useState<OwnClash[]>([]);
   const [busy, setBusy] = useState(false);
   const language = useLanguage();
 
@@ -46,11 +48,12 @@ export function SendCheck({ check, focus, resume, fileText, job = null, fields =
     const [boxes, text, values] = await Promise.all([
       check().catch(() => null),
       fileId && fileText ? fileText(fileId).catch(() => null) : null,
-      job && resume && read && keyed.length > 0 ? read(keyed).catch(() => null) : null,
+      read && keyed.length > 0 ? read(keyed).catch(() => null) : null,
     ]);
     setBusy(false);
     if (!Array.isArray(boxes)) return onSay(t('sendcheck.failed'));
     setBeside(values && job && resume ? answersVsJob(fields, values, job.job, resume, wallClock().slice(0, 10)) : null);
+    setOwn(values ? ownClashes(fields, values, wallClock().slice(0, 10)) : []);
     setSlips(text && resume ? otherVersion(text, resume) : []);
     setFound(problemsOf({ boxes, resume, company, companies: records.map((r) => r.company).filter(Boolean) }));
   };
@@ -90,7 +93,7 @@ export function SendCheck({ check, focus, resume, fileText, job = null, fields =
   return (
     <section className={c.box} aria-label={t('sendcheck.title')}>
       {found === null ? <p className={c.note}>{t('sendcheck.lead')}</p> : null}
-      {found?.length === 0 && !beside?.clashes.length ? (
+      {found?.length === 0 && !beside?.clashes.length && own.length === 0 ? (
         <p className={c.note} role="status">
           {t('sendcheck.none')}
         </p>
@@ -107,6 +110,30 @@ export function SendCheck({ check, focus, resume, fileText, job = null, fields =
                   {f.label || t('sendcheck.unnamed')}
                 </button>
                 <span className={c.note}> {say(f)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {found && own.length > 0 ? (
+        <>
+          <p className={c.title} role="status">
+            {t('ownclash.found', { n: own.length })}
+          </p>
+          <ul className={c.list}>
+            {own.map((x, i) => (
+              <li key={`${x.kind}:${i}`}>
+                {show ? (
+                  <button type="button" className={c.link} onClick={() => show(x.field)}>
+                    {x.label}
+                  </button>
+                ) : (
+                  <strong>{x.label}</strong>
+                )}
+                <span className={c.note} style={{ overflowWrap: 'anywhere' }}>
+                  {' '}
+                  {t(`ownclash.${x.kind}`, { now: x.now, other: x.other?.label ?? '', said: x.other?.now ?? '' })}
+                </span>
               </li>
             ))}
           </ul>

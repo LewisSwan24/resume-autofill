@@ -14,6 +14,7 @@ import { WatchList } from '../../../../src/ui/WatchList';
 import { JobListSheet } from './JobListSheet';
 import { leftUndone } from '../../../../src/tracker/paused';
 import type { ResumeVersion } from '../../../../src/storage/versions';
+import { RefillCard } from '../../../../src/ui/RefillCard';
 import { KeptPhones } from '../../../../src/ui/KeptPhones';
 import { LeftForms } from '../../../../src/ui/LeftForms';
 import { ToApplyCard } from '../../../../src/ui/ToApplyCard';
@@ -243,6 +244,16 @@ export function ApplicationsScreen({
             onForget={(form) => void updateAppState((s) => setPaused(s, form.id, undefined, now())).then((ok) => (ok ? undefined : showToast({ text: t('m.saveStateFailed') })))}
             classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-rows', row: 'm-br-cta', button: 'm-button m-button--wide', open: 'm-button m-button--primary m-button--wide' }}
           />
+          {profile && loadVersions ? (
+            <RefillCard
+              records={records}
+              resumes={profile.resumes}
+              load={loadVersions}
+              onOpen={(r) => onOpenDetail(r.id)}
+              openText={t('refill.detail')}
+              classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-rows', row: 'm-br-cta', button: 'm-button m-button--wide' }}
+            />
+          ) : null}
           <KeptPhones
             records={records}
             change={(how, chosen) => updateAppState((s) => chosen.reduce((next, one) => setSent(next, one.id, (sent) => how({ ...one, sent: sent ?? one.sent }), now()), s))}

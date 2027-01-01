@@ -24,6 +24,7 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
   const language = useLanguage();
   const [rows, setRows] = useState<TypedRow[] | null>(null);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const cut = useCutRows({ note: 'm-help', check: 'm-check' });
   const [busy, setBusy] = useState(false);
   const asked = rowsToRead(fields);
   if (asked.length === 0) return null;
@@ -38,7 +39,6 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
     setRows(found);
   };
 
-  const cut = useCutRows({ note: 'm-help', check: 'm-check' });
   const chosen = (rows ?? []).filter((r) => !left.has(r.id)).map(cut.view);
   if (!rows || rows.length === 0) {
     return (

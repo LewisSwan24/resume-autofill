@@ -65,6 +65,7 @@ import { OldContactCard } from '../../src/ui/OldContactCard';
 import { TableImport } from '../../src/ui/TableImport';
 import { WatchList } from '../../src/ui/WatchList';
 import { loadHistory } from '../../src/storage';
+import { RefillCard } from '../../src/ui/RefillCard';
 import { KeptPhones } from '../../src/ui/KeptPhones';
 import { LeftForms } from '../../src/ui/LeftForms';
 import { ToApplyCard } from '../../src/ui/ToApplyCard';
@@ -332,6 +333,15 @@ export function TrackerPanel({ profile, onLibrary, onAnswer, onGoal, onWatch }: 
         onForget={(form) => void patch(form.id, { paused: undefined })}
         classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn', open: 'raf-btn' }}
       />
+      {profile ? (
+        <RefillCard
+          records={records}
+          resumes={profile.resumes}
+          load={() => loadHistory()}
+          onOpen={(r) => window.open(r.url, '_blank', 'noreferrer')}
+          classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn' }}
+        />
+      ) : null}
       <KeptPhones
         records={records}
         change={async (how, chosen) => {

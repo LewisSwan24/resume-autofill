@@ -53,7 +53,8 @@ export function useCutRows(c: { note?: string | undefined; check?: string | unde
     },
     note: (row) => {
       const found = cut(row);
-      if (!found?.text || found.gone.length === 0) return null;
+      if (!found || found.gone.length === 0) return null;
+      if (!found.text) return <p className={c.note}>{t('reach.only')}</p>;
       return (
         <div>
           <p className={c.note} style={{ overflowWrap: 'anywhere', margin: 0 }}>

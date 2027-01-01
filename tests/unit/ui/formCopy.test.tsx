@@ -6,6 +6,8 @@ import { notTicked, type TypedRow } from '../../../src/editor/typed';
 import { ApplicationRecordSchema } from '../../../src/tracker/schema';
 import { withReach, withoutReach } from '../../../src/tracker/sent';
 import { withTypedDraft } from '../../../src/library/typedDrafts';
+import { KeepTyped } from '../../../mobile/app/src/browser/KeepTyped';
+import { createSampleProfile } from '../../../src/schema';
 import { FormCopy } from '../../../src/ui/FormCopy';
 import { useCutRows } from '../../../src/ui/ReachAsk';
 
@@ -111,4 +113,13 @@ it('copies from before: the notice counts a number in a long answer, and clearin
   expect(withReach([{ ...record, sent: copy }])).toHaveLength(1);
   expect(withoutReach(copy)).toEqual({ rows: [{ label: '自我介绍', value: LEFT }], updatedAt: 1 });
   expect(withReach([{ ...record, sent: { rows: [{ label: '自我介绍', value: LEFT }], updatedAt: 1 } }])).toHaveLength(0);
+});
+
+it('the phone’s card goes away without a fault once every box is solved', () => {
+  const props = { profile: createSampleProfile(), resumeId: 'sample-zh', url: 'https://jobs.example.com/a', read: async () => [], onKeep: () => undefined, onSay: () => undefined };
+  const field = { fieldId: 'a', label: '你最自豪的一件事', fieldKey: null, section: null, outcome: 'unmatched', confidence: 0 } as const;
+  const { rerender, container } = render(<KeepTyped {...props} fields={[field]} />);
+  expect(container.textContent).not.toBe('');
+  rerender(<KeepTyped {...props} fields={[]} />);
+  expect(container.textContent).toBe('');
 });

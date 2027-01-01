@@ -2772,4 +2772,27 @@ export const en: Record<MessageKey, string> = {
   'wordForm.stayFile': 'This file already has a phone number or an address in it: {said}. If you keep the form, they stay on this device with it.',
   'wordForm.stayFileNo': 'Do not keep it',
   'wordForm.stayFileYes': 'Keep it anyway',
+  // Answers on one form that cannot both be true
+  'ownclash.found': 'Answers that contradict each other: {n}',
+  'ownclash.order': 'is {now}, before “{other}” ({said})',
+  'ownclash.stillThere': 'is {now}, which has passed, but “{other}” says you are still there',
+  'ownclash.pastStart': 'is {now}, a day that has passed',
+  'ownclash.pay': 'is {now} at least, more than “{other}” ({said})',
+  'ownclash.age': 'is {now}, which does not go with “{other}” ({said})',
+  'ownclash.fresh': 'is {now}, but “{other}” says yes',
+  'ownclash.twice': 'is {now}, not the same as “{other}” ({said})',
+  // Forms filled before the resume was changed
+  'refill.title': 'Filled before you changed your resume',
+  'refill.lead': 'You changed your resume after filling these and have not sent them yet. Whether to fill them again is up to you.',
+  'refill.what': 'Filled on {day}. Changed since: {list}',
+  'refill.more': 'Filled on {day}. Changed since ({n}): {list}…',
+  'refill.open': 'Open the form',
+  'refill.detail': 'See this application',
+  'reach.only': 'This one is only a phone number or an address, so it is not ticked. It is kept only if you tick it.',
+  'wordForm.stayUnread': 'It could not be checked whether this file already has a phone number or an address in it. If you keep the form, the file stays on this device as it is.',
+  'wordForm.stayCut': 'The phone number or address in these answers was not kept. Please look and add it again: {names}',
+  // Answers given to other employers, in the list of the rest
+  'askOnce.before': 'On {host} ({day}) you answered “{answer}”',
+  'askOnce.use': 'Use this',
+  'askOnce.useAll': 'Start from last time for {n} you answered elsewhere',
 };

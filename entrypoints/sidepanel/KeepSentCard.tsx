@@ -32,8 +32,10 @@ export function KeepSentCard({ tabId, url, fields, records, onToast }: Props) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [withPhones, setWithPhones] = useState(false);
-  const [asking, setAsking] = useState<SentRow[] | null>(null);
+  const [held, setAsking] = useState<{ of: string; rows: SentRow[] } | null>(null);
   const record = recordFor(url, records);
+  // Another application came up meanwhile: what was read is none of its answers.
+  const asking = held && held.of === record?.id ? held.rows : null;
   const asked = rowsToKeep(fields, withPhones);
   const reachable = fields.some((f) => isReachable(f));
   if (!record || (asked.length === 0 && !reachable)) return null;
@@ -62,7 +64,7 @@ export function KeepSentCard({ tabId, url, fields, records, onToast }: Props) {
       const values = await sendToBackground({ type: 'fields:read', tabId, fields: asked.map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId })) });
       const rows = Array.isArray(values) ? sentRows(fields, values, withPhones) : [];
       if (rows.length === 0) return onToast(t('sentCopy.nothing'));
-      if (!withPhones && foundInRows(rows).length > 0) return setAsking(rows);
+      if (!withPhones && foundInRows(rows).length > 0) return setAsking({ of: record.id, rows });
       await save(rows, withPhones);
     } catch {
       onToast(t('job.failed'));

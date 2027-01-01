@@ -63,6 +63,8 @@ const NOISE_PHRASES: RegExp[] = [
   /\(\s*(?=[^)]*yy)[dmy年月日\s/.\-]+\)/g,
   // How many answers it takes: 期望工作城市（可多选）, (多选，最多3项).
   /\([^)]{0,6}(?:多选|单选|可选|可空|可不填)[^)]{0,8}\)/g,
+  // By the year or the month, after a word for pay: 要求待遇（年）. The figure is turned into that period from the label as it stands.
+  /(?<=薪资|薪酬|薪水|待遇|工资)\s*\((?:税前)?\/?[年月](?:薪)?\)/g,
   // What to do, in brackets after the question: 是否为全日制在校学生（非全日制、非在校不可参加实习，请联系您的招聘HR）.
   /\([^)]*(?:请|不可|不能|须|如有|若有)[^)]*\)/g,
   // How long the answer may be: 自我评价（200字以内）, 限500字, (max 500 characters), in no more than 150 words.

@@ -1,4 +1,5 @@
 // A form file half filled in, closed and opened again.
+import { reachInForm } from '../../../src/wordForm/lines';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
@@ -224,6 +225,46 @@ describe('in the card', () => {
     expect(screen.getByText(/这 2 格要再填一次：紧急联系人电话、手机|这 2 格要再填一次：手机、紧急联系人电话/)).toBeTruthy();
     put('手机', '13911112222');
     expect(screen.getByText(/这 1 格要再填一次：紧急联系人电话/)).toBeTruthy();
+  });
+
+  it('a long answer with a phone number in it is kept without that, and says so when it comes back', async () => {
+    const one = start(formDraftKeeper);
+    await one.pick('甲.docx', PHONES);
+    fireEvent.click(stay());
+    const essay = '我做过两年后端，也写过不少文档，喜欢把做过的事整理成笔记。'.repeat(4);
+    put('报名序号', `${essay}可以打 13911114444 找我。`);
+    one.unmount();
+    await waitFor(async () => expect((await formDraftKeeper.load())?.typed.map(([, v]) => v)).toEqual([essay]));
+    start(formDraftKeeper);
+    fireEvent.click(await screen.findByRole('button', { name: '接着填' }));
+    expect(await screen.findByText(/请看一眼再补上：报名序号/)).toBeTruthy();
+    put('报名序号', `${essay}好。`);
+    expect(screen.queryByText(/请看一眼再补上/)).toBeNull();
+  });
+
+  it('ticked before the file was looked through and unticked again, nothing is kept', async () => {
+    const got = await openForm(await docx(PHONES));
+    if ('problem' in got) throw new Error(got.problem);
+    let done: (lines: never) => void = () => undefined;
+    const slow = { ...got, pdf: { bytes: new Uint8Array(), with: (() => new Promise((r) => (done = r))) as never } };
+    render(<WordFormCard draft={{ current: { name: '甲.pdf', open: slow, resumeId: null, typed: new Map() } }} profile={createSampleProfile()} resumeId="sample-zh" read={async () => null} save={async () => true} withPdf={(async () => null) as never} keep={async () => true} keeper={formDraftKeeper} classes={{ box: '', button: '', primary: '', note: '', row: '', label: '', input: '', select: '', area: '', heading: '', field: '', check: '', empty: '', grid: '', wide: '' }} onSay={() => undefined} />);
+    fireEvent.click(stay());
+    expect((stay() as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(stay());
+    done([] as never);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((stay() as HTMLInputElement).checked).toBe(false);
+    expect(await formDraftKeeper.load()).toBeNull();
+  });
+
+  it('a file that cannot be looked through is asked about as well', async () => {
+    const got = await openForm(await docx(PHONES));
+    if ('problem' in got) throw new Error(got.problem);
+    expect(await reachInForm(got)).toEqual([]);
+    const pdf = (numPages: number) => ({ ...got, pdf: { bytes: new Uint8Array(), with: (async (_: unknown, use: (d: unknown) => unknown) => use({ numPages, getPage: async () => ({ getTextContent: async () => ({ items: [{ str: '电话：010-12345678', hasEOL: true }] }) }) })) as never } });
+    expect(await reachInForm(pdf(1))).toEqual(['电话：010-12345678']);
+    expect(await reachInForm(pdf(31))).toBeNull();
+    expect(await reachInForm({ ...got, pdf: { bytes: new Uint8Array(), with: (async () => Promise.reject(new Error('x'))) as never } })).toBeNull();
   });
 
   it('a phone number already in the file is pointed out once, before the file is stored', async () => {

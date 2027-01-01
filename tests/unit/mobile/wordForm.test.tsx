@@ -77,7 +77,7 @@ describe('a Word form on the phone', () => {
     fireEvent.click(await screen.findByRole('button', { name: '填这张表' }, WAIT));
     const sheet = await screen.findByRole('dialog', { name: '填公司发来的登记表' }, WAIT);
     fireEvent.click(within(sheet).getByRole('checkbox', { name: /关掉页面也留着/ }));
-    if (ticked) fireEvent.click(within(sheet).getByRole('checkbox', { name: /手填的电话和地址也留/ }));
+    if (ticked) fireEvent.click(await within(sheet).findByRole('checkbox', { name: /手填的电话和地址也留/ }, WAIT));
     fireEvent.change(within(sheet).getByLabelText('手机'), { target: { value: '13900139000' } });
     await waitFor(async () => {
       const kept = await keeper.load();

@@ -7,7 +7,6 @@
 import type { WithPdf } from '../../../src/wordForm';
 import type { FormKeeper } from '../../../src/wordForm/kept';
 import type { Paused, SentRow } from '../../../src/tracker/schema';
-import { reachInForm } from '../../../src/wordForm/lines';
 import { canWatch, seenWatch, watchOf, withWatch } from '../../../src/watch/pages';
 import { viaOfPage } from '../../../src/tracker/via';
 import { addSent } from '../../../src/tracker/sent';
@@ -613,10 +612,8 @@ function AppContent({
     incoming: platform?.incoming,
     withPdf,
     onForm: (name, form) => {
-      void reachInForm(form).then((said) => {
-        wordForm.current = { ...newDraft(name, form), said };
-        setFilling(true);
-      });
+      wordForm.current = newDraft(name, form);
+      setFilling(true);
     },
   });
   resumeImportBack.current = resumeImport.back;

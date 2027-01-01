@@ -17,6 +17,7 @@ import { studiedIn, studiedWhereAsked, degreeMatcher, rankMatcher, schoolMatcher
 import { relativeAsked, whoseSection, type Relative } from './relativeAsked';
 import { decodeStudyYear, encodeStudyYear, studiedAt, studyYearMatcher, studyYearOf, studyYearText, type StudyRow } from './studyYear';
 import { weekText } from '../editor/week';
+import { asksRightsWithoutSponsor, rightsWithoutSponsor, unsponsoredVisa } from './rightsAndSponsorship';
 import { askedOfOtherCountry } from './rightsCountry';
 import { matchJob } from './jobOption';
 import { datePartOf, partOption, pieceOf } from './datePart';
@@ -416,6 +417,8 @@ const IN_THOUSANDS = /[（(](?![^()（）]*(?:如|例|e\.?g))[^()（）]*(?:千�
 const IN_TEN_THOUSANDS = /[（(](?![^()（）]*(?:如|例|e\.?g))[^()（）]*万[^()（）]*[)）]|单位\s*[:：]?\s*万/;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** Whether the figure in the resume counts super in is not written there. */
+const WITH_SUPER = /(?:incl(?:\.|uding|usive(?: of)?|udes)?|with|\+|plus)\s*(?:\d+(?:\.\d+)?%\s*)?super(?:annuation)?\b|total (?:package|remuneration)|package incl/i;
 const AFTER_TAX = /税后|到手|after[- ]tax|take[- ]home|(?<![a-z])net (?:salary|pay|income)/i;
 
 const ASKED_CURRENCY: Readonly<Record<string, RegExp>> = {
@@ -431,7 +434,7 @@ const ASKED_CURRENCY: Readonly<Record<string, RegExp>> = {
 function salaryMisfits(resume: Resume, askedAs: string): boolean {
   const { salaryPeriod: from, salaryCurrency: currency } = resume.jobIntention;
   // A salary is spoken of before tax. What is left after it is another figure.
-  if (AFTER_TAX.test(askedAs)) return true;
+  if (AFTER_TAX.test(askedAs) || WITH_SUPER.test(askedAs)) return true;
   const to = salaryPeriodAsked(askedAs);
   const byTime = (p: string | null): boolean => p === 'hour' || p === 'day';
   if (to && to !== from && (byTime(to) || byTime(from))) return true;
@@ -786,6 +789,10 @@ export function resolveValue(
 
   const elsewhere = askedOfOtherCountry(fieldKey, opts.askedAs ?? '', resume, opts.rightsNear);
   if (elsewhere) return elsewhere === 'leave' ? null : { raw: elsewhere.answer, source: 'basics.nationality' };
+  if (fieldKey === 'workRights.hasFullWorkRights' && asksRightsWithoutSponsor(opts.askedAs ?? '')) {
+    const both = rightsWithoutSponsor(resume.workRights);
+    return both === null ? null : { raw: both, source: fieldKey };
+  }
 
   // 通讯地址及邮编: only whole. The postcode of an address in China is said apart.
   if (fieldKey === 'contact.addressFull' && /邮编|邮政编码/.test(opts.askedAs ?? '')) {
@@ -1069,6 +1076,8 @@ export interface IntentOptions {
   schooling?: Schooling;
   /** The right to work the resume states, for a list that names it in its yes: "Yes - Australian citizen". */
   rights?: string | null;
+  /** On a visa with full rights that needs no sponsor, as the resume says. */
+  unsponsored?: boolean;
   /** How well the resume says English is spoken, for a list of levels. */
   english?: string | null;
   /** How to answer a gender question that offers a way to decline. Without it: from the resume. */
@@ -1116,6 +1125,13 @@ function dateIntent(raw: string, control: Control, exactDay = false): FillIntent
 function choice(domain: string | null, value: string | boolean, label: string): FillIntent {
   return { kind: 'choice', display: label, query: label, match: (options) => matchOption(domain, value, options) };
 }
+
+/** The status by its name, or a visa on the list by its needing no sponsor. */
+const visaMatcherFor = (status: string, unsponsored: boolean): OptionMatcher => (options) => {
+  const m = matchOption('workRightsStatus', status, options);
+  const at = m.status === 'none' && unsponsored ? unsponsoredVisa(options) : null;
+  return at === null ? m : { status: 'matched', index: at, confidence: 0.9 };
+};
 
 const JOB_BOARDS: ReadonlySet<string> = new Set(['seek', 'indeed', 'gradconnection', 'prosple', 'glassdoor', 'zhaopin', 'job51', 'boss', 'liepin', 'nowcoder', 'shixiseng', 'yingjiesheng']);
 /** SEEK is a job board, for a list that names kinds of places and not the places. */
@@ -1350,9 +1366,12 @@ export function toIntent(
       }
       if (def.key === 'workRights.hasFullWorkRights' && raw && opts.rights && hasPickList(control) && !control.multiple) {
         const status = opts.rights;
+        const visaMatcher = visaMatcherFor(status, opts.unsponsored === true);
         const match: OptionMatcher = (options) => {
           const m = matchOption('yesNo', raw, options);
           if (m.status !== 'none') return m;
+          // "What are your current work rights?" over a list of visas.
+          if (/^[\s*]*what\b/i.test(opts.askedAs ?? '')) return visaMatcher(options);
           const yes = options.map((o) => ({ ...o, label: /^\s*(?:yes|是|有)\s*[-–—,，:：(（]\s*(.+?)\s*[)）]?\s*$/i.exec(o.label)?.[1] ?? '' }));
           return matchOption('workRightsStatus', status, yes.map((o) => (o.label ? o : { ...o, disabled: true })));
         };
@@ -1394,6 +1413,7 @@ export function toIntent(
                 return m.status === 'none' && /^\s*是否(?:为|是)?\s*全日制/.test(opts.askedAs ?? '') && (raw === 'full_time' || raw === 'part_time') ? matchOption('yesNo', raw === 'full_time', o) : m;
               }
           : def.key === 'education.degree' ? degreeMatcher(raw, opts.schooling)
+          : def.key === 'workRights.status' ? visaMatcherFor(raw, opts.unsponsored === true)
           : (o) => matchOption(domain, raw, o);
         return control.multiple
           ? { kind: 'multi', display: named, items: [{ query: named, match }] }

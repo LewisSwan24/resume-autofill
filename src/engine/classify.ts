@@ -5,6 +5,8 @@ import { askedOfResume } from './askedOfResume';
 import { certificateAsked, namesOneCertificate } from './certificateAsked';
 import { GRADE_AND_SCALE, isOtherSchooling, isPresentJob, isPriorJob, isPriorSchooling, sectionLevel } from './whichOne';
 import { settleDatesByNeighbours } from './neighbourDates';
+import { settleKinWhoWorkHere } from './neighbourPeople';
+import { settleRightsAndSponsorship } from './rightsAndSponsorship';
 import { settlePlacesByNeighbours } from './neighbourPlaces';
 import { datePartOf, type DatePart } from './datePart';
 import { relativeAsked, whoseSection } from './relativeAsked';
@@ -53,6 +55,7 @@ const NAME_ID_DISTINCT_WEIGHT = 0.8;
 /** Candidates this close to the best are ambiguous: none may exceed AMBIGUOUS_CAP (→ needs review). */
 const AMBIGUITY_MARGIN = 0.02;
 export const AMBIGUOUS_CAP = 0.7;
+const ONE_PAY: ReadonlySet<string> = new Set(['jobIntention.salaryMin', 'jobIntention.salaryRange']);
 /** This many bare labels (name, email, phone...) under no heading read as one person's details. */
 const MIN_BARE_LABELS_FOR_ONE_PERSON = 3;
 /** Similarities below this are ignored. */
@@ -196,7 +199,8 @@ function isSingleCheckbox(c: Control): boolean {
 export function typeFactor(def: FieldKeyDef, control: Control, part: DatePart | null = null): number {
   const t = def.type;
   const kind = control.kind;
-  if (kind === 'file') return t === 'file' ? 1 : TYPE_MISMATCH_FACTOR;
+  // No words ever go into a box for a file: "Employment reference" there is a paper, not who wrote it.
+  if (kind === 'file') return t === 'file' ? 1 : 0;
   if (t === 'file') return TYPE_MISMATCH_FACTOR;
   if (isSingleCheckbox(control)) return t === 'bool' ? 1 : TYPE_MISMATCH_FACTOR;
   if (kind === 'date') return t === 'date' || t === 'period' ? 1 : TYPE_MISMATCH_FACTOR;
@@ -676,7 +680,9 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
   // Several keys tie for the top: the label does not say which one it is.
   const top = candidates[0];
   if (top && top.confidence > AMBIGUOUS_CAP) {
-    const close = candidates.filter((c) => top.score - c.score < AMBIGUITY_MARGIN);
+    // "Expected salary" over a box the page itself calls salary_expectations: one figure or the span, the box asks the same.
+    const samePay = (key: string): boolean => top.fieldKey !== key && ctx.control.kind === 'text' && ONE_PAY.has(top.fieldKey) && ONE_PAY.has(key);
+    const close = candidates.filter((c) => top.score - c.score < AMBIGUITY_MARGIN && !samePay(c.fieldKey));
     // All of them: a key below the tie must not outrank it by having been left uncapped.
     if (close.length > 1) for (const c of candidates) c.confidence = Math.min(c.confidence, AMBIGUOUS_CAP);
   }
@@ -1041,6 +1047,8 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   settleContact(contexts, scores);
   settleDatesByNeighbours(contexts, scores, sections);
   settlePlacesByNeighbours(contexts, scores, sections);
+  settleKinWhoWorkHere(contexts, scores);
+  settleRightsAndSponsorship(contexts, scores);
   const assigned = assign(
     contexts,
     scores,

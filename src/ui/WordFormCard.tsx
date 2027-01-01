@@ -13,6 +13,7 @@ import { preparePhoto, resumeFullName } from '../templates';
 import { Icon } from './Icon';
 import { isValidPresetId } from '../templates/presets';
 import { isReachable } from '../tracker/reach';
+import { hasReach } from '../tracker/reachInText';
 import { reachInForm } from '../wordForm/lines';
 import type { FormRow } from '../wordForm/copy';
 import { FormMaybe, FormSaved, savedFor } from './FormSaved';
@@ -33,8 +34,10 @@ export interface WordFormDraft {
   phones?: boolean;
   /** Boxes to type in again: their answers were not kept. */
   left?: string[];
-  /** Phone numbers and addresses that stand in the file already, to say so before it is stored. */
-  said?: string[];
+  /** Boxes whose long answer came back without the phone number or address that was in it. */
+  cut?: string[];
+  /** Phone numbers and addresses that stand in the file already, to say so before it is stored. Null when it cannot be known, absent until it is. */
+  said?: string[] | null | undefined;
 }
 export const newDraft = (name: string, open: OpenForm): WordFormDraft => ({ name, open, resumeId: null, typed: new Map() });
 
@@ -201,8 +204,26 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
     void keeper?.clear().catch(() => undefined);
   };
   const cut = useCutRows({ note: c.note, check: c.check, tick: c.tick });
+  // Not looked through yet: the form that came by another way than the button here, or a PDF.
+  const unseenFile = keeper && file && file.said === undefined && !file.stay ? file.open : null;
+  useEffect(() => {
+    if (!unseenFile) return;
+    void reachInForm(unseenFile).then((said) => setFile((now) => (now?.open === unseenFile && now.said === undefined ? { ...now, said } : now)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unseenFile]);
+  // Ticked before that was known: the answer comes a moment later, and only for the very form it was ticked on.
+  const [wanted, setWanted] = useState<OpenForm | null>(null);
+  const tickStay = () => (file?.said === undefined ? setWanted(file?.open ?? null) : file.said === null || file.said.length > 0 ? setAsking(true) : setStay(true));
+  useEffect(() => {
+    if (!wanted || !file || (wanted === file.open && file.said === undefined)) return;
+    setWanted(null);
+    if (wanted !== file.open) return;
+    tickStay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, file]);
   const setStay = (stay: boolean) => {
     setAsking(false);
+    setWanted(null);
     if (!file) return;
     if (!stay) {
       latest.current = { ...file, stay: false };
@@ -243,6 +264,8 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
   const valueOf = (a: BoxAnswer): string => typed.get(a.id) ?? a.value;
   const reach = new Set(answers.filter((a) => isReachable(a, valueOf(a))).map((a) => a.id));
   const again = answers.filter((a) => file?.left?.includes(a.id) && !valueOf(a).trim());
+  const holds = !!file?.phones || reach.size > 0 || [...typed.values()].some(hasReach);
+  const short = answers.filter((a) => file?.cut?.includes(a.id));
   const filled = answers.filter((a) => valueOf(a).trim()).length;
   // A box stays in the list while it is being typed in, so what counts is what the resume had.
   const shown = onlyEmpty ? answers.filter((a) => !a.value) : answers;
@@ -263,7 +286,8 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
     } catch {
       got = { problem: 'failed' };
     }
-    const said = keeper && !('problem' in got) ? await reachInForm(got) : [];
+    // A PDF is opened anew for that, which nobody should wait for: it is looked through once the form stands there.
+    const said = keeper && !('problem' in got) && !got.pdf ? await reachInForm(got) : undefined;
     if (turn.current !== mine) return;
     setBusy(false);
     setOnlyEmpty(false);
@@ -281,7 +305,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
         written.current = null;
         setWaiting((await keeper?.load().catch(() => null)) ?? null);
       }
-      setFile({ ...newDraft(chosen.name, got), said });
+      setFile({ ...newDraft(chosen.name, got), ...(said === undefined ? {} : { said }) });
     }
   };
 
@@ -293,7 +317,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
     if (turn.current !== mine) return;
     setBusy(false);
     if (!got) return onSay(t('wordForm.noLines'));
-    setFile({ ...file, open: got.open, typed: new Map([...file.typed].map(([k, v]) => [got.moved(k), v])) });
+    setFile({ ...file, open: got.open, typed: new Map([...file.typed].map(([k, v]) => [got.moved(k), v])), ...(file.cut ? { cut: file.cut.map(got.moved) } : {}), ...(file.left ? { left: file.left.map(got.moved) } : {}) });
   };
 
   const photoId = resume?.attachments.photoFileId;
@@ -316,6 +340,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
         setSkip(notTicked(rows));
         setSent(formRows(answers, valueOf, (n, label) => t('wordForm.row', { n, label })));
         setSaves((n) => n + 1);
+        setWanted(null);
         if (file.stay) setStay(false);
       }
     } catch {
@@ -416,13 +441,13 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
           </label>
           {keeper ? (
             <label className={c.check}>
-              <input type="checkbox" className={c.tick} checked={file.stay === true} onChange={(e) => (e.target.checked && file.said?.length ? setAsking(true) : setStay(e.target.checked))} /> {t('wordForm.stay')}
+              <input type="checkbox" className={c.tick} checked={file.stay === true || wanted === file.open} onChange={(e) => (e.target.checked ? tickStay() : setStay(false))} /> {t('wordForm.stay')}
             </label>
           ) : null}
-          {asking && !file.stay && file.said ? (
+          {asking && !file.stay ? (
             <div role="group" aria-label={t('wordForm.stayFileAsk')}>
               <p className={c.note} role="status" style={{ overflowWrap: 'anywhere' }}>
-                {t('wordForm.stayFile', { said: named(file.said, 3) })}
+                {file.said ? t('wordForm.stayFile', { said: named(file.said, 3) }) : t('wordForm.stayUnread')}
               </p>
               <div className={c.row}>
                 <button type="button" className={c.button} onClick={() => setAsking(false)}>
@@ -434,10 +459,15 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
               </div>
             </div>
           ) : null}
-          {keeper && file.stay && reach.size > 0 ? (
+          {keeper && file.stay && holds ? (
             <label className={c.check}>
               <input type="checkbox" className={c.tick} checked={file.phones === true} onChange={(e) => setFile({ ...file, phones: e.target.checked })} /> {t('wordForm.stayPhones')}
             </label>
+          ) : null}
+          {short.length > 0 ? (
+            <p className={c.note} role="status">
+              {t('wordForm.stayCut', { names: named(short.map((a) => a.label), 4) })}
+            </p>
           ) : null}
           {again.length > 0 ? (
             <p className={c.note} role="status">
@@ -459,7 +489,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
               part = a.part;
               const id = `${ids}-${a.id}`;
               const value = valueOf(a);
-              const set = (next: string) => setFile({ ...file, typed: new Map(typed).set(a.id, next) });
+              const set = (next: string) => setFile({ ...file, typed: new Map(typed).set(a.id, next), ...(file.cut ? { cut: file.cut.filter((id) => id !== a.id) } : {}) });
               const saved = before.get(a.id) ?? null;
               const long = !a.options && (a.long || saved !== null || a.value.length > 60 || a.value.includes('\n'));
               const label = a.row ? t('wordForm.row', { n: a.row, label: a.label }) : a.label;

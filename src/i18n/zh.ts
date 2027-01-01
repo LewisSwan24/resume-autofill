@@ -2769,6 +2769,29 @@ export const zh = {
   'wordForm.stayFile': '这份文件里原来就写着电话或地址：{said}。留着这张表，它们也会一起存在这台设备上。',
   'wordForm.stayFileNo': '那就不留',
   'wordForm.stayFileYes': '照样留着',
+  // Answers on one form that cannot both be true
+  'ownclash.found': '这张表自己前后对不上：{n} 处',
+  'ownclash.order': '填的是 {now}，比「{other}」的 {said} 还早',
+  'ownclash.stillThere': '填的是 {now}，已经过去了，但「{other}」填着还在',
+  'ownclash.pastStart': '填的是 {now}，这一天已经过了',
+  'ownclash.pay': '最低填了 {now}，比「{other}」的 {said} 还高',
+  'ownclash.age': '填的是 {now}，和「{other}」的 {said} 算出来不一样',
+  'ownclash.fresh': '填的是 {now}，但「{other}」填着是',
+  'ownclash.twice': '填的是 {now}，和「{other}」的 {said} 不一样',
+  // Forms filled before the resume was changed
+  'refill.title': '改过简历，这几张还是旧内容',
+  'refill.lead': '这些表填好以后、交之前，你又改了简历。要不要重新填一遍，由你决定。',
+  'refill.what': '{day}填的，之后改了：{list}',
+  'refill.more': '{day}填的，之后改了 {n} 处：{list}…',
+  'refill.open': '打开这张表',
+  'refill.detail': '看这份申请',
+  'reach.only': '这一条只有电话或地址，默认不勾。勾上才会存。',
+  'wordForm.stayUnread': '没能看清这份文件里原来有没有电话或地址。留着这张表，文件会原样存在这台设备上。',
+  'wordForm.stayCut': '这几格里夹着的电话或地址没有存，请看一眼再补上：{names}',
+  // Answers given to other employers, in the list of the rest
+  'askOnce.before': '{day}在 {host} 答的是「{answer}」',
+  'askOnce.use': '用这个',
+  'askOnce.useAll': '有 {n} 题在别家答过，都先用上次的',
 };
 
 export type MessageKey = keyof typeof zh;

@@ -34,6 +34,7 @@ function Harness({ store, files, onImported }: { store: ProfileStore; files: Fil
     files,
     showToast: (t) => setToast({ ...t, id: Math.random() }),
     onImported,
+    onResumeFile,
   });
   return (
     <BackStackContext.Provider value={backStack}>
@@ -50,6 +51,7 @@ function Harness({ store, files, onImported }: { store: ProfileStore; files: Fil
 let store: ProfileStore;
 let files: FileStore;
 let onImported: Mock<() => void>;
+const onResumeFile = vi.fn<(file: File) => void>();
 
 async function renderFlow(onPhone: Profile) {
   store = createMemoryStore(onPhone);
@@ -160,6 +162,17 @@ describe('import flow', () => {
     expect(titles()).toBe('原来的简历');
     expect(await storedTitles()).toBe('原来的简历');
     expect(onImported).not.toHaveBeenCalled();
+  });
+
+  it('a PDF or Word resume picked here is read as a resume, not called unreadable', async () => {
+    await renderFlow(profileOf([]));
+    for (const name of ['resume.pdf', '简历.DOCX']) {
+      onResumeFile.mockClear();
+      choose(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff]), name);
+      await waitFor(() => expect(onResumeFile).toHaveBeenCalledTimes(1));
+      expect(onResumeFile.mock.calls[0]![0].name).toBe(name);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
   });
 
   it('a file without resumes offers nothing to import', async () => {

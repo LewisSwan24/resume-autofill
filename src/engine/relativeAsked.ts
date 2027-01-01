@@ -8,6 +8,8 @@ const WHO: readonly (readonly [Relative, RegExp])[] = [
   ['father', /^(?:父亲|爸爸)的?|^(?:father|dad)(?:'s)?\s+/i],
   ['mother', /^(?:母亲|妈妈)的?|^(?:mother|mum|mom)(?:'s)?\s+/i],
   ['spouse', /^(?:配偶|爱人)的?|^(?:spouse|partner|husband|wife)(?:'s)?\s+/i],
+  ['sibling', /^(?:兄弟姐妹|兄弟|姐妹|哥哥|弟弟|姐姐|妹妹)的?|^(?:brother|sister|sibling)(?:'s)?\s+/i],
+  ['child', /^(?:子女|孩子|儿子|女儿)的?|^(?:child|son|daughter)(?:'s)?\s+/i],
 ];
 const WHAT: readonly (readonly [RegExp, FieldKey])[] = [
   [/^(?:姓名|名字|(?:full )?name)$/, 'family.name'],

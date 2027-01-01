@@ -136,7 +136,7 @@ const CN_DIGITS = '一二三四五六七八九十';
 function yearsAsked(text: string): { years: number; said: string; soft: boolean } | null {
   for (const said of sentences(text)) {
     const zh = /(\d{1,2}|[一二两三四五六七八九十])\s*(?:[-–~～至到]\s*\d{1,2}\s*)?年\s*(?:\(含\)|（含）)?\s*(?:及?以上)?[^，,。]{0,16}?(?:经验|经历|工作)/.exec(said);
-    const en = /(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2}|to\s+\d{1,2}|or more)?\s*(?:\+\s*)?years?(?:'|’)?\s+(?:of\s+)?(?:[\w-]+\s+){0,5}?experience/i.exec(said);
+    const en = /(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2}|to\s+\d{1,2}|or more)?\s*(?:\+\s*)?years?(?:'|’)?\s+(?:of\s+)?(?:[\w-]+\s+){0,5}?experience/i.exec(said) ?? /(?<![\d-])(\d{1,2})\s*\+\s*years?\s+(?:of|with|using|in)\s+(?!(?:age|study|university|school|full-time study|tertiary)\b)/i.exec(said);
     const raw = zh?.[1] ?? en?.[1];
     if (!raw) continue;
     const years = raw === '两' ? 2 : CN_DIGITS.includes(raw) ? CN_DIGITS.indexOf(raw) + 1 : Number(raw);

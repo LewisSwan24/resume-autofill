@@ -1,7 +1,7 @@
 // A Chinese and an English resume of one person. Their words cannot be compared, but what does not depend on the language
 // can: which entries there are, and dates, degrees, grades, numbers, links. Pure; nothing is translated.
 import { ResumeSchema, type Resume } from '../schema';
-import { showValue, type CompareWords } from './compare';
+import { goingWith, showValue, type CompareWords } from './compare';
 import { getModule, newEntry, type ArrayModuleName, type EntryOf, type FieldMeta, type ModuleName } from './modules';
 import { getByPath, setByPath } from './mutations';
 
@@ -114,11 +114,16 @@ export function pairUp(module: ArrayModuleName, mine: readonly Entry[], theirs: 
 const isDefault = (module: ModuleName, field: FieldMeta, value: unknown): boolean =>
   value === undefined || value === null || value === '' || (field.key === 'phoneCountryCode' && value === getByPath(EMPTY, `${module}.${field.key}`));
 
+const samePhone = (a: Entry, b: Entry): boolean => written(a.phone).replace(/\D/g, '') === written(b.phone).replace(/\D/g, '');
+const wholePhone = (e: Entry): string => [written(e.phoneCountryCode), written(e.phone)].filter(Boolean).join(' ');
+
 function fieldIssues(module: ModuleName, a: Entry, b: Entry, words: CompareWords): FieldIssue[] {
   const phoneless = module === 'contact' && (written(a.phone) === '' || written(b.phone) === '');
   return comparable(module).flatMap((field): FieldIssue[] => {
     // A calling code says something only with its number.
-    if (field.key === 'phoneCountryCode' && phoneless) return [];
+    if (field.key === 'phoneCountryCode' && (phoneless || !samePhone(a, b))) return [];
+    // Two numbers are told apart, and carried over, with the code they are called by.
+    if (field.key === 'phone' && module === 'contact' && !phoneless && !samePhone(a, b)) return [{ field, mine: wholePhone(a), theirs: wholePhone(b) }];
     const [x, y] = [getByPath(a, field.key), getByPath(b, field.key)];
     const mine = field.currentKey || !isDefault(module, field, x) ? showValue(field, x, a, words) : '';
     const theirs = field.currentKey || !isDefault(module, field, y) ? showValue(field, y, b, words) : '';
@@ -176,7 +181,9 @@ export function carryOver(target: Resume, whole: Resume, source: Resume, issue: 
   const { field, module } = issue;
   const [ownIndex, otherIndex] = to === 'mine' ? [issue.mineIndex, issue.theirIndex] : [issue.theirIndex, issue.mineIndex];
   const copy = (into: Entry, from: Entry): Entry => {
-    const next = setByPath(into, field.key, getByPath(from, field.key));
+    // A number without its own code would be called by the other's.
+    const base = ownIndex === undefined ? `${module}.` : '';
+    const next = goingWith(`${base}${field.key}`).reduce((e, path) => setByPath(e, path.slice(base.length), getByPath(from, path.slice(base.length))), into);
     return field.currentKey ? setByPath(next, field.currentKey, from[field.currentKey]) : next;
   };
   if (ownIndex === undefined || otherIndex === undefined) {

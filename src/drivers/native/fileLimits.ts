@@ -15,12 +15,14 @@ const LEVELS = 5;
 const MAX_WORDS = 400;
 const UNIT: Record<string, number> = { k: 1024, m: 1024 * 1024 };
 const SIZE = String.raw`(\d{1,4}(?:\.\d+)?)\s*([KM])(?:i?B)?(?![A-Za-z])`;
-const AT_MOST = new RegExp(String.raw`(?:不(?:能|可|得)?(?:超过|大于|高于)|小于|少于|低于|最大|上限|限制?在?|控制在|≤|<|up to|max(?:imum)?(?: file)?(?: size)?|less than|under|below|no (?:larger|more|bigger) than|(?:not|cannot) exceed|size limit)[^\d\n]{0,14}${SIZE}`, 'i');
+const AT_MOST = new RegExp(String.raw`(?:不(?:能|可|得)?(?:超过|大于|高于)|小于|少于|低于|最大|上限|限制?在?|控制在|≤|<|up to|max(?:imum)?(?: file)?(?: size)?|less than|under|below|(?:no|not|not be|cannot be|never) (?:larger|more|bigger) than|(?:not|cannot) exceed|size limit)[^\d\n]{0,14}${SIZE}`, 'i');
 const OR_LESS = new RegExp(String.raw`${SIZE}\s*(?:以内|以下|之内|内|or (?:less|smaller|under)|max(?:imum)?|limit)`, 'i');
-const AT_LEAST = new RegExp(String.raw`(?:不(?:能|可|得)?(?:小于|少于|低于)|大于|至少|最小|≥|>|at least|min(?:imum)?(?: size)?|(?:larger|more|bigger) than)[^\d\n]{0,10}${SIZE}`, 'i');
+const AT_LEAST = new RegExp(String.raw`(?:不(?:能|可|得)?(?:小于|少于|低于)|大于|至少|最小|≥|>|at least|min(?:imum)?(?: size)?|(?<!\b(?:no|not|not be|cannot be|never) )(?:larger|more|bigger) than)[^\d\n]{0,10}${SIZE}`, 'i');
 const BETWEEN = /(\d{1,4}(?:\.\d+)?)\s*([KM])?(?:B)?\s*(?:-|–|—|~|～|至|到|to|and|和)\s*(\d{1,4}(?:\.\d+)?)\s*([KM])B?(?![A-Za-z])/i;
 const PIXELS = /(\d{2,4})\s*(?:px|像素|pixels?)?\s*[x×*✕X]\s*(\d{2,4})/;
-const SAYS_PIXELS = /像素|px\b|pixel|分辨率|resolution/i;
+/** 宽 295 高 413 像素, "295 wide by 413 high". */
+const WIDE_HIGH = /宽(?:度)?\s*[:：为]?\s*(\d{2,4})\s*(?:px|像素)?\s*[,，、]?\s*高(?:度)?\s*[:：为]?\s*(\d{2,4})/;
+const SAYS_PIXELS = /像素|[一二两12]寸|px\b|pixel|分辨率|resolution/i;
 /** The pixels are only advice, or only a floor. */
 const NOT_EXACT = /(?:不(?:能|可|得)?(?:小于|少于|低于|超过|大于)|至少|最小|最大|建议|推荐|左右|约|at least|min(?:imum)?|max(?:imum)?|up to|recommended|about|or (?:larger|more))[^。.\n]{0,16}$/i;
 
@@ -43,7 +45,7 @@ export function limitsIn(words: string): Omit<FileLimits, 'accept'> {
   const rest = floor && out.minBytes !== undefined && !between ? text.replace(floor[0], ' ') : text;
   const most = AT_MOST.exec(rest) ?? OR_LESS.exec(rest);
   if (most && !between) out.maxBytes = bytesOf(most[1]!, most[2]!);
-  const px = PIXELS.exec(text);
+  const px = PIXELS.exec(text) ?? WIDE_HIGH.exec(text);
   if (px && SAYS_PIXELS.test(text)) {
     const [width, height] = [Number(px[1]), Number(px[2])];
     if (width >= 60 && height >= 60 && width <= 2400 && height <= 2400 && !NOT_EXACT.test(text.slice(0, px.index)) && !/^\s*(?:px|像素)?\s*(?:以上|左右|or (?:larger|more))/i.test(text.slice(px.index + px[0].length))) out.pixels = { width, height };

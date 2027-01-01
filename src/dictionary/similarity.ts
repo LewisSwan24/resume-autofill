@@ -91,11 +91,25 @@ const SMALL_WORDS = new Set(
     'where which who why will with would yes you your').split(' '),
 );
 
+/** How a yes or no question opens and closes in Chinese, whatever it asks about. */
+const ZH_ASKING = /^(?:请问)?(?:您|你|本人)?(?:目前|现在|当前|曾经|曾)?(?:是否|有无|有没有|能否|可否|是不是)(?:曾经|已经|曾|已)?(?:愿意|能够|可以|接受|服从|同意|具有|具备|拥有|持有|存在|有|受过|受到过|是)?(?:过)?/;
+const ZH_CLOSING = /(?:工作|学习)?(?:经历|经验|情况|记录)$/;
+
+/** 是否有实习经历 and 是否有海外经历 share all but the two characters that matter. Those have to be shared too. */
+function asksTheSame(a: string, b: string): boolean {
+  if (!ZH_ASKING.test(a) || !ZH_ASKING.test(b)) return true;
+  const [pa, pb] = [a, b].map((t) => new Set(t.replace(ZH_ASKING, '').replace(ZH_CLOSING, '')));
+  if (pa!.size === 0 || pb!.size === 0) return pa!.size === pb!.size;
+  const shared = [...pa!].filter((c) => pb!.has(c)).length;
+  return shared * 2 >= Math.min(pa!.size, pb!.size) * 2 - 1 || shared * 2 > Math.max(pa!.size, pb!.size);
+}
+
 /**
  * Letters are good at spotting a typo and poor at comparing sentences: long questions look alike because of
  * "are you" and "how many". From four words on, most of what the longer text is about must be shared.
  */
 function aboutTheSameThing(a: string, b: string): boolean {
+  if (ALL_HAN.test(a) && ALL_HAN.test(b)) return asksTheSame(a, b);
   if (hasCjk(a) || hasCjk(b)) return true;
   const wordsOf = (t: string) => t.split(/[^a-z0-9]+/).filter(Boolean);
   const [wa, wb] = [wordsOf(a), wordsOf(b)];

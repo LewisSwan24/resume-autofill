@@ -387,6 +387,19 @@ body {
 
 /* ------------------------------------------------------------- resume import */
 
+.raf-sample {
+  margin-bottom: var(--raf-space-4);
+  align-items: center;
+}
+.raf-sample .raf-btn--primary {
+  position: relative;
+  cursor: pointer;
+}
+.raf-sample .raf-btn--primary:focus-within {
+  outline: var(--raf-focus-ring-width) solid var(--raf-color-focus);
+  outline-offset: var(--raf-focus-ring-offset);
+}
+
 .raf-upload-resume {
   position: relative;
   margin-top: var(--raf-space-2);
@@ -591,6 +604,10 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: var(--raf-space-2);
+}
+.raf-tracker-item__top > .raf-row {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
 }
 .raf-tracker-item__meta {
   display: flex;
@@ -893,6 +910,13 @@ body {
   flex-direction: column;
   gap: var(--raf-space-3);
 }
+.raf-tracker-job > :not(summary) {
+  margin-top: var(--raf-space-2);
+}
+.raf-layout-row > .raf-row:has(> input) {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
 .raf-tracker-job > summary {
   min-height: 32px;
   font-weight: var(--raf-font-weight-strong);
@@ -1127,6 +1151,7 @@ body {
 }
 .raf-diff__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--raf-space-3);
   padding: var(--raf-space-2) 0;
@@ -1135,8 +1160,19 @@ body {
 .raf-diff__row > .raf-btn {
   flex: none;
 }
+.raf-diff__row > .raf-btn,
+.raf-diff__row > .raf-row {
+  max-width: 100%;
+}
+.raf-diff__row .raf-btn {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .raf-diff__body {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }

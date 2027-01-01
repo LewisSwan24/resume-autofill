@@ -265,10 +265,11 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
       }
 
       case 'wizard:stepAction': {
-        // From the FAB, in the top frame of its own tab: the Next button may sit in one of the tab's frames.
-        if (fromPage || sender.frameId !== 0 || !isIndex(contentTabId)) return false;
+        // From the FAB, in the top frame of its own tab, or from the side panel: the Next button may sit in one of the tab's frames.
+        const tabId = fromPage ? message.tabId : sender.frameId === 0 ? contentTabId : undefined;
+        if (!isIndex(tabId)) return false;
         const read = deps.stepAction ?? defaultRouterDeps.stepAction!;
-        read(contentTabId).then(
+        read(tabId).then(
           (action) => sendResponse({ action }),
           () => sendResponse({ action: null }),
         );

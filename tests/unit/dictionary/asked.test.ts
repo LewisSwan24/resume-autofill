@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedFor } from '../../../src/dictionary/asked';
+import { askedFor, asksBothNames, plainLabelOf } from '../../../src/dictionary/asked';
 
 describe('askedFor: what a question asks the applicant for', () => {
   it.each([
@@ -61,3 +61,39 @@ describe('askedFor: what a question asks the applicant for', () => {
     expect(askedFor(label)).toBeNull();
   });
 });
+
+describe('plainLabelOf: the plain label behind a friendly one', () => {
+  it.each([
+    ['您所学的专业', '所学专业'],
+    ['您所在的学校', '就读学校'],
+    ['您意向的城市', '意向城市'],
+    ['您意向的岗位', '意向岗位'],
+    ['您的期望月薪（税前）', '期望月薪'],
+    ['Best number to reach you on', 'Phone number'],
+    ['Where do you study?', 'University'],
+    ['How many days a week are you free?', 'How many days a week can you work'],
+  ])('%s → %s', (label, plain) => {
+    expect(plainLabelOf(label)).toBe(plain);
+  });
+
+  it.each(['您父亲就读的学校', '您上一份工作所在的城市', 'Best number to reach your referee on', 'Where did you study before?'])('%s is no such question', (label) => {
+    expect(plainLabelOf(label)).toBeNull();
+  });
+});
+
+describe('asksBothNames: one box for the whole name', () => {
+  it.each(['Legal Name (First Last)', 'First and last name *', 'First name / Last name', 'Name (First, Middle, Last)', 'Full name: first and last'])('%s', (label) => {
+    expect(asksBothNames(label)).toBe(true);
+  });
+  it.each(['First name', 'Last name', 'Name (Last, First)', 'Legal first name', 'First name (as in passport)', 'Company name'])('not %s', (label) => {
+    expect(asksBothNames(label)).toBe(false);
+  });
+});
+
+it.each([
+  ['您目前在哪个城市', '现居住城市'],
+  ['您一周可以到岗几天', '每周可实习天数'],
+  ['您是哪一届毕业生', '届别'],
+  ['您研究生阶段的专业', '所学专业'],
+  ['您本科就读的学校', '就读学校'],
+])('reads %s as %s', (label, plain) => expect(plainLabelOf(label)).toBe(plain));

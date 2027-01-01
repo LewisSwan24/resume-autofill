@@ -53,6 +53,19 @@ describe('t / setLanguage', () => {
   });
 });
 
+describe('one of something, in English', () => {
+  it.each([
+    ['stale.title', '1 date to look at again'],
+    ['compare.count', '1 difference'],
+    ['watch.titleDue', '1 page to check for new jobs'],
+    ['several.found', 'There is 1 job in this text.'],
+    ['layout.pages', 'About 1 page'],
+  ])('%s', (key, want) => {
+    expect(translate('en', key, { n: 1 })).toBe(want);
+    expect(translate('en', key, { n: 2 })).not.toBe(want.replace('1', '2'));
+  });
+});
+
 describe('resolveLanguage', () => {
   it('honours explicit settings', () => {
     expect(resolveLanguage('zh', 'en-US')).toBe('zh');

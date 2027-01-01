@@ -23,7 +23,12 @@ export function joined(newer: ApplicationRecord, older: ApplicationRecord): Appl
   const tasks = mergeTasks(newer.tasks, older.tasks);
   const practice = mergePractice(newer.practice, older.practice);
   const log = mergeLogs(newer.log, older.log);
-  return { ...newer, history, ...(events ? { events } : {}), ...(job ? { job } : {}), ...(letter ? { letter } : {}), ...(offer ? { offer } : {}), ...(people ? { people } : {}), ...(sent ? { sent } : {}), ...(via ? { via } : {}), ...(ending ? { ending } : {}), ...(tasks ? { tasks } : {}), ...(practice ? { practice } : {}), ...(log ? { log } : {}) };
+  // No list of tags is an app that does not know them; one that does and has none left keeps an empty list.
+  const tags = newer.tags ?? older.tags;
+  const distinct = [...new Set([...(newer.distinct ?? []), ...(older.distinct ?? [])])].slice(0, 20);
+  // An app that knows the star also writes the log.
+  const star = newer.star ?? (newer.log ? undefined : older.star);
+  return { ...newer, history, ...(events ? { events } : {}), ...(job ? { job } : {}), ...(letter ? { letter } : {}), ...(offer ? { offer } : {}), ...(people ? { people } : {}), ...(sent ? { sent } : {}), ...(via ? { via } : {}), ...(ending ? { ending } : {}), ...(tasks ? { tasks } : {}), ...(practice ? { practice } : {}), ...(log ? { log } : {}), ...(tags ? { tags } : {}), ...(distinct.length > 0 ? { distinct } : {}), ...(star ? { star } : {}) };
 }
 
 /** How far each state is; 已结束 says nothing about how far it got. */

@@ -62,15 +62,16 @@ const BARE: readonly [RegExp, string][] = [
   [/^(?:汉|壮|满|回|苗|维吾尔|土家|彝|蒙古|藏|布依|侗|瑶|朝鲜|白|哈尼|哈萨克|黎|傣|畲|傈僳|东乡|仡佬|拉祜|佤|水|纳西|羌|土|仫佬|锡伯|柯尔克孜|达斡尔|景颇|毛南|撒拉)族$/, 'basics.ethnicity'],
 ];
 /** Said of oneself in full. "Citizen" alone could be anything. */
-const RIGHTS = /^(?:(?:australian|au)\s+(?:permanent resident|pr|citizen)|permanent resident(?: of australia)?|(?:temporary )?graduate visa\b.{0,20}|student visa\b.{0,20}|full (?:australian )?work(?:ing)? rights(?:\s*[(（](?:pr|(?:australian )?(?:citizen|permanent resident))[)）])?)$/i;
-const BORN = /^((?:19|20)\d{2}\s*[./年-]\s*\d{1,2}(?:\s*[./月-]\s*\d{1,2})?\s*[月日]?)\s*(出?生)?$/;
+const RIGHTS = /^(?:(?:australian|au)\s+(?:permanent resident|pr|citizen)|permanent resident(?: of australia)?|(?:temporary )?graduate visa\b.{0,20}|student visa\b.{0,20}|full (?:australian )?work(?:ing)? rights(?:\s*[(（](?:pr|(?:australian )?(?:citizen|permanent resident))[)）])?|australian citizen,?(?: with| and| [-–])? full (?:unrestricted )?work(?:ing)? rights)$/i;
+const BORN = /^((?:19|20)\d{2}\s*[./／年-]\s*\d{1,2}(?:\s*[./／月-]\s*\d{1,2})?\s*[月日]?)\s*(出?生)?$/;
 
 /** 男 | 2003.04 | 中共党员: facts with no label, on a line that holds such facts and nothing longer. */
 export function readBareFacts(lines: readonly TextLine[], own: readonly number[]): DraftField[] {
   const out: DraftField[] = [];
   for (const i of own) {
-    const pieces = lines[i]!.cells.flatMap((c) => c.split(/\s*[|｜/／·•,，、]\s*|\s{2,}|　+|(?<=\p{Script=Han}) (?=[\p{Script=Han}\d])/u)).map((p) => toSimplified(p.trim())).filter(Boolean);
-    if (pieces.length < 2) continue;
+    const pieces = lines[i]!.cells.flatMap((c) => c.split(/\s*(?:[|｜·•,，、]|(?<!\d)[/／]|[/／](?!\d))\s*|\s{2,}|　+|(?<=\p{Script=Han}) (?=[\p{Script=Han}\d])/u)).map((p) => toSimplified(p.trim())).filter(Boolean);
+    // On a line of its own nothing but the right to work says what it is.
+    if (pieces.length < 2 && !RIGHTS.test(pieces[0] ?? '')) continue;
     const found = pieces.flatMap((p) => {
       const path = BARE.find(([re]) => re.test(p))?.[1];
       return path ? [check(path, p === '中共预备党员' ? '预备党员' : p, i)] : [];
@@ -130,6 +131,8 @@ const CHINA_ADDRESS = new RegExp(`^(?:中国)?((?:河北|山西|辽宁|黑龙江
 export function addressInChina(raw: string, line: number): DraftField[] {
   const m = CHINA_ADDRESS.exec(raw.trim());
   if (!m) return [];
+  // 广州市天河区: a district, and no street.
+  if (!m[3] && /^\p{Script=Han}{1,6}[区县]$/u.test(m[4]!.trim())) return [...(m[1] ? [check('contact.address.province', m[1], line)] : []), check('contact.address.city', m[2]!, line), check('contact.address.district', m[4]!.trim(), line)];
   return [
     ...(m[1] ? [check('contact.address.province', m[1], line)] : []),
     check('contact.address.city', m[2]!, line),
@@ -213,6 +216,17 @@ export function readWantedJob(lines: readonly TextLine[], nameLine: number, firs
       const t = part.trim();
       if (t.length > 40 || /[\d@:：]/.test(t)) continue;
       if ((/^\p{Script=Han}[\p{Script=Han}A-Za-z/]{1,13}$/u.test(t) && JOB_END.test(toSimplified(t))) || JOB_EN.test(t)) return [check('jobIntention.positions', t, i)];
+    }
+  }
+  return [];
+}
+
+/** 求职意向 as a heading, and 后端开发工程师 · 深圳、杭州 · 到岗时间：2026-07 under it: the part made of jobs only. */
+export function jobsUnderWish(lines: readonly TextLine[], section: readonly number[]): DraftField[] {
+  for (const i of section.slice(0, 2)) {
+    for (const part of lines[i]!.text.split(/\s*[|｜•·]\s*|\s{2,}|　+/)) {
+      const jobs = part.split(/\s*[、,，]\s*|\s+[/／]\s+/).map((x) => x.trim()).filter(Boolean);
+      if (jobs.length > 0 && jobs.length <= 5 && jobs.every((t) => t.length <= 40 && !/[\d@:：]/.test(t) && (JOB_END.test(toSimplified(t)) || JOB_EN.test(t)))) return [check('jobIntention.positions', jobs.join('、'), i)];
     }
   }
   return [];

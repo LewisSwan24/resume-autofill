@@ -168,7 +168,7 @@ export function ApplicationsScreen({
 
   return (
     <div className="m-page">
-      <header className="m-header">
+      <header className="m-header rt-header">
         <h1 className="m-title">{t('m.apps.title')}</h1>
         <div className="rt-page__actions">
           <IconButton icon="chat-left-text" label={t('invite.open')} onClick={() => setInviting(true)} />
@@ -385,13 +385,10 @@ export function ApplicationsScreen({
             ) : null}
             {records.length > 0 ? (
               <div className="m-card m-card--padded">
-                <p className="m-row__caption">
-                  {t('m.apps.analyticsSummary', {
-                    total: analytics.total,
-                    interviewRate: analytics.interviewRate,
-                    offerRate: analytics.offerRate,
-                  })}
-                </p>
+                {/* A rate of nothing sent says nothing. */}
+                {analytics.submitted > 0 ? (
+                  <p className="m-row__caption">{t('m.apps.analyticsSummary', { sent: analytics.submitted, interviewRate: analytics.interviewRate, offerRate: analytics.offerRate })}</p>
+                ) : null}
                 {onWeeklyGoal ? (
                   <WeekGoal goal={weeklyGoal} sent={pace.weeks.at(-1)?.sent ?? 0} classes={{ box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }} onGoal={onWeeklyGoal} />
                 ) : null}

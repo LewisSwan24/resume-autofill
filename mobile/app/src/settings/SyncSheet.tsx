@@ -356,7 +356,7 @@ function SyncSheetBody({
       />
 
       {lockedBytes ? (
-        <div className="m-card m-sheet-stack">
+        <div className="m-card m-card--padded m-sheet-stack">
           <strong>{t('m.sync.unlock')}</strong>
           <p className="m-row__caption">{t('m.sync.unlockHint')}</p>
           <PasswordField label={t('m.sync.pass')} value={unlockPass} onChange={setUnlockPass} autoComplete="current-password" error={unlockErr} />
@@ -367,7 +367,7 @@ function SyncSheetBody({
       ) : null}
 
       {unlocked && mergePlan ? (
-        <div className="m-card m-sheet-stack">
+        <div className="m-card m-card--padded m-sheet-stack">
           <strong>{t('m.sync.mergeTitle')}</strong>
           <p className="m-row__caption">
             {t('m.sync.mergeCount', {
@@ -391,7 +391,7 @@ function SyncSheetBody({
         </div>
       ) : null}
 
-      <div className="m-card m-sheet-stack">
+      <div className="m-card m-card--padded m-sheet-stack">
         <strong>{t('m.sync.webrtcTitle')}</strong>
         <p className="m-row__caption">{t('m.sync.webrtcHint')}</p>
         {mdnsWarn ? <Notice tone="warning">{t('m.sync.mdnsWarn')}</Notice> : null}

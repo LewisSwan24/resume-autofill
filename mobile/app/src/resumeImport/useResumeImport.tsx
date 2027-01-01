@@ -53,6 +53,8 @@ export interface ResumeImportDeps {
 export interface ResumeImport {
   /** Opens the system picker. */
   pick: () => void;
+  /** Reads a file already picked somewhere else. */
+  readFile: (file: File) => void;
   /** Reads a stored attachment (no picker). */
   openStored: (fileId: string, resumeId: string) => void;
   /** True while the overlay is shown: App hides the tab bar and makes the shell inert. */
@@ -535,5 +537,10 @@ export function useResumeImport(deps: ResumeImportDeps): ResumeImport {
     </>
   );
 
-  return { pick, openStored, open, back, element };
+  const readFile = (file: File) => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    void onPicked(file);
+  };
+
+  return { pick, readFile, openStored, open, back, element };
 }

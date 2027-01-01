@@ -1,6 +1,6 @@
 // Compact 5-dimension ATS Resume Health Audit card for the Options editor with one-click jump links.
 import { useMemo } from 'react';
-import { auditResume, type AuditDimensionId } from '../../src/audit';
+import { auditResume, isWorthAuditing, type AuditDimensionId } from '../../src/audit';
 import type { ProfileTarget } from '../../src/editor';
 import { useT, type MessageKey } from '../../src/i18n';
 import type { Resume } from '../../src/schema';
@@ -22,6 +22,7 @@ interface AuditCardProps {
 export function AuditCard({ resume, onJump }: AuditCardProps) {
   const t = useT();
   const report = useMemo(() => auditResume(resume), [resume]);
+  if (!isWorthAuditing(resume)) return null;
 
   return (
     <section className="raf-audit-card" aria-label={t('options.audit.title')}>

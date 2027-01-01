@@ -129,6 +129,9 @@ export function compareResumes(mine: Resume, theirs: Resume, words: CompareWords
         const b = showValue(f, getByPath(theirs, path), null, words);
         if (a !== b) changes.push({ kind: 'field', module: meta.module, path, field: { key: f.key, labelKey: f.labelKey, mine: a, theirs: b } });
       }
+      // The week has a form of its own, and goes back with an earlier version like everything else.
+      const [a, b] = [mine.jobIntention.week.join(' / '), theirs.jobIntention.week.join(' / ')];
+      if (meta.module === 'jobIntention' && a !== b) changes.push({ kind: 'field', module: meta.module, path: 'jobIntention.week', field: { key: 'week', labelKey: 'week.title', mine: a, theirs: b } });
       continue;
     }
     const module = meta.module as ArrayModuleName;
@@ -156,12 +159,22 @@ export function compareResumes(mine: Resume, theirs: Resume, words: CompareWords
   return changes;
 }
 
+/** Values that say something wrong when only one of them moves: a number under another country's code, pay in another currency. */
+const TOGETHER: readonly (readonly string[])[] = [
+  ['contact.phoneCountryCode', 'contact.phone'],
+  ['jobIntention.salaryMin', 'jobIntention.salaryMax', 'jobIntention.salaryCurrency', 'jobIntention.salaryPeriod'],
+  ['basics.idType', 'basics.idNumber'],
+  ['gpa', 'gpaScale'],
+];
+/** `key` and whatever has to go with it. */
+export const goingWith = (key: string): readonly string[] => TOGETHER.find((g) => g.includes(key)) ?? [key];
+
 /**
  * Take one difference over from `theirs`. `own` is the stored resume that is edited; `mine` is the same with what it
  * inherits. A list the version only inherits becomes its own first, so its base stays as it is.
  */
 export function takeOver(own: Resume, mine: Resume, theirs: Resume, change: Change): Resume {
-  if (change.kind === 'field') return setByPath(own, change.path, structuredClone(getByPath(theirs, change.path)));
+  if (change.kind === 'field') return goingWith(change.path).reduce((next, path) => setByPath(next, path, structuredClone(getByPath(theirs, path))), own);
   const { module } = change;
   const list = structuredClone(mine[module]) as unknown as Entry[];
   const source = theirs[module] as unknown as Entry[];

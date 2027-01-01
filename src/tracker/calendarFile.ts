@@ -69,7 +69,12 @@ export function calendarToText(ics: string): string | null {
   if (!begins) return null;
   const end = found.get('DTEND');
   const ends = end ? readWhen(end.params, end.value) : null;
-  const until = begins.time && ends?.time && ends.date === begins.date ? ` - ${ends.time}` : '';
+  // DURATION:PT45M, where a file says how long and not until when.
+  const long = /^P(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?)$/i.exec(found.get('DURATION')?.value.trim() ?? '');
+  const [h, mi] = (begins.time ?? '0:0').split(':').map(Number) as [number, number];
+  const over = h * 60 + mi + Number(long?.[1] ?? 0) * 60 + Number(long?.[2] ?? 0);
+  const last = ends?.time && ends.date === begins.date ? ends.time : long && over > h * 60 + mi && over < 1440 ? `${pad(Math.floor(over / 60))}:${pad(over % 60)}` : null;
+  const until = begins.time && last ? ` - ${last}` : '';
   const text = (name: string) => plain(found.get(name)?.value ?? '');
   return [
     text('SUMMARY'),

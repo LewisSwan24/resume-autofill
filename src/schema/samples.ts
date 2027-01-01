@@ -233,6 +233,14 @@ export function createSampleProfile(): Profile {
   };
 }
 
+/** Whether a resume still says who the made-up person of the samples is: nobody's application should go out like that. */
+export function isSample(resume: Pick<Resume, 'basics' | 'contact'>): boolean {
+  const same = (s: ResumeInput): boolean =>
+    resume.contact.email.trim().toLowerCase() === s.contact!.email ||
+    (resume.basics.familyName === s.basics!.familyName && resume.basics.givenName === s.basics!.givenName && resume.contact.phone === s.contact!.phone);
+  return same(zhInput) || same(enInput);
+}
+
 /**
  * The sample the extension seeds on first run, which people see and the store pictures show: the same as
  * `createSampleProfile` except that every school, company and employer is made up, so the sample implies no

@@ -377,7 +377,8 @@ export function findKeywords(jobText: string, max: number): string[] {
     const aboutTheDegree = A_DEGREE.test(line);
     // The job's title, the company and the town, at the top of a post.
     const heads = n < 4 && line.trim().length <= 60 && !/^\s*[•·*\-–]/.test(line);
-    for (const m of line.matchAll(/[A-Za-z][A-Za-z0-9+#.-]{1,24}/g)) {
+    // 15k-25k is a wage: letters right after a figure begin no name.
+    for (const m of line.matchAll(/(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9+#.-]{1,24}/g)) {
       const word = m[0].replace(/[.\-]+$/, '');
       const lower = word.toLowerCase();
       if (word.length < 2 || STOP_EN.has(lower) || known.some((k) => k.split(/[\s/-]+/).includes(lower))) continue;

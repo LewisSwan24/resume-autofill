@@ -25,6 +25,7 @@ import type { ResumeVersion } from '../../../src/storage/versions';
 import { PairWords } from '../../../src/ui/PairWords';
 import { Icon } from './Icon';
 import { useMT } from './i18n';
+import { isBlankResume } from './resumeImport/review';
 import type { FileStore } from './store/fileStore';
 import type { HistoryStore } from './store/historyStore';
 import { Sheet, type ToastMessage } from './ui';
@@ -125,7 +126,7 @@ export function ResumeChecks({ profile, resume, files, history, edit, showToast 
               <Icon name="chevron-right" />
             </button>
           </li>
-        ) : !resume.variantOf ? (
+        ) : !resume.variantOf && !isBlankResume(resume) ? (
           <li>
             <button type="button" className="m-row" onClick={createTwin}>
               <span className="m-row__tile">

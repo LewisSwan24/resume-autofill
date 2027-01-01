@@ -7,7 +7,7 @@ import { datePartOf } from './datePart';
 import { countriesNamed } from '../dictionary/countries';
 import { getFieldKeyDef } from '../schema';
 import { studiedWhereAsked } from './schoolingOptions';
-import { sectionLevel, whichAsked } from './whichOne';
+import { isPriorJob, isPriorSchooling, isStreetNumber, sectionLevel, whichAsked } from './whichOne';
 import type { Classification, FieldContext, FieldKey, SectionKey } from './types';
 
 /**
@@ -37,10 +37,11 @@ const PLACE_KEYS: ReadonlySet<FieldKey> = new Set([
 function takenAs(key: FieldKey, ctx: FieldContext): string {
   if (!PLACE_KEYS.has(key)) {
     const label = ctx.evidence[0]?.text ?? '';
+    if (key === 'contact.addressStreet' && isStreetNumber(label)) return `${key}@number`;
     // Sponsorship for the US and for Australia are two questions.
     if (key.startsWith('workRights.')) return [key, ...countriesNamed(label)].join('@');
     // "Start date year" beside "Start date month": two pieces of one date.
-    const which = (ctx.group && !key.startsWith('family.') ? '' : whichAsked(key, label, ctx.sectionTitle)) + (getFieldKeyDef(key)?.type === 'date' ? (datePartOf(ctx.control, label) ?? '') : '');
+    const which = (ctx.group && !key.startsWith('family.') ? '' : whichAsked(key, label, ctx.sectionTitle) + (key.startsWith('education.') ? (ctx.levelAbove ?? (isPriorSchooling(ctx.sectionTitle) ? 'before' : '')) : key.startsWith('work.') && (ctx.jobBefore || isPriorJob(ctx.sectionTitle)) ? 'before' : '')) + (getFieldKeyDef(key)?.type === 'date' ? (datePartOf(ctx.control, label) ?? '') : '');
     return which ? `${key}@${which}` : key;
   }
   const kind = ctx.control.kind;

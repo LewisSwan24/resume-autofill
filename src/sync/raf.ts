@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { referencedFileIds } from '../editor';
 import { migrateProfile, type Profile } from '../schema';
-import { ApplicationRecordSchema, type ApplicationRecord } from '../tracker/schema';
+import { readRecord, type ApplicationRecord } from '../tracker/schema';
 import { buildZip, isZipArchive, parseZip } from './zip';
 
 export const RAF_FORMAT = 'resume-autofill-raf';
@@ -143,6 +143,8 @@ export interface UnlockedAttachment {
 }
 
 export interface UnlockedSyncPayload {
+  /** The resumes as the sender wrote them, before the fields its version lacks were given their defaults. */
+  sent?: readonly unknown[];
   format: 'raf-v3' | 'raf-v2' | 'v1-encrypted' | 'plain-json';
   mode: SyncMode;
   profile: Profile;
@@ -419,8 +421,8 @@ export function extractTrackerFromParsed(raw: unknown): ApplicationRecord[] {
       : [];
   const out: ApplicationRecord[] = [];
   for (const item of candidateList) {
-    const parsed = ApplicationRecordSchema.safeParse(item);
-    if (parsed.success) out.push(parsed.data);
+    const record = readRecord(item);
+    if (record) out.push(record);
   }
   return out;
 }
@@ -461,6 +463,11 @@ export function inspectSyncArchive(bytes: Uint8Array):
   }
 }
 
+const resumesIn = (raw: unknown): unknown[] => {
+  const list = (raw as { resumes?: unknown } | null)?.resumes;
+  return Array.isArray(list) ? list : [];
+};
+
 async function decryptV1Envelope(text: string, password: string): Promise<UnlockedSyncPayload> {
   let env: Record<string, unknown>;
   try {
@@ -491,7 +498,7 @@ async function decryptV1Envelope(text: string, password: string): Promise<Unlock
   try {
     const profile = migrateProfile(rawJson);
     const tracker = extractTrackerFromParsed(rawJson);
-    return { format: 'v1-encrypted', mode: 'light', profile, tracker, attachments: [] };
+    return { format: 'v1-encrypted', mode: 'light', profile, tracker, attachments: [], sent: resumesIn(rawJson) };
   } catch {
     throw new RafError('invalid_core');
   }
@@ -516,6 +523,7 @@ export async function unlockSyncArchive(bytes: Uint8Array, password?: string): P
         profile: migrateProfile(rawJson),
         tracker: extractTrackerFromParsed(rawJson),
         attachments: [],
+        sent: resumesIn(rawJson),
       };
     } catch {
       throw new RafError('invalid_core');
@@ -583,6 +591,7 @@ export async function unlockSyncArchive(bytes: Uint8Array, password?: string): P
     profile,
     tracker,
     attachments,
+    sent: resumesIn(rawJson),
     ...(manifest.delta
       ? {
           skippedHashes: manifest.delta.skippedHashes,

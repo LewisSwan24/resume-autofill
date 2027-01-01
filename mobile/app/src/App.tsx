@@ -565,6 +565,7 @@ function AppContent({
     showToast,
     getAppState: () => appStateRef.current,
     updateAppState,
+    onResumeFile: (file) => resumeImport.readFile(file),
     onImported: () => {
       if (onboardingRef.current) {
         void finishOnboarding();

@@ -561,10 +561,10 @@ export function TrackerPanel({ profile, onLibrary, onAnswer, onGoal, onWatch }: 
       ) : view === 'stats' ? (
         <>
           <StatsCard records={records} goal={profile?.settings.weeklyGoal} onGoal={onGoal}>
-            <AdPay records={records} hope={activeResume?.jobIntention ?? null} classes={{ box: 'raf-form-stack', title: 'raf-caption', list: 'raf-variant-list', note: 'raf-caption', button: 'raf-link' }} onOpen={showRecord} />
+            <AdPay records={records} hope={activeResume?.jobIntention ?? null} classes={{ box: 'raf-form-stack', title: 'raf-caption', list: 'raf-variant-list', note: 'raf-caption', button: 'raf-linklike' }} onOpen={showRecord} />
           </StatsCard>
           {activeResume ? (
-            <DemandCard records={records} resume={activeResume} classes={{ box: 'raf-tracker-job', note: 'raf-caption', button: 'raf-link' }} onOpen={showRecord} />
+            <DemandCard records={records} resume={activeResume} classes={{ box: 'raf-tracker-job', note: 'raf-caption', button: 'raf-linklike' }} onOpen={showRecord} />
           ) : null}
           <SearchLog
             records={records}

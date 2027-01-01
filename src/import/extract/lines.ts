@@ -1,4 +1,5 @@
 // From positioned pieces of text to lines in reading order, with two columns read one after the other.
+import { findDateRange } from '../parse/dates';
 import { segmentLayoutBlocks } from './layout2d';
 import type { TextLine } from './types';
 
@@ -114,7 +115,11 @@ export function isLabelTable(left: Piece[], right: Piece[], pageWidth: number): 
   const values = rowsOf(right);
   const body = middle(values.map((v) => highest(v.map((p) => p.fontSize))));
   const isHeading = (row: Piece[]): boolean => highest(row.map((p) => p.fontSize)) >= body * HEADING;
-  return values.length > labels.length && labels.every((l) => isHeading(l) !== !!rowAt(values, l[0]!.y));
+  if (values.length <= labels.length) return false;
+  if (labels.every((l) => isHeading(l) !== !!rowAt(values, l[0]!.y))) return true;
+  // Dates down the left, each beside its entry, under headings hardly larger than the text: only dates have words beside them.
+  const dated = labels.map((l) => !!findDateRange(lineOf(l, 0).text.normalize('NFKC')));
+  return dated.filter(Boolean).length >= 2 && labels.every((l, i) => dated[i] === !!rowAt(values, l[0]!.y));
 }
 
 /** The rows of a label table, with a label that wrapped put back on its first line. */

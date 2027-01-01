@@ -139,7 +139,8 @@ function sectionOf(resume: Resume, id: LayoutSection, l: Labels): DocSection | n
         l.education,
         resume.education.map((e) => ({
           title: (zh ? e.school : e.schoolEn || e.school) || e.schoolEn,
-          sub: clean([e.major, word('degree', e.degree, zh)]).join(' · '),
+          // "Master of Computer Science" says which degree it is.
+          sub: clean([e.major, !zh && /\b(?:bachelor|master|doctor|diploma|certificate)\b/i.test(e.major) ? '' : word('degree', e.degree, zh)]).join(' · '),
           period: period(e),
           details: clean([
             clean([e.gpa.trim() ? `${l.gpa} ${e.gpa.trim()}${e.gpaScale.trim() ? ` / ${e.gpaScale.trim()}` : ''}` : '', said(l.average, e.averageMark), said(l.rank, e.ranking), e.honors.replace(/\s*\n\s*/g, zh ? '、' : ', ')]).join(' · '),

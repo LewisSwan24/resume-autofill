@@ -23,6 +23,8 @@ interface Props {
   /** Deleted resumes that can still be put back, the newest first. */
   deleted: readonly ResumeVersion[];
   onPutBack: (version: ResumeVersion) => void;
+  /** Given once there is a resume of one's own beside the samples. */
+  onRemoveSamples?: () => void;
   /** Opens the confirmation Dialog; nothing is deleted yet. */
   onDelete: (resume: Resume) => void;
 }
@@ -42,10 +44,30 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, onSetActive, onDuplicate, onLink, onCompare, deleted, onPutBack, onDelete }: Props) {
+/** The one way to choose a resume file: beside the list, and on the card a new user meets first. */
+export function UploadResume({ label, primary, onUpload }: { label: string; primary?: boolean; onUpload: (file: File) => void }) {
+  return (
+    <label className={`raf-btn ${primary ? 'raf-btn--primary' : 'raf-upload-resume'}`}>
+      <Icon name="upload" />
+      {label}
+      <input
+        type="file"
+        className="raf-visually-hidden"
+        accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) onUpload(file);
+        }}
+      />
+    </label>
+  );
+}
+
+export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, onSetActive, onDuplicate, onLink, onCompare, deleted, onPutBack, onRemoveSamples, onDelete }: Props) {
   const t = useT();
   const language = useLanguage();
-  const [locale, setLocale] = useState<Locale>('zh-CN');
+  const [locale, setLocale] = useState<Locale>(language === 'en' ? 'en-AU' : 'zh-CN');
   const narrow = useNarrow();
   // Under 768px the list folds away (it would push the editor ~360px down); it stays open on wide screens.
   const [folded, setFolded] = useState(true);
@@ -76,7 +98,7 @@ export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, 
                 <ListItem
                   icon="file-earmark-text"
                   title={title}
-                  meta={`${r.locale} · ${t('options.updated', { time: formatWhen(r.updatedAt, language, t('options.today')) })}`}
+                  meta={`${t(`options.language.${r.locale}`)} · ${t('options.updated', { time: formatWhen(r.updatedAt, language, t('options.today')) })}`}
                   current={r.id === selectedId}
                   badge={active ? <Badge>{t('options.active')}</Badge> : null}
                   onClick={() => {
@@ -100,32 +122,24 @@ export function ResumeList({ profile, selectedId, onSelect, onCreate, onUpload, 
             );
           })}
         </ul>
+        {onRemoveSamples ? (
+          <Button icon="trash" onClick={onRemoveSamples}>
+            {t('sample.remove')}
+          </Button>
+        ) : null}
         <div className="raf-new">
           <Segmented
             label={t('options.newLocale')}
             visibleLabel
             value={locale}
-            options={LOCALES.map((l) => ({ value: l, label: l }))}
+            options={LOCALES.map((l) => ({ value: l, label: t(`options.language.${l}`) }))}
             onChange={setLocale}
           />
           <Button variant="primary" icon="plus-lg" onClick={() => onCreate(locale)}>
             {t('options.new')}
           </Button>
         </div>
-        <label className="raf-btn raf-upload-resume">
-          <Icon name="upload" />
-          {t('options.import.upload')}
-          <input
-            type="file"
-            className="raf-visually-hidden"
-            accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) onUpload(file);
-            }}
-          />
-        </label>
+        <UploadResume label={t('options.import.upload')} onUpload={onUpload} />
         {deleted.length > 0 ? (
           <details className="raf-deleted">
             <summary className="raf-caption">{t('compare.deleted', { n: deleted.length })}</summary>

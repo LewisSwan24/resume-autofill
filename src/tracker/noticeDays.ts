@@ -13,7 +13,9 @@ const NUMBERS: Record<string, number> = { 一: 1, 两: 2, 二: 2, 三: 3, 四: 4
 export function readNotice(raw: string): Notice | null {
   const text = raw.normalize('NFKC').trim().toLowerCase();
   if (/^(?:0|无需|随时|none|immediate(?:ly)?|no notice)/.test(text)) return { n: 0, unit: 'day' };
-  const m = /^(?:提前\s*)?(\d{1,3}|[一两二三四六]|one|two|three|four|six)\s*(天|日|周|星期|个?月|days?|weeks?|months?)(?:'?\s*notice|\s*(?:左右|内))?$/.exec(text);
+  if (/^(?:立即|马上|即刻)/.test(text)) return { n: 0, unit: 'day' };
+  if (/^(?:提前\s*)?半个?月(?:左右|内)?$/.test(text)) return { n: 15, unit: 'day' };
+  const m = /^(?:提前\s*)?(\d{1,3}|[一两二三四六]|one|two|three|four|six)\s*(天|日|周|星期|个?月|days?|weeks?|months?)(?:['’]?\s*(?:written )?notice|\s*(?:左右|内))?$/.exec(text);
   if (!m) return null;
   const unit: NoticeUnit = /天|日|day/.test(m[2]!) ? 'day' : /周|星期|week/.test(m[2]!) ? 'week' : 'month';
   return { n: NUMBERS[m[1]!] ?? Number(m[1]), unit };

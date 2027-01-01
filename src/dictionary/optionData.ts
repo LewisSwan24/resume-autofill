@@ -124,7 +124,7 @@ export const OPTION_SYNONYMS: Record<string, Record<string, string[]>> = {
     high_school: '高中|高中及以下|中专|高中/中专|普通高中|高中毕业|High school|Secondary school|Year 12|Senior secondary|High school diploma|Secondary education|Year 12 or equivalent',
     associate: '大专|专科|高职|副学士|高职高专|大专/专科|Associate|Associate degree|Diploma|Advanced diploma',
     bachelor: "本科|学士|本科生|学士学位|大学本科|Bachelor|Bachelors|Bachelor's|Bachelor's degree|Bachelor degree|Bachelors degree|Undergraduate|Undergraduate degree|Bachelor (Honours)|Bachelor with honours",
-    master: "硕士|硕士研究生|研究生|硕士学位|硕士生|全日制硕士|在读硕士|Master|Masters|Master's|Master's degree|Masters degree|Master degree|Postgraduate|Postgraduate degree|Coursework masters|Masters by research",
+    master: "硕士|修士|硕士研究生|研究生|硕士学位|硕士生|全日制硕士|在读硕士|Master|Masters|Master's|Master's degree|Masters degree|Master degree|Postgraduate|Postgraduate degree|Coursework masters|Masters by research",
     phd: '博士|博士研究生|博士生|博士学位|Doctorate|Doctoral|Doctoral degree|PhD|Ph.D|DPhil|Doctor of Philosophy|Doctorate degree|Doctorate (PhD)',
     other: '其他|其它|其他学历|Other|Others|Other qualification',
   }),

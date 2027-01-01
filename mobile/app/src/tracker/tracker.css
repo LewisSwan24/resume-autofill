@@ -4,10 +4,23 @@
 
 /* ------------------------------------------------------------ list page */
 
+/* The title stays in one piece; with no room beside it, the buttons go under it. */
+.rt-header {
+  flex-wrap: wrap;
+}
+
+.rt-header .m-title {
+  white-space: nowrap;
+}
+
 .rt-page__actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  margin-left: auto;
+}
+
+.rt-add {
+  white-space: nowrap;
 }
 
 .rt-add {

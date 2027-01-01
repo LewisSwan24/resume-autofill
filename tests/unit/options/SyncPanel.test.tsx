@@ -50,18 +50,18 @@ describe('Options page – encrypted .raf sync & merge preview', () => {
       ],
     });
 
-    const input = screen.getByLabelText('Import .raf / encrypted');
+    const input = screen.getByLabelText('Open a file you received');
     fireEvent.change(input, {
       target: { files: [new File([rafBytes], 'backup.raf', { type: 'application/octet-stream' })] },
     });
 
-    await screen.findByText('Unlock encrypted sync package', undefined, { timeout: 5000 });
-    const passInputs = screen.getAllByLabelText(/Encryption passphrase/);
+    await screen.findByText('Open the encrypted file', undefined, { timeout: 5000 });
+    const passInputs = screen.getAllByLabelText(/Password \(at least/);
     fireEvent.change(passInputs[passInputs.length - 1]!, { target: { value: 'ext-sync-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
 
-    await screen.findByRole('region', { name: 'Sync merge preview' }, { timeout: 5000 });
-    expect(screen.getByText('Incoming newer')).toBeTruthy();
+    await screen.findByRole('region', { name: 'What is in the file' }, { timeout: 5000 });
+    expect(screen.getByText('Newer in the file')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge selected' }));
     await waitFor(

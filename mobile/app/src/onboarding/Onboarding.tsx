@@ -107,7 +107,8 @@ function GetReady({ onStep, onSkip, onStartBlank, onImport, onImportResume, onTr
         {t('m.onb.startTitle')}
       </h1>
       <div className="m-onb__options">
-        <Option icon="upload" name={t('m.onb.import')} hint={t('m.onb.importHint')} onClick={onImport} />
+        {/* What most people have on their phone comes first. */}
+        <Option icon="file-earmark-pdf" name={t('m.onb.pdf')} hint={t('m.onb.pdfHint')} onClick={onImportResume} />
         <Option
           icon="plus-lg"
           name={t('m.onb.blank')}
@@ -127,7 +128,7 @@ function GetReady({ onStep, onSkip, onStartBlank, onImport, onImportResume, onTr
             </button>
           </div>
         ) : null}
-        <Option icon="file-earmark-pdf" name={t('m.onb.pdf')} hint={t('m.onb.pdfHint')} onClick={onImportResume} />
+        <Option icon="upload" name={t('m.onb.import')} hint={t('m.onb.importHint')} onClick={onImport} />
         {onTryDemo ? <Option icon="play-circle" name={t('m.onb.demo')} hint={t('m.onb.demoHint')} onClick={onTryDemo} /> : null}
       </div>
     </div>

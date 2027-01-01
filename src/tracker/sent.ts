@@ -21,8 +21,13 @@ export function sentRows(fields: readonly FieldReport[], values: readonly { fram
 
 /** A later step of the form adds to the copy; a page kept a second time takes the place of its first copy. */
 export function addSent(before: SentCopy | undefined, rows: readonly SentRow[], now: number): SentCopy {
+  const had = before?.rows ?? [];
   const again = new Set(rows.map((r) => r.label));
-  const all = [...(before?.rows ?? []).filter((r) => !again.has(r.label)), ...rows].slice(-SENT_ROWS_MAX);
+  const known = new Set(had.map((r) => r.label));
+  // Two steps may both ask for a "Description": only a page with mostly the same questions is the same page.
+  const samePage = rows.filter((r) => known.has(r.label)).length * 2 > rows.length;
+  const said = new Set(rows.map((r) => `${r.label}\n${r.value}`));
+  const all = [...had.filter((r) => (samePage ? !again.has(r.label) : !said.has(`${r.label}\n${r.value}`))), ...rows].slice(-SENT_ROWS_MAX);
   let left = SENT_TOTAL_MAX;
   // The newest first when there is too much for one record.
   const kept: SentRow[] = [];

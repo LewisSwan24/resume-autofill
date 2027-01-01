@@ -16,6 +16,7 @@ import type { FieldReport } from '../../src/engine/types';
 import { GroundedDraft } from './GroundedDraft';
 import { useT } from '../../src/i18n';
 import type { Resume, Settings } from '../../src/schema';
+import { asksForSecret } from '../../src/library/askKey';
 import { Icon } from '../../src/ui/Icon';
 import { targetOfField } from '../../src/editor/fieldTarget';
 import { openProfileAt } from '../../src/ui/pages';
@@ -85,6 +86,7 @@ function FieldItem({
     !isDraft &&
     Boolean(resume) &&
     Boolean(field.label.trim()) &&
+    !asksForSecret(field.label) &&
     (field.outcome === 'unmatched' || field.outcome === 'needs_review' || field.outcome === 'no_data');
 
   const localSuggestion = useMemo(() => {
@@ -318,11 +320,7 @@ function FieldItem({
                 <div className="raf-ai-preview">
                   <span className="raf-help">
                     {hybridHit
-                      ? t('panel.ai.hybridHint', {
-                          source: hybridHit.sourceLabel,
-                          bm25: hybridHit.bm25Rank ?? '—',
-                          vec: hybridHit.vectorRank ?? '—',
-                        })
+                      ? t('panel.ai.hybridHint', { source: hybridHit.sourceLabel })
                       : t('panel.ai.suggestion', { source: localSuggestion!.sourceLabel })}
                   </span>
                   <p className="raf-ai-text">{hybridHit?.text ?? localSuggestion!.text}</p>

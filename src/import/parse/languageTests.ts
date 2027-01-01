@@ -1,7 +1,7 @@
 // English tests a resume lists ("英语六级 520 分", "CET4：560", "IELTS 7.0"): the test and, when one follows its name, its
 // score. They go to the test-score list of one English entry, always to be checked. Only where a resume lists what
 // someone holds: a line about work done can name a test without anyone having sat it.
-import { isEnglishTest, testsAt } from '../../engine/languageAsked';
+import { isEnglishTest, languageNamed, testsAt } from '../../engine/languageAsked';
 import type { Locale } from '../../schema';
 import type { DraftField } from './types';
 
@@ -31,13 +31,20 @@ function scoreOf(test: string, text: string): string | undefined {
   return undefined;
 }
 
+/** 日语四级, 法语专业四级: a level of the language named right before it, and no English test. */
+function ofAnotherLanguage(text: string, at: number): boolean {
+  const before = /[^、,，;；|｜/()（）\d]*$/.exec(text.slice(0, at))?.[0] ?? '';
+  const named = languageNamed(before);
+  return named !== undefined && named !== 'en';
+}
+
 /** The tests on these lines, each once, in reading order. `lineIndexes` are positions in `lines`. */
 export function readLanguageTests(lineIndexes: readonly number[], lines: readonly { text: string }[], locale: Locale): DraftField[] {
   const seen = new Set<string>();
   const out: DraftField[] = [];
   for (const i of lineIndexes) {
     const text = lines[i]!.text;
-    const found = testsAt(text).filter((t) => isEnglishTest(t.test));
+    const found = testsAt(text).filter((t) => isEnglishTest(t.test) && !(/^(?:cet|tem)/.test(t.test) && ofAnotherLanguage(text, t.at)));
     found.forEach((t, k) => {
       if (seen.has(t.test)) return;
       seen.add(t.test);

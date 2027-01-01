@@ -33,7 +33,7 @@ import { useProfile } from './useProfile';
 import { useReport } from './useReport';
 import { browser } from 'wxt/browser';
 import type { InspectorTargetInfo } from '../../src/content/inspector';
-import { FIELD_KEYS, materializeResume, type SiteRecipe, type SiteRecipeFingerprint } from '../../src/schema';
+import { FIELD_KEYS, isSample, materializeResume, type SiteRecipe, type SiteRecipeFingerprint } from '../../src/schema';
 import { wizardKey, type WizardSessionState } from '../../src/background/wizardSession';
 import { isFromExtension, isValidMessage, sendToBackground, type UndoFillResult } from '../../src/messaging';
 import { keepAnswer, questionsLeft, usedAnswer } from '../../src/library';
@@ -178,6 +178,20 @@ export default function App() {
   }, [profile]);
 
   useEffect(() => setWizard(null), [tabId]);
+  // One page of a form is no reason to speak of several: the first page says so only when it has a Next button.
+  const [hasNext, setHasNext] = useState(false);
+  const firstPage = wizard?.stepCount === 1 && !wizard.advance;
+  useEffect(() => {
+    setHasNext(false);
+    if (!firstPage || tabId === null) return;
+    let live = true;
+    void sendToBackground({ type: 'wizard:stepAction', tabId })
+      .then((res) => live && setHasNext((res as { action?: unknown } | undefined)?.action === 'next'))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [firstPage, tabId, report?.finishedAt]);
   // A new report has it read again; until then the buttons stay where they are.
   useEffect(() => {
     if (tabId === null) return;
@@ -450,7 +464,7 @@ export default function App() {
             {t('panel.vaultLockedText')}
           </Notice>
         ) : null}
-        {wizard && wizard.stepCount > 0 ? (
+        {wizard && (wizard.stepCount > 1 || wizard.advance || hasNext) ? (
           <Notice
             action={
               <>
@@ -510,6 +524,11 @@ export default function App() {
         {profile && profile.resumes.length === 0 ? (
           <Notice action={<ProfileButton label={t('common.fillProfile')} />}>{t('panel.noResume')}</Notice>
         ) : null}
+        {(report?.sample && !undone) || (activeResume && isSample(activeResume)) ? (
+          <Notice tone="danger" title={t(report?.sample && !undone ? 'sample.filled.title' : 'sample.title')} action={<ProfileButton label={t('common.fillProfile')} />}>
+            {t(report?.sample && !undone ? 'sample.filled.text' : 'sample.panel')}
+          </Notice>
+        ) : null}
         {switchFailed ? <Notice tone="danger">{t('panel.switchError')}</Notice> : null}
         {error ? (
           <Notice
@@ -543,7 +562,7 @@ export default function App() {
         ) : null}
         {jobPage && tabId !== null ? <NextCard key={`next:${jobPage.url}`} tabId={tabId} url={jobPage.url} records={applications} /> : null}
         {jobPage && tabId !== null ? (
-          <TypedDraftsCard key={`drafts:${jobPage.url}`} tabId={tabId} url={jobPage.url} filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
+          <TypedDraftsCard key={`drafts:${jobPage.url}`} tabId={tabId} url={jobPage.url} show="drafts" filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
         ) : null}
         {jobPage?.links ? <JobLinksCard key={`links:${jobPage.url}`} page={jobPage} profile={profile} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} /> : null}
         {jobPage ? (
@@ -641,6 +660,9 @@ export default function App() {
             ) : null}
             {tabId !== null && profile && profile.resumes.length > 0 ? (
               <KeepTypedCard key={`typed:${report?.finishedAt ?? 0}`} tabId={tabId} url={report?.url ?? ''} fields={fields} company={pageCompany} onToast={(text) => setToast({ id: Date.now(), text })} />
+            ) : null}
+            {tabId !== null && jobPage ? (
+              <TypedDraftsCard key={`drafts-offer:${jobPage.url}`} tabId={tabId} url={jobPage.url} show="offer" filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
             ) : null}
             {tabId !== null && jobPage ? (
               <KeepSentCard key={`copy:${report?.finishedAt ?? 0}`} tabId={tabId} url={jobPage.url} fields={fields} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} />

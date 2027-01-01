@@ -40,7 +40,7 @@ export function ResumeSwitcher({ profile, onError }: ResumeSwitcherProps) {
           {profile.activeResumeId === null ? <option value="" disabled /> : null}
           {profile.resumes.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.title || '—'} ({r.locale})
+              {r.title || '—'} ({t(`options.language.${r.locale}`)})
             </option>
           ))}
         </select>

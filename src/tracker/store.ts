@@ -14,6 +14,7 @@ import {
   HISTORY_MAX,
   JOB_TEXT_MAX,
   isHttpUrl,
+  readRecord,
   type ApplicationRecord,
   type ApplicationStatus,
   type Deadline,
@@ -53,8 +54,8 @@ function parseRecords(raw: unknown): ApplicationRecord[] {
   // One record at a time: a single bad one must not empty the list, which the next save would then make final.
   return Array.isArray(raw)
     ? raw.flatMap((r) => {
-        const parsed = ApplicationRecordSchema.safeParse(r);
-        return parsed.success ? [parsed.data] : [];
+        const read = readRecord(r);
+        return read ? [read] : [];
       }).slice(0, APPLICATIONS_MAX)
     : [];
 }
@@ -73,7 +74,7 @@ async function open(rawDek?: Dek): Promise<Opened> {
   try {
     const own = (await decryptProfileWithVault(sealed, { touchSession: false, ...(rawDek ? { rawDekOverride: rawDek } : {}) })) as PrivateParts;
     // Checked again once whole: what was sealed may be from an older version.
-    return { records: records.map((r) => ApplicationRecordSchema.safeParse(joinRecord(r, own[r.id])).data ?? r), own: 'read' };
+    return { records: records.map((r) => readRecord(joinRecord(r, own[r.id])) ?? r), own: 'read' };
   } catch (error) {
     if (error instanceof VaultLockedError) return { records, own: 'locked' };
     throw error;
@@ -96,7 +97,8 @@ async function openToChange(): Promise<ApplicationRecord[]> {
 }
 
 async function write(changed: readonly ApplicationRecord[], rawDek?: Dek): Promise<void> {
-  const records = changed.map(withStatusLog);
+  // Checked here as well as on reading: what does not fit would be gone the next time the list is opened.
+  const records = changed.map((r) => readRecord(withStatusLog(r)) ?? r);
   const vault = rawDek !== undefined || (await getVaultMeta()) !== null;
   if (!vault) {
     await browser.storage.local.set({ [TRACKER_STORAGE_KEY]: records });
@@ -140,6 +142,16 @@ export function resealApplications(records: readonly ApplicationRecord[], rawDek
     if (rawDek) return write(records, rawDek);
     await browser.storage.local.set({ [TRACKER_STORAGE_KEY]: records });
     await browser.storage.local.remove(TRACKER_PRIVATE_KEY);
+  });
+}
+
+/** The vault was just unlocked: letters and notes still in the open, from a version before it kept them apart, are sealed now. */
+export function sealOpenNotes(): Promise<void> {
+  return exclusive(async () => {
+    const raw = parseRecords((await browser.storage.local.get(TRACKER_STORAGE_KEY))[TRACKER_STORAGE_KEY]);
+    if (Object.keys(splitAll(raw).own).length === 0) return;
+    const records = await openToChange();
+    if (reading.own !== 'locked') await write(records);
   });
 }
 

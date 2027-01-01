@@ -108,7 +108,7 @@ describe('Onboarding', () => {
     const p = renderStep(2);
     const options = screen.getAllByRole('button').filter((b) => b.classList.contains('m-onb__option'));
     expect(options.map((b) => b.querySelector('.m-row__name')?.textContent)).toEqual([
-      '从电脑导入', '从空白开始', '导入 PDF / Word 简历', '先试试示例表单',
+      '导入 PDF / Word 简历', '从空白开始', '从电脑导入', '先试试示例表单',
     ]);
     const demo = screen.getByRole('button', { name: /^先试试示例表单/ });
     expect(demo.querySelector('svg')?.getAttribute('data-icon')).toBe('play-circle');

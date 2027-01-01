@@ -148,6 +148,7 @@ export function readOffer(raw: string, today: string): OfferReading {
   if (pay.period === 'month') {
     const months = /(?<!\d)(1[2-9]|2[0-4])(?:\.5)?\s*薪|(?:一年|每年|全年)[^\d。\n]{0,6}(1[2-9]|2[0-4])\s*个月/.exec(text);
     if (months) change.months = Number.parseFloat(months[0].replace(/^[^\d]+/, ''));
+    else if (/(?:年底|年终|年末)双薪|第?十三薪/.test(text)) change.months = 13;
   }
   const signOn = moneyAfter(text, zh ? '(?:签字费|签约(?:奖金|奖|金)|入职奖金?)[^\\d\\n。]{0,10}' : 'sign(?:ing|-on| on)(?: bonus)?[^\\d\\n%]{0,24}?');
   if (signOn && signOn.value >= 100) change.signOn = signOn.value;
@@ -168,7 +169,7 @@ export function readOffer(raw: string, today: string): OfferReading {
     }
     return null;
   };
-  const start = dayAfter(/(?:入职|报到|到岗|上班)(?:日期|时间)?(?:为|是|定于|暂定)?|(?:start(?:ing)? date|commence(?:ment)?(?: date)?(?: on)?|start(?:ing)? on)/gi);
+  const start = dayAfter(/(?:入职|报到|到岗|上班)(?:日期|时间)?(?:为|是|定于|暂定)?|(?:start(?:ing)? date|commence(?:s|ment)?(?: date)?(?: on)?|\b(?:start(?:s|ing)?|begins?)(?: work| employment)?(?: with us)? on|first day(?: of (?:work|employment))?(?: (?:is|will be))?)/gi);
   if (start) change.startDate = start;
   // 1月8日前确认: the day comes first.
   const before = daysIn(text, today).find((d) => /^\s*(?:\d{1,2}[:：点]\d{0,2}\s*)?(?:之|以)?前[^。\n]{0,16}(?:回复|确认|答复|签署|签回|接受|反馈)/.test(text.slice(d.end, d.end + 40)));
@@ -199,7 +200,7 @@ export function readOffer(raw: string, today: string): OfferReading {
   const known: Record<OfferMissingId, boolean> = {
     base: change.base !== undefined,
     probation: said.has('probation') || /probation|试用期/i.test(text),
-    place: /工作地点|工作地址|办公地点|\b(?:located|based) (?:at|in)\b|\b(?:place|location) of (?:work|employment)\b|\bwork(?:place)? location\b|\boffice\b/i.test(text),
+    place: /工作地点|工作地址|办公地点|\b(?:located|based) (?:at|in)\b|\b(?:place|location) of (?:work|employment)\b|\bwork(?:place)? location\b|\boffice\b|\blocation\s*:|\byou will (?:work|be working) (?:at|from|in)\b/i.test(text),
     hours: change.hours !== undefined,
     insurance: said.has('insurance') || said.has('superIncluded') || /\bsuper\b/i.test(text),
     leave: said.has('leave'),

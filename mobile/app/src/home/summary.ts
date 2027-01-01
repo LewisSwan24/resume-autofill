@@ -80,12 +80,17 @@ const CHECKS: ReadonlyArray<{ id: string; labelKey: string; check: (r: Resume) =
 /** The key details in display order, with their labels. */
 export const KEY_ITEMS: readonly { id: string; labelKey: string }[] = CHECKS.map(({ id, labelKey }) => ({ id, labelKey }));
 
+/** How many of a module's own fields say something. The phone's country code is there from the start, and says nothing alone. */
+export function filledFields(meta: ModuleMeta, resume: Resume): number {
+  const base = meta.container === 'root' ? '' : `${meta.module}.`;
+  return meta.fields.filter((f) => (f.key !== 'phoneCountryCode' || resume.contact.phone.trim() !== '') && isFilled(getByPath(resume, `${base}${f.key}`), blankValue(meta, f))).length;
+}
+
 /** Same rule as the module list's caption: attachments any slot set; lists ≥ 1 entry; else ≥ 1 field filled. */
 export function isModuleFilled(meta: ModuleMeta, resume: Resume): boolean {
   if (meta.container === 'attachments') return ATTACHMENT_SLOTS.some((slot) => Boolean(resume.attachments[slot]));
   if (meta.repeatable) return (resume[meta.module as ArrayModuleName] as unknown[]).length > 0;
-  const base = meta.container === 'root' ? '' : `${meta.module}.`;
-  return meta.fields.some((f) => isFilled(getByPath(resume, `${base}${f.key}`), blankValue(meta, f)));
+  return filledFields(meta, resume) > 0;
 }
 
 export function summarizeResume(resume: Resume): ResumeSummary {

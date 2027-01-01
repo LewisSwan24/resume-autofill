@@ -7,6 +7,7 @@ import { mapResumeFileIds, pruneMissingAttachments, referencedFileIds } from '..
 import type { Profile, Resume, Settings } from '../schema';
 import { mergeTrackerRecords, recordKey } from '../tracker';
 import type { ApplicationRecord } from '../tracker/schema';
+import { keepingWhatTheyLack } from './olderSender';
 import { sha256Hex, type SkippedAttachmentMeta, type UnlockedAttachment, type UnlockedSyncPayload } from './raf';
 
 export type ResumeDiffKind = 'add' | 'incoming_newer' | 'local_newer_or_same';
@@ -228,7 +229,9 @@ export async function applySyncMerge(
       const inc = incomingById.get(local.id);
       if (inc && adoptIds.has(local.id)) {
         adoptedCount++;
-        return remapResumeAttachments(inc, idMap, knownIds, local);
+        const taken = remapResumeAttachments(inc, idMap, knownIds, local);
+        const sent = incoming.sent?.find((r) => (r as { id?: unknown } | null)?.id === inc.id);
+        return sent ? keepingWhatTheyLack(taken, sent, local) : taken;
       }
       return local;
     });

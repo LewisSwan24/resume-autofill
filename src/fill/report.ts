@@ -22,7 +22,7 @@ export function addTimings(a: FillTiming, b: FillTiming | undefined): FillTiming
 
 /** Text a user would recognise the field by: the strongest evidence, or the control id as a last resort. */
 export function bestLabel(evidence: readonly Evidence[], fallback = ''): string {
-  return evidence[0]?.text.trim() || fallback;
+  return (evidence[0]?.shown ?? evidence[0]?.text)?.trim() || fallback;
 }
 
 /** Label shortened for a report row. */

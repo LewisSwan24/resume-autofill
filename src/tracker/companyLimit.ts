@@ -23,6 +23,7 @@ const MOST: readonly RegExp[] = [
   new RegExp(`(?:投递?|申请|报名?|填报)[^，。；,;\\n]{0,8}?(?:最多|至多|不超过|不得超过|上限为?)\\s*${ZH_N}\\s*(?:个|项|类|次)?\\s*(?:岗位|职位|志愿|职务|方向|项目)`),
   new RegExp(`(?:apply|appl(?:y|ied|ications?)|submit)[^.\\n]{0,30}?(?:up to|a maximum of|maximum of|no more than|at most|only)\\s+${EN_N}\\s+(?:\\w+\\s+){0,3}?(?:roles?|positions?|jobs?|applications?|programs?|programmes?|streams?|opportunit(?:y|ies))`, 'i'),
   new RegExp(`(?:up to|a maximum of|maximum of|no more than|at most|limit(?:ed)? (?:of|to))\\s+${EN_N}\\s+(?:\\w+\\s+){0,2}?applications?\\b`, 'i'),
+  /\bonly (?:submit|make|lodge) (one) application\b/i,
   /\b(?:only (?:one) application|(one) application (?:only|per (?:person|candidate|applicant)))\b/i,
 ];
 const HALF_YEAR = /(半年|[1-9]\d?|[一二两三四五六]|十二|one|two|three|six|twelve)\s*(个?月|年|months?|years?)?/i;

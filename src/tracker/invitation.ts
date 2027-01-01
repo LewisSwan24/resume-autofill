@@ -165,6 +165,13 @@ const MEETING = /(?:zoom\.us|zoomgov|teams\.(?:microsoft|live)\.com|meet\.google
 
 /** A street address someone is asked to come to, inside a sentence. */
 const GO_TO = /(?:到|至|前往|来到?|在)\s*((?![^\s，。；,;]*(?:公众号|官网|邮箱|平台))[^\s，。；,;\n]{2,60}?(?:大厦|大楼|园区|中心|广场|酒店|校区|会议室|\d+\s*[号楼层室座])[^\s，。；,;\n]{0,20}?)(?=参加|进行|面试|笔试|[，。；,;\s]|$)/;
+/** "is now in Level 4, 12 Example Street, Footscray VIC 3011", and not the address in a signature or the old one. */
+const GO_TO_EN = new RegExp(
+  String.raw`(?<!\b(?:instead of|rather than|not|no longer|previously|originally|was)\s{1,3}(?:held\s)?)\b(?:at|in|to|is now|is|visit)\s+(?:(?:our|the)\s\w+,?\s(?:at|on)\s)?` +
+    String.raw`((?:(?:[Ll]evel|[Ss]uite|[Uu]nit|[Ss]hop|[Ff]loor|[Rr]oom|[Bb]uilding|[Gg]round [Ff]loor)\s?[A-Z]?\d{0,4}[A-Z]?\s?[,/]\s?){0,3}\d{1,5}[A-Za-z]?(?:\s?[-–/]\s?\d{1,5})?\s(?:\p{Lu}[\p{L}'’.-]*\s){1,4}` +
+    String.raw`(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Parade|Pde|Highway|Hwy|Boulevard|Blvd|Place|Pl|Terrace|Tce|Court|Ct|Crescent|Cres|Quay|Square|Way|Close|Esplanade)\b(?:(?:\.?,)?\s\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+){0,2}(?:,?\s\d{4,5}\b)?)?)`,
+  'u',
+);
 /** Answered alone, to a camera, by a last day. */
 const ALONE = /\bone[- ]way\b|hirevue|spark ?hire|vidcruiter|\b(?:pre-?recorded|on-?demand)\b|录(?:播|制)|AI\s*面/i;
 /** The day to answer by, or to ask for another one: no choice of appointment. */
@@ -174,7 +181,7 @@ function placeIn(text: string): string {
   const links = (text.match(/https?:\/\/[^\s<>"'，。；、）)\]】\p{Script=Han}]+/giu) ?? []).map((l) => l.replace(/[.,;:!?]+$/, ''));
   const meeting = links.find((l) => MEETING.test(l));
   if (meeting) return meeting;
-  const number = /(?:会议(?:号|\s*ID)|meeting\s*(?:id|number))\s*(?:为|是|is)?\s*[:：]?\s*(\d[\d\s-]{6,16}\d)/i.exec(text);
+  const number = /(?:会议(?:号码?|\s*ID)|(?:腾讯|飞书|钉钉|zoom|voov)\s*(?:视频)?会议|meeting\s*(?:id|number))\s*(?:为|是|is)?\s*[:：]?\s*(\d[\d\s-]{6,16}\d)/i.exec(text);
   const code = /(?:会议|入会)?\s*(?:密码|passcode|password)\s*(?:为|是|is)?\s*[:：]\s*([A-Za-z0-9]{3,12})/i.exec(text);
   if (number) return `${number[1]!.trim()}${code ? ` / ${code[1]}` : ''}`;
   const address = /(?:面试|笔试|考试)?(?:地址|地点)(?:\s*(?:为|是|在)?\s*[:：]\s*|[ \t]{1,4}(?=\p{Script=Han}))([^\n]{3,200}?)(?=\s{2,}|\n|$)|\b(?:location|venue|address|where)\s*[:：]\s*([^\n]{3,200})/iu.exec(text);
@@ -183,6 +190,8 @@ function placeIn(text: string): string {
   // 请于1月8日上午10点到文一路100号蓝海大厦3楼参加面试.
   const goTo = GO_TO.exec(text)?.[1];
   if (goTo) return goTo;
+  const street = GO_TO_EN.exec(text)?.[1];
+  if (street) return street.trim();
   return links[0] ?? '';
 }
 
@@ -207,7 +216,7 @@ const ZONE = /(?<=^Time zone: )[^\n]{2,60}|北京时间|东京时间|(?:GMT|UTC)
 /** 如需改期请回复, "if you need to reschedule": what could happen, not what did. */
 const ONLY_IF = /如(?:需|果|若|要|有)?|若|是否|可以|可(?=申请|联系)|无法|不能|\b(?:if|should you|need to|would like to|want to|unable to|can(?:not|'t)?|may|to request)\b/i;
 const MOVED = /(?:改期|调整|变更|更改|修改|推迟|延期|延后|顺延|提前)\s*(?:至|到|为)|改\s*(?:到|至|为|在)|改期|新的?\s*(?:面试|笔试)?时间|\b(?:reschedul|postpon)ed(?:\s+(?:to|for|until))?\b|\bmoved\s+(?:to|from)\b|\bnew (?:interview )?(?:date|time)\b/gi;
-const CANCELLED = /(?:面试|笔试|测评|安排)[^。\n]{0,24}取消|取消[^。\n]{0,16}(?:面试|笔试|测评)|\b(?:interview|assessment|call|meeting)\b[^.\n]{0,60}\b(?:cancell?ed|called off)\b|\bcancel(?:l?ing)?\s+(?:your|the|our)\s+(?:\w+\s+){0,3}(?:interview|assessment|call|meeting)\b/gi;
+const CANCELLED = /(?:面试|笔试|测评|安排|[一二三四五初复终]面|[初复]试)[^。\n]{0,24}取消|取消[^。\n]{0,16}(?:面试|笔试|测评|[一二三四五初复终]面|[初复]试)|\b(?:interview|assessment|call|meeting)\b[^.\n]{0,60}\b(?:cancell?ed|called off)\b|\bcancel(?:l?ing)?\s+(?:your|the|our)\s+(?:\w+\s+){0,3}(?:interview|assessment|call|meeting)\b/gi;
 /** The day that no longer holds: 原定于1月6日, "originally on 6 January". */
 const WAS = /(?:原(?:定|来|本|计划|安排)?|之前|此前|\bfrom|\boriginal(?:ly)?|\bwas)[^。\n\d]{0,24}$/i;
 

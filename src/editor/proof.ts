@@ -94,9 +94,16 @@ export function slipsInText(text: string): Found[] {
     if (is && !inAddress(text, m.index, m.index + m[0].length)) add({ kind: 'name', at: m.index, was: m[0], is });
   }
   for (const m of text.matchAll(new RegExp(`(?<=${HAN})\\s?([,;:?!])\\s?(?=${HAN})`, 'gu'))) add({ kind: 'mark', at: m.index, was: m[0], is: FULL[m[1]!]! });
+  // MySQL,做过: Chinese on one side only, in a text that is Chinese.
+  if ((text.match(new RegExp(HAN, 'gu')) ?? []).length >= 6) {
+    for (const m of text.matchAll(new RegExp(`(?<=${HAN})[,;](?=[A-Za-z])|(?<=[A-Za-z)])[,;](?=${HAN})`, 'gu'))) if (!inAddress(text, m.index, m.index + 1)) add({ kind: 'mark', at: m.index, was: m[0], is: FULL[m[0]]! });
+  }
+  for (const m of text.matchAll(/(?<=\S)[ ]+(?=[，。；：！？、])/g)) add({ kind: 'space', at: m.index, was: m[0], is: '' });
   for (const m of text.matchAll(new RegExp(`(?<=${HAN})\\(([^()\\n]{1,30})\\)`, 'gu'))) if (new RegExp(HAN, 'u').test(m[1]!)) add({ kind: 'mark', at: m.index, was: m[0], is: `（${m[1]}）` });
   for (const m of text.matchAll(/(?<![\w'-])([A-Za-z]{2,})[ ]+\1(?![\w'-])/gi)) if (!TWICE_FINE.has(m[1]!.toLowerCase())) add({ kind: 'twice', at: m.index, was: m[0], is: m[1]! });
   for (const m of text.matchAll(/的的|了了(?!解|如|事)|和和|是是|在在|并并|[，]{2,}|[。]{2}(?!。)|、、+/g)) add({ kind: 'twice', at: m.index, was: m[0], is: m[0][0]! });
+  // 两个个项目, and not 个个都会.
+  for (const m of text.matchAll(/(?<=[一二两三四五六七八九十几\d])个个/g)) add({ kind: 'twice', at: m.index, was: m[0], is: '个' });
   for (const m of text.matchAll(/(?<=\S)[ \u3000]{2,}(?=\S)/g)) add({ kind: 'space', at: m.index, was: m[0], is: ' ' });
   for (const m of text.matchAll(/(?<=[A-Za-z0-9)])[ ]+(?=[,.;:!?](?:\s|$))/g)) add({ kind: 'space', at: m.index, was: m[0], is: '' });
   return out.sort((a, b) => a.at - b.at);

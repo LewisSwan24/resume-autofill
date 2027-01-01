@@ -28,7 +28,7 @@ import {
   type VaultStatus,
 } from './vault';
 
-import { forgetSealedApplications, openApplications, resealApplications } from '../tracker/store';
+import { forgetSealedApplications, openApplications, resealApplications, sealOpenNotes } from '../tracker/store';
 import { clearHistory, loadHistory, rememberVersions, resealHistory } from './historyRepo';
 
 export const PROFILE_STORAGE_KEY = 'profile';
@@ -238,6 +238,8 @@ export async function enableProfileVault(passphrase: string, options?: VaultEnab
 export async function unlockProfileVault(passphrase: string): Promise<Profile> {
   return exclusive(async () => {
     await unlockVaultWithPassphrase(passphrase);
+    // Unlocking must not fail for it: what could not be sealed now is sealed the next time.
+    await sealOpenNotes().catch(() => undefined);
     return readProfile({ touchSession: true });
   });
 }
@@ -268,10 +270,11 @@ export async function disableProfileVault(passphrase: string): Promise<Profile> 
         : migrateProfile(raw);
     const versions = await loadHistory({ rawDek }).catch(() => []);
     const applications = await openApplications(rawDek);
+    // The key goes last: until everything is back in the open, whatever is still sealed can be opened again.
     await browser.storage.local.set({ [PROFILE_STORAGE_KEY]: current });
-    await browser.storage.local.remove(VAULT_META_KEY);
     await resealHistory(versions);
     await resealApplications(applications);
+    await browser.storage.local.remove(VAULT_META_KEY);
     await lockVault();
     return current;
   });

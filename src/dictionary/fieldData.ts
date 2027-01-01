@@ -103,6 +103,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'basics.birthDate': s(
     '出生日期|出生年月|出生年月日|生日|出生时间|出生日|出生年份|出生月份|出生日期(年龄)',
     'Date of birth|DOB|Birth date|Birthdate|Birthday|D.O.B|Date of birth (dd/mm/yyyy)|Year of birth|Birth year|Month of birth|Birth month|Day of birth|Birth day',
+    '农历|阴历|旧历|lunar',
   ),
   'basics.nationality': s(
     '国籍|国籍/地区|国籍地区|所属国籍|公民身份国家',
@@ -119,7 +120,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'ID type|Identification type|Document type|ID document type|Type of identification|Identity document type',
   ),
   'basics.idNumber': s(
-    '证件号码|证件号|身份证号|身份证号码|证件编号|护照号|护照号码|有效证件号码',
+    '证件号码|身份证|证件号|身份证号|身份证号码|证件编号|护照号|护照号码|有效证件号码',
     'ID number|Identity number|Identification number|Passport number|Passport no|ID no|Document number',
     '学号|工号|有效期|到期|签发|student|employee|tax file|certificate|visa|expir|issue|issuing|valid|发票',
   ),
@@ -181,23 +182,23 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   // ------------------------------------------------------------ contact
   'contact.email': s(
     '邮箱|电子邮箱|电子邮件|邮件|常用邮箱|个人邮箱|确认邮箱|再次输入邮箱|邮箱确认|邮箱地址|电子邮件地址',
-    'Contact email|Contact email address|Email|E-mail|Email address|Confirm email|Confirm email address|Re-enter email|Retype email|Personal email|Email (confirm)',
-    `备用|第二|其他|推荐人|证明人|验证|紧急|alternat|secondary|backup|other|additional|referee|reference|verif|emergency|code|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
+    'Contact email|Contact email address|Applicant email|Applicant\'s email|Candidate email|Preferred email|Preferred email address|Best email|Email|E-mail|Email address|Confirm email|Confirm email address|Re-enter email|Retype email|Personal email|Email (confirm)',
+    `备用|第二|其他|学校|校园|校内|单位|公司|工作|办公|university|student|school|college|work|office|推荐人|证明人|验证|紧急|alternat|secondary|backup|other|additional|referee|reference|verif|emergency|code|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
   ),
   'contact.phoneCountryCode': s(
     '国家区号|区号|国家代码|手机区号|国际区号|国家/地区代码|电话区号|国家码',
     'Country code|Phone country code|Territory phone code|Dialing code|Dialling code|Calling code|Country calling code|Mobile country code|International dialing code',
-    '邮编|邮政|邮递|post|zip',
+    '邮编|邮政|邮递|（含|(含|带国|加国|include|incl|with |post|zip',
   ),
   'contact.phone': s(
     '電話番号|携帯電話|携帯番号|联系方式|手机|手机号|手机号码|联系电话|电话|联系手机|移动电话|电话号码|常用电话|联系电话(手机)|本人手机',
     'Phone|Phone number|Mobile|Mobile number|Mobile phone|Contact number|Telephone|Cell phone|Contact phone|Contact phone number|Mobile/phone|Primary phone|Primary phone number|Primary contact number|Preferred phone|Preferred contact number|Best contact number|Cell|Daytime phone',
-    `备用|第二|其他|alternat|secondary|backup|additional|紧急|应急|家庭|推荐人|证明人|区号|验证|emergency|referee|reference|country code|verif|code|family|next of kin|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
+    `备用|第二|其他|单位|公司|办公|学校|宿舍|传真|住宅|住家|office|fax|home|work|alternat|secondary|backup|additional|紧急|应急|家庭|推荐人|证明人|区号|验证|emergency|referee|reference|country code|verif|code|family|next of kin|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
   ),
   'contact.altPhone': s(
     '备用手机|备用手机号|备用电话|备用联系方式|备用联系电话|第二联系电话|其他联系电话|其他联系方式|备用号码',
     'Alternative phone|Alternate phone|Alternative phone number|Alternate phone number|Secondary phone|Second phone number|Other phone|Alternative contact number|Backup phone number|Additional phone number',
-    `紧急|应急|推荐人|证明人|emergency|referee|${OTHER_PEOPLE.replace('|联系人', '')}`,
+    `紧急|应急|推荐人|证明人|备用联系人|第二联系人|其他联系人|emergency|referee|${OTHER_PEOPLE.replace('|联系人', '')}`,
   ),
   'contact.altEmail': s(
     '备用邮箱|备用电子邮箱|第二邮箱|其他邮箱|备用邮件地址',
@@ -228,36 +229,36 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'contact.addressCountry': s(
     '国家|国家/地区|所在国家|居住国家|所在国家/地区|居住国家/地区',
     'Country|Country/Region|Country of residence|Residential country|Country or region|Country/territory',
-    '国籍|出生|区号|学校|院校|签发|外派|意向|期望|目标|nationality|citizenship|birth|code|school|university|issue|study|institution',
+    '国籍|出生|区号|学校|院校|签发|外派|意向|期望|目标|nationality|citizenship|birth|code|school|university|issue|study|institution|permanent|永久',
   ),
   'contact.addressProvince': s(
     '省|省份|省/直辖市|所在省份|省/自治区/直辖市|省市|所在省',
     'State|State/Territory|State/Province|Province/Territory|Province or territory|Province|State or territory|State/Province/Region|County/State|Residential address state|Home address state|Current address state|Address state',
-    OTHER_PLACE,
+    `${OTHER_PLACE}|家庭所在|wwcc|check|card|licen[cs]e|registration|issue|school`,
   ),
   'contact.addressCity': s(
     '城市|所在城市|目前所在城市|目前所在的城市|现在所在的城市|现居住的城市|市|所在市|地级市|居住城市|市/区',
     'Suburb and postcode|Suburb & postcode|Suburb/Postcode|Suburb, state and postcode|Suburb, state, postcode|Suburb/State/Postcode|City, state and postcode|Town and postcode|City|Suburb|Town|Town/City|Town or city|City or town|Town/Suburb|City/Suburb|Suburb/Town|City/Town|Locality|Suburb or town|Residential address suburb|Residential address city|Home address suburb|Home address city|Current address suburb|Current address city|Address suburb|Address city',
-    OTHER_PLACE,
+    `${OTHER_PLACE}|家庭所在|第二|第三`,
   ),
   'contact.addressDistrict': s(
     '区|区县|区/县|所在区县|区域|县|所在区',
-    'District|County|Local government area|LGA|Borough|Region|Area',
+    'District|Local government area|LGA|Borough|Region|Area',
     OTHER_PLACE,
   ),
   'contact.addressStreet': s(
     '街道|街道地址|详细地址|详细住址|门牌号|街道门牌号|地址行1|地址行 1|地址行一|地址第一行',
-    'Street|Street and house number|House number and street|Street and number|Street name and house number|Street address|Address line 1|Address line|Address 1|Street name and number|Residential street address|Address line one',
-    'email|邮箱|邮件|company|公司|单位|work',
+    'Street|Street name|Street number|Street no|House number|House no|Building number|Street and house number|House number and street|Street and number|Street name and house number|Street address|Address line 1|Address line|Address 1|Street name and number|Residential street address|Address line one|Residential address line 1|Home address line 1|Postal address line 1|Current address line 1',
+    'email|邮箱|邮件|company|公司|单位|work|报考|应聘|意向|服务',
   ),
   'contact.postcode': s(
     '邮编|邮政编码|邮政编号|邮码|邮递区号',
     'Postcode|Post code|Postal code|ZIP|ZIP code|Zip/Postal code|ZIP/Postcode|Residential address postcode|Home address postcode|Current address postcode|Address postcode',
   ),
   'contact.addressFull': s(
-    '通讯地址及邮编|通讯地址及邮政编码|联系地址及邮编|家庭住址及邮编|地址及邮编|現住所|现住所|通讯地址|地址|联系地址|家庭住址|家庭地址|现住址|现居住地址|住址|居住地址|邮寄地址|通信地址|详细通讯地址',
-    'Address|Mailing address|Postal address|Residential address|Home address|Current address|Full address|Contact address|Address (full)',
-    'suburb|state|postcode|zip|line 2|email|e-mail|web|ip|company|work|office|billing|邮箱|邮件|公司|单位|工作|学校|籍贯|户口|户籍|院校',
+    '家庭详细住址|家庭详细地址|现详细住址|通讯地址及邮编|通讯地址及邮政编码|联系地址及邮编|家庭住址及邮编|地址及邮编|現住所|现住所|通讯地址|地址|联系地址|家庭住址|家庭地址|现住址|现居住地址|住址|居住地址|邮寄地址|通信地址|详细通讯地址',
+    'Address|Mailing address|Postal address|Residential address|Physical address|Home address|Current address|Full address|Contact address|Address (full)',
+    'suburb|state|postcode|zip|line 1|line 2|email|e-mail|web|ip|company|work|office|billing|school|college|campus|site|branch|store|shop|clinic|doctor|gp|hospital|venue|event|property|门店|分店|宿舍|校区|仓库|场地|店铺|邮箱|邮件|公司|单位|工作|学校|籍贯|户口|户籍|院校|博客|网站|网址|主页|链接|blog|link|url',
   ),
   'contact.linkedin': s(
     '领英|领英主页|领英链接|领英账号',
@@ -273,7 +274,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'github|linkedin|附件|upload|文件',
   ),
   'contact.website': s(
-    '个人网站|个人主页|个人博客|博客|主页|网站|个人网址',
+    '个人网站|个人主页|个人博客|博客|主页|网站|个人网址|博客地址|博客链接|个人主页地址|个人网站地址|主页链接',
     'Website|Personal website|Website URL|Personal site|Blog|Other URL|Other links|Personal blog',
     'linkedin|github|portfolio|公司|company|作品集|学校',
   ),
@@ -288,6 +289,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'workRights.visaType': s(
     '签证类型|签证种类|签证类别|签证子类|持有签证类型',
     'Visa type|Visa subclass|Type of visa|Visa class|Visa category|Visa subclass number',
+    'visa number|grant number|签证号|label number',
   ),
   'workRights.visaExpiry': s(
     '签证到期|签证到期日|签证有效期|签证有效期至|签证过期时间|签证到期时间',
@@ -322,19 +324,19 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
 
   // ------------------------------------------------------------ job intention
   'jobIntention.positions': s(
-    '求职意向岗位|求职岗位|最想去的岗位|最想应聘的岗位|想应聘的岗位|应聘职位|申请职位|应聘岗位|意向岗位|期望职位|期望岗位|求职意向|意向职位|报考职位|报考岗位|报名岗位|报名职位|拟报岗位|竞聘岗位|志愿岗位|第一志愿|第二志愿|第三志愿|第一志愿岗位|第二志愿岗位|第三志愿岗位|第一意向岗位|第二意向岗位|第三意向岗位|第二意向职位|备选岗位',
-    'Position applied for|Role applying for|Position of interest|Desired position|Desired role|Job applied for|Preferred role|Role preference|Job preference|Applying for|First choice of role|Second choice of role|Second preference',
+    '求职意向岗位|求职岗位|最想去的岗位|最想应聘的岗位|想应聘的岗位|应聘职位|申请职位|应聘岗位|意向岗位|期望职位|期望岗位|求职意向|意向职位|报考职位|报考岗位|报名岗位|报名职位|拟报岗位|竞聘岗位|岗位名称|职位名称|志愿岗位|第一志愿|第二志愿|第三志愿|第一志愿岗位|第二志愿岗位|第三志愿岗位|第一意向岗位|第二意向岗位|第三意向岗位|第二意向职位|备选岗位',
+    'Position wanted|Position sought|Position desired|Position applying for|Job wanted|Role wanted|Role sought|Job sought|Position applied for|Role applying for|Position of interest|Desired position|Desired role|Job applied for|Preferred role|Role preference|Job preference|Applying for|First choice of role|Second choice of role|Second preference',
     // Which of them a second or third choice means: resolveValue in the engine.
-    '城市|地点|city|location',
+    '城市|地点|学校|院校|大学|专业|city|location|school|university|course',
   ),
   'jobIntention.cities': s(
-    '能接受的工作城市|可接受的工作城市|想去的城市|期望工作地点|意向城市|期望城市|城市意向|实习城市意向|意向实习城市|期望实习城市|意向实习地点|意向工作地|期望工作城市|工作地点意向|意向工作城市|志愿城市|第一志愿城市|第二志愿城市|第三志愿城市|第二意向城市|第三意向城市|第二期望城市|希望工作地|希望工作地点|希望工作城市|希望城市|希望勤务地|勤務地希望',
+    '考虑城市|可考虑城市|考虑的城市|目标城市|目标工作城市|倾向城市|首选城市|接受城市|可接受城市|可去城市|可选城市|愿意去的城市|应聘城市|报考城市|投递城市|能接受的工作城市|可接受的工作城市|可接受的工作地点|可接受工作地点|能接受的工作地点|想去的城市|期望工作地点|意向城市|期望城市|城市意向|实习城市意向|意向实习城市|期望实习城市|意向实习地点|意向工作地|期望工作城市|工作地点意向|意向工作城市|志愿城市|第一志愿城市|第二志愿城市|第三志愿城市|第二意向城市|第三意向城市|第二期望城市|希望工作地|希望工作地点|希望工作城市|希望城市|希望勤务地|勤務地希望',
     'Preferred location|Preferred work location|Preferred city|Location preference|Desired location|Work location preference|Preferred office location|Which office|First choice of location|Second choice of location|Second preferred location|Which office location do you prefer',
   ),
   'jobIntention.industry': s(
     '期望行业|意向行业|行业|所属行业|从事行业|意向行业类别',
     'Industry|Preferred industry|Desired industry|Industry of interest|Sector|Preferred sector',
-    '公司|单位|company|employer',
+    '公司|单位|现行业|现从事|现在从事|当前|目前|company|employer|current',
   ),
   'jobIntention.employmentType': s(
     '工作性质|求职类型|职位类型|工作类型|期望工作性质|雇佣类型|用工类型|应聘类型|招聘类型|岗位类型',
@@ -351,7 +353,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   // One box for the whole range; a box for one figure is the minimum or the maximum above.
   'jobIntention.salaryRange': s(
-    '期望薪资范围|薪资范围|期望薪资区间|薪资区间|薪资要求|期望薪酬范围|薪酬要求',
+    '期望薪酬|期望薪资范围|薪资范围|期望薪资区间|薪资区间|薪资要求|期望薪酬范围|薪酬要求',
     'Salary expectations|Salary expectation|What are your salary expectations|Expected salary range|Salary range expectation|Desired salary range|Compensation expectations|What are your compensation expectations|Remuneration expectations|Salary requirements',
     '最低|最高|下限|上限|minimum|maximum|min|max|currency|币种',
   ),
@@ -433,7 +435,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'questions.formerName': s(
     '曾用名|曾用姓名|原名|别名',
     'Former name|Previous name|Former names|Previous names|Maiden name|Other names|Any other names|Other names known by|Previous legal name|Have you been known by any other name|Former surname|Previous surname',
-    '公司|学校|单位|employer|company|school|是否有|preferred',
+    '公司|学校|单位|employer|company|school|是否有|preferred|英文',
   ),
   'questions.gaokaoYear': s(
     '高考年份|高考时间|参加高考年份|高考年度|参加高考时间',
@@ -626,8 +628,9 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'questions.yearsExperience': s(
     '工作年限|工作年数|工作经验年限|相关工作年限|从业年限|累计工作年限',
     'Years of experience|How many years of professional experience do you have|Years of professional experience|Total years of experience|Years of work experience|Years of relevant experience|How many years of experience do you have',
+    // Whether the jobs were full-time ones is not said by their number of years.
     // Years in one trade or field: the resume counts years worked, not years in an industry.
-    '团队|带队|管理|行业|领域|leading|lead|managing|manage|management|supervis|experience in|years in|do you have in|industry',
+    '全职|full-time|full time|团队|带队|管理|行业|领域|leading|lead|managing|manage|management|supervis|experience in|years in|do you have in|industry',
   ),
   'questions.yearsLeading': s(
     '带团队年限|带团队年数|管理团队年限|团队管理年限|管理经验年限|带团队经验|管理岗位年限',
@@ -642,7 +645,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'questions.publications': s(
     '论文专利|论文/专利|发表论文|论文发表|论文发表情况|发表论文情况|科研成果|学术成果|专利|专利情况|论文及专利|论文与专利',
     'Publications|List of publications|Publications and patents|Patents|Selected publications|Research publications',
-    '毕业|是否|数量|几篇|题目|名称|链接|时间|编号|title|how many|number|link|date|do you have',
+    '毕业|是否|数量|几篇|题目|名称|链接|时间|编号|title|how many|number|link|date|do you have|name|姓名|署名',
   ),
   // Yes means there is one, so a sentence that says there is none is left to the applicant.
   'questions.criminalRecord': s(
@@ -805,8 +808,8 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Disability|Do you have a disability|Do you identify as a person with disability|Person with disability|Disability status|Do you identify as having a disability|Do you identify as having disability|Do you consider yourself to have a disability|Are you living with a disability|Disability or long-term health condition|Long-term health condition',
   ),
   'diversity.genderIdentity': s(
-    '性别认同|性别身份|性取向|性少数|性别多元',
-    'Gender identity|LGBTIQ|LGBTQ|LGBTQIA+|Sexual orientation|Gender diversity|Do you identify as LGBTIQ+|LGBT',
+    '性别认同|性别身份|性少数|性别多元',
+    'Gender identity|LGBTIQ|LGBTQ|LGBTQIA+|Gender diversity|Do you identify as LGBTIQ+|LGBT',
   ),
   'diversity.veteran': s(
     '退伍军人|是否退伍军人|是否退役军人|退役军人|军人身份|服役经历|是否当过兵|是否服过兵役|兵役情况|是否服役',

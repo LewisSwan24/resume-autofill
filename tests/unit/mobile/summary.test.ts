@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   KEY_ITEMS,
   KEY_MODULES,
+  filledFields,
   isModuleFilled,
   resolveFillResume,
   summarizeResume,
@@ -18,6 +19,13 @@ const edu = (over: Record<string, unknown> = {}) => EducationSchema.parse(over);
 function profileOf(resumes: Resume[], activeResumeId: string | null = resumes[0]?.id ?? null): Profile {
   return ProfileSchema.parse({ schemaVersion: 1, resumes, activeResumeId, settings: { uiLanguage: 'zh' } });
 }
+
+describe('filledFields', () => {
+  it('counts no country code that nobody typed a number after', () => {
+    const contact = (over: Record<string, unknown>) => filledFields(getModule('contact'), ResumeSchema.parse({ id: 'r', title: 'My English resume', locale: 'en-AU', contact: { phoneCountryCode: '+61', ...over } }));
+    expect([contact({}), contact({ phone: '0491570156' })]).toEqual([0, 2]);
+  });
+});
 
 describe('summarizeResume', () => {
   it('a blank resume: 0 of 7 key sections, all 8 items missing in order', () => {

@@ -16,8 +16,11 @@ const ABOUT_THE_EMPLOYER = /我司|贵司|本公司|贵公司|本集团|本行|�
 
 export const aboutTheEmployer = (label: string): boolean => ABOUT_THE_EMPLOYER.test(label);
 
+/** A paper's number, an account or a password: nothing in a resume's words answers it. */
+export const asksForSecret = (label: string): boolean => PRIVATE.test(label);
+
 /** A question that stands by itself, and whose answer may be kept for the next form of the same employer. */
 export function mayRemember(label: string): boolean {
   const n = [...askKey(label)].length;
-  return n >= 4 && !CUT.test(label.trim()) && !LEANS_ON_ANOTHER.test(label) && !PRIVATE.test(label);
+  return n >= 4 && !CUT.test(label.trim()) && !LEANS_ON_ANOTHER.test(label) && !asksForSecret(label);
 }

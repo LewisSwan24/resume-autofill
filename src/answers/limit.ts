@@ -14,14 +14,20 @@ const EN_RANGE = /(\d+)\s*[-–]\s*(\d+)\s*(words?|characters?|chars?)\b/i;
 const EN_BEFORE = /(?:max(?:imum)?\.?(?:\s+of)?|up to|no more than|not more than|not exceeding|under|less than|fewer than|within|limit(?:ed)? to|at most)\s*(\d+)\s*(words?|characters?|chars?)\b/i;
 const EN_AFTER = /(\d+)\s*(words?|characters?|chars?)\s*(?:max(?:imum)?|or less|or fewer|limit)\b/i;
 
+/** 300字以上, 300字起: a floor said after its number. */
+const FLOOR_AFTER = /^\s*(?:（[^）]*）)?\s*(?:以上|起|及以上|或以上)/;
+/** 1,500 and 1 500 are one number. */
+export const plainNumbers = (text: string): string => text.replace(/(?<![\d.])(\d{1,2})[,， ](\d{3})(?![\d,])(?=\s*(?:个?字|words?\b|char))/gi, '$1$2');
+
 const unitOf = (word: string): LengthLimit['unit'] => (/^w/i.test(word) ? 'words' : 'chars');
 
 /** The limit a question states in its own words: （200字以内）, (max 500 characters), in no more than 150 words. */
-export function limitInLabel(label: string): LengthLimit | null {
+export function limitInLabel(said: string): LengthLimit | null {
+  const label = plainNumbers(said);
   const zhRange = ZH_RANGE.exec(label);
   if (zhRange) return { max: Number(zhRange[2]), unit: 'chars' };
   for (const m of label.matchAll(ZH_COUNT)) {
-    if (!FLOOR.test(label.slice(0, m.index))) return { max: Number(m[1]), unit: 'chars' };
+    if (Number(m[1]) > 0 && !FLOOR.test(label.slice(0, m.index)) && !FLOOR_AFTER.test(label.slice(m.index + m[0].length))) return { max: Number(m[1]), unit: 'chars' };
   }
   const enRange = EN_RANGE.exec(label);
   if (enRange) return { max: Number(enRange[2]), unit: unitOf(enRange[3]!) };

@@ -1,4 +1,5 @@
 // Section titles and repeated-card grouping ("教育经历 1 / 2 ...") for a discovered control.
+import { toSimplified } from '../dictionary/normalize';
 import { ABOUT_SOMEONE_ELSE, isAddButtonText, matchSection, normalizeLabel } from '../dictionary';
 import { LIBRARY_OVERLAY_SELECTOR, closestLibraryRoot, isLibraryRoot, libraryRootsIn } from '../drivers/libraries';
 import {
@@ -42,12 +43,16 @@ export function stripNumbering(title: string): string {
   // Full-width digits and brackets (教育经历（２）) read as their plain forms.
   const plain = t.normalize('NFKC');
   const stripped = plain
+    // "Degree 2 (if applicable)"
+    .replace(/(\d)\s{0,3}\((?:if applicable|if any|optional|如有|选填|可选)\)$/i, '$1')
     .replace(/^第\s*[0-9一二三四五六七八九十百]+\s*[段条项个份]\s*/, '')
     .replace(/\s*#?\s*[([]?\s*\d+\s*[)\]]?$/, '')
     // An ordinal in Chinese numerals: 教育经历（二）, or bare after a title of two characters or more (教育经历二).
     .replace(/\s*[([【]\s*[一二三四五六七八九十百]+\s*[)\]】]$/, '')
     .replace(/(?<=\p{Script=Han}{2})[一二三四五六七八九十]{1,3}$/u, '')
     .trim();
+  // Step 1, Step 2: the pages of one form, and no cards of one kind.
+  if (/^(?:step|page|part|section|步骤|部分|页)$/i.test(stripped)) return t;
   return stripped && stripped !== plain ? stripped : t;
 }
 
@@ -382,14 +387,15 @@ export function findGroup(el: Element, sectionRoot: Element | null, sectionTitle
 // ---- context ---------------------------------------------------------------------------------------------------
 
 export function buildFieldContext(control: Control): FieldContext {
-  const { evidence, required } = analyzeControl(control);
+  const { evidence: said, required } = analyzeControl(control);
+  const evidence = said.map((e) => { const text = toSimplified(e.text); return text === e.text ? e : { ...e, text, shown: e.text }; });
   const section: { title: string; root: Element; note?: string } | null = control.fixedSection ?? resolveSection(control.el);
   const group = findGroup(control.el, section?.root ?? null, section?.title ?? null);
   return {
     control,
     evidence,
-    sectionTitle: section?.title ?? null,
-    ...(section?.note ? { sectionNote: section.note } : {}),
+    sectionTitle: section ? toSimplified(section.title) : null,
+    ...(section?.note ? { sectionNote: toSimplified(section.note) } : {}),
     sectionRoot: section?.root ?? null,
     group,
     required,

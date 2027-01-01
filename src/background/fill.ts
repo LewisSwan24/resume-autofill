@@ -7,7 +7,7 @@ import { ATTACHMENT_PROP, isAttachmentKey, parseFrameNeeds, type AttachmentKey, 
 import type { FieldReport, FillFilter, FillPreview, FillReport, FramePreview } from '../engine/types';
 import { getFieldKeyDef, type FieldKey } from '../schema/fieldKeys';
 import { sendToFrame, type BgToFrame, type FillRequestResponse } from '../messaging';
-import { materializeResume, type AnswerTemplates, type Resume, type SensitiveFieldMode, type SiteRecipe } from '../schema';
+import { isSample, materializeResume, type AnswerTemplates, type Resume, type SensitiveFieldMode, type SiteRecipe } from '../schema';
 import { BUILTIN_SITE_RECIPES, matchRecipesForPage } from '../recipes';
 import { isValidPresetId, type MappingPresetId } from '../templates/presets';
 import { VaultLockedError, fileToFileData, getFile, loadProfile } from '../storage';
@@ -331,7 +331,7 @@ export async function runFillRequest(tabId: number, deps: FillDeps = {}): Promis
     if (expected !== undefined && (await tabOrigin(tabId)) !== expected) return { ok: false, error: 'origin_changed' };
     if (parts.length === 0) return { ok: false, error: 'no_frames' };
 
-    const report = mergeFrameReports(parts);
+    const report: FillReport = { ...mergeFrameReports(parts), ...(isSample(resume) ? { sample: true } : {}) };
     if (only) {
       const patched = await patchStoredFields(tabId, report.fields);
       if (patched) await broadcastReport(tabId, patched).catch(() => undefined);

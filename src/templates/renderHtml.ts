@@ -48,7 +48,8 @@ function renderBullets(bullets: readonly string[]): string {
   return `<ul>${bullets.map((b) => `<li>${escHtml(b)}</li>`).join('')}</ul>`;
 }
 
-function renderSection(s: DocSection): string {
+/** What stands between a name and what follows it: Latin words run together with only a gap, for a reader and a recruiting system alike. */
+function renderSection(s: DocSection, between: string): string {
   const inner =
     s.kind === 'text'
       ? s.paragraphs.map((p) => `<p class="desc">${escHtml(p)}</p>`).join('')
@@ -59,7 +60,7 @@ function renderSection(s: DocSection): string {
           : s.entries
               .map((e) => {
                 const period = e.period ? `<span class="meta">${escHtml(e.period)}</span>` : '';
-                const head = `<strong>${escHtml(e.title || '—')}</strong>${e.sub ? `<span class="sub">${escHtml(e.sub)}</span>` : ''}`;
+                const head = `<strong>${escHtml(e.title || '—')}</strong>${e.sub ? `${between}<span class="sub">${escHtml(e.sub)}</span>` : ''}`;
                 const rest = [...e.details.map((d) => `<p class="muted">${escHtml(d)}</p>`), e.link ? `<p class="muted link">${escHtml(e.link)}</p>` : '', renderBullets(e.bullets)].join('');
                 return `<article class="entry"><div class="entry-head"><div class="who">${head}</div>${period}</div><div class="entry-body">${rest}</div></article>`;
               })
@@ -83,6 +84,8 @@ const BASE_CSS = `
   .entry-head { display: flex; justify-content: space-between; gap: 1em; break-after: avoid; }
   .who { min-width: 0; }
   .sub { margin-left: .7em; }
+  .bar + .sub { margin-left: 0; }
+  .bar { color: #6b7280; }
   .meta, .muted { color: #4a5568; font-size: .93em; }
   .meta { flex: none; white-space: nowrap; }
   ul { margin: .25em 0 0; padding: 0 0 0 1.4em; }
@@ -102,7 +105,8 @@ const TEMPLATE_CSS: Record<ResumeTemplateId, string> = {
   .grid { display: grid; grid-template-columns: 31% 66%; gap: 3%; align-items: start; }
   h2 { font-size: .98em; border-bottom: 1px solid #e5e7eb; padding-bottom: .15em; margin-top: .85em; }
   aside .s-skills .inline-list, aside .s-languages .inline-list { line-height: 1.7; }
-  .sub { display: block; margin-left: 0; }`,
+  .sub { display: block; margin-left: 0; }
+  .bar { display: none; }`,
   au_grad: `
   body { font-family: Georgia, "Times New Roman", "PingFang SC", "Microsoft YaHei", serif; }
   header { text-align: center; border-bottom: 1.5px solid var(--accent); padding-bottom: .8em; }
@@ -145,10 +149,11 @@ export function renderResumeHtml(resume: Resume, look: ResumeTemplateId | Resume
   const headline = layout.template === 'banner' && doc.headline ? `<p class="headline">${escHtml(doc.headline)}</p>` : '';
   const picture = layout.photo && photo && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo.dataUrl) ? `<img class="photo" alt="" src="${photo.dataUrl}" />` : '';
   const header = `<header><div class="id"><h1>${escHtml(doc.name)}</h1>${headline}${contact ? `<div class="contact">${contact}</div>` : ''}</div>${picture}</header>`;
+  const section = (s: DocSection): string => renderSection(s, doc.zh ? '' : '<span class="bar"> | </span>');
   const body =
     layout.template === 'compact_two_col'
-      ? `${header}<div class="grid"><aside>${doc.sections.filter((s) => SIDE_SECTIONS.has(s.id)).map(renderSection).join('')}</aside><main>${doc.sections.filter((s) => !SIDE_SECTIONS.has(s.id)).map(renderSection).join('')}</main></div>`
-      : `${header}${doc.sections.map(renderSection).join('')}`;
+      ? `${header}<div class="grid"><aside>${doc.sections.filter((s) => SIDE_SECTIONS.has(s.id)).map(section).join('')}</aside><main>${doc.sections.filter((s) => !SIDE_SECTIONS.has(s.id)).map(section).join('')}</main></div>`
+      : `${header}${doc.sections.map(section).join('')}`;
   return `<!doctype html>
 <html lang="${doc.zh ? 'zh-CN' : 'en'}">
 <head>

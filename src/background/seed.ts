@@ -1,5 +1,6 @@
 // First-run seeding: sample resumes + attachments, only when the user has nothing yet.
 import type { FileData } from '../drivers/types';
+import { resolveLanguage } from '../i18n';
 import { createSampleFiles, createSeedProfile } from '../schema';
 import { loadProfile, putFile, saveProfile } from '../storage';
 
@@ -23,7 +24,7 @@ export async function putFileData(id: string, file: FileData): Promise<void> {
  * (and writes nothing) when the profile already has resumes or cannot be read (corrupt data is
  * never overwritten). Files are written first so a stored profile never points at missing files.
  */
-export async function seedSamplesIfEmpty(): Promise<boolean> {
+export async function seedSamplesIfEmpty(browserLanguage?: string): Promise<boolean> {
   let current;
   try {
     current = await loadProfile();
@@ -34,6 +35,9 @@ export async function seedSamplesIfEmpty(): Promise<boolean> {
 
   for (const [id, file] of Object.entries(createSampleFiles())) await putFileData(id, file);
   // Keep settings the user may have changed before the first resume existed.
-  await saveProfile({ ...createSeedProfile(), settings: current.settings });
+  const seed = createSeedProfile();
+  // Someone who reads the pages in English starts with the English one.
+  if (browserLanguage && resolveLanguage(current.settings.uiLanguage, browserLanguage) === 'en') seed.activeResumeId = 'sample-en';
+  await saveProfile({ ...seed, settings: current.settings });
   return true;
 }

@@ -25,7 +25,7 @@ import {
   type ProfileTarget,
 } from '../../src/editor';
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
-import { inheritedSection, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
+import { inheritedSection, isSample, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
 import { withAnswer } from '../../src/tailor/answerAsked';
 import { draftToResume, refusedPaths } from '../../src/import/draft';
 import { withChosenSkills } from '../../src/import/choose';
@@ -39,7 +39,7 @@ import { Icon } from '../../src/ui/Icon';
 import { Attachments, MAX_ATTACHMENT_MB, acceptsFile, slotTypeKey } from './Attachments';
 import { ModuleForm } from './ModuleForm';
 import { ImportReview, type ReviewProblem } from './ImportReview';
-import { ResumeList } from './ResumeList';
+import { ResumeList, UploadResume } from './ResumeList';
 import { UploadNamePick } from '../../src/ui/UploadNamePick';
 import { AnswerTemplatesPanel } from './AnswerTemplates';
 import { DataPanel, SettingsPanel } from './SidePanels';
@@ -220,9 +220,38 @@ function Options({ autosaveDelayMs }: AppProps) {
   const createNew = (locale: Locale) => {
     if (!profile) return;
     const created = createResume({ title: t('options.defaultTitle'), locale });
-    void commit(addResume(profile, created, { activate: profile.resumes.length === 0 }), { immediate: true });
+    void commit(addResume(profile, created, { activate: profile.resumes.every(isSample) }), { immediate: true });
     setSelectedId(created.id);
     setTab('editor');
+  };
+
+  /** The samples have done their part once there is a resume of one's own. */
+  const removeSamples = () => {
+    const before = latest.current;
+    if (!before) return;
+    const samples = before.resumes.filter(isSample);
+    const next = samples.reduce((p, r) => removeResume(p, r.id), before);
+    latest.current = next;
+    if (samples.some((r) => r.id === selectedId)) setSelectedId(null);
+    void commit(next, { immediate: true });
+    toast.push({
+      text: t('sample.removed'),
+      action: {
+        label: t('options.undo'),
+        onClick: () => {
+          const current = latest.current;
+          if (!current) return;
+          const back = samples.filter((s) => !current.resumes.some((r) => r.id === s.id));
+          void commit(back.reduce((p, r) => addResume(p, r), current), { immediate: true });
+        },
+      },
+      onClose: () => {
+        const current = latest.current;
+        if (!current) return;
+        const keep = referencedFileIds(current);
+        for (const id of referencedFileIds({ ...before, resumes: samples })) if (!keep.has(id)) void deleteFile(id).catch(() => undefined);
+      },
+    });
   };
 
   /** The resume in the other language, begun from this one, with the words still to write open beside it. */
@@ -558,7 +587,7 @@ function Options({ autosaveDelayMs }: AppProps) {
           {(control) => <Input {...control} type="text" value={resume.title} onChange={(e) => editResumeById(resume.id, (r) => ({ ...r, title: e.target.value }))} />}
         </Field>
         <div className="raf-resume-head__meta">
-          <Badge>{resume.locale}</Badge>
+          <Badge>{t(`options.language.${resume.locale}`)}</Badge>
           {baseVariantTitle !== undefined ? (
             <Badge>{t('options.variant.badge', { base: baseVariantTitle || '—' })}</Badge>
           ) : null}
@@ -575,26 +604,43 @@ function Options({ autosaveDelayMs }: AppProps) {
         </div>
         {baseVariantTitle !== undefined ? <p className="raf-caption">{t('options.variant.editHint')}</p> : null}
       </div>
-      {/* A variant is audited as it fills: with what it inherits. */}
-      <AuditCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
-      <StaleList
-        resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume}
-        today={wallClock().slice(0, 10)}
-        classes={{ box: 'raf-tracker-job', note: 'raf-caption', row: 'raf-tracker-chips', button: 'raf-tracker-chip' }}
-        onJump={(target) => setAuditJump(target)}
-        onSave={(name, text) => saveText(text, name, 'text/calendar;charset=utf-8')}
-      />
-      <ProofList
-        resume={resume}
-        classes={{ box: 'raf-tracker-job', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn' }}
-        onChange={(edit, n) => {
-          const old = resume;
-          editResumeById(resume.id, edit);
-          toast.push({ text: t('proof.fixed', { n }), action: { label: t('options.undo'), onClick: () => editResumeById(old.id, () => old) } });
-        }}
-        onJump={(target) => setAuditJump(target)}
-      />
-      <GapsCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
+      {isSample(resume) ? (
+        <Notice
+          title={t('sample.title')}
+          className="raf-sample"
+          action={
+            <>
+              <UploadResume primary label={t('sample.upload')} onUpload={(file) => void startImport(file)} />
+              <Button onClick={() => createNew(resolveLanguage(profile.settings.uiLanguage, navigator.language) === 'en' ? 'en-AU' : 'zh-CN')}>{t('sample.blank')}</Button>
+            </>
+          }
+        >
+          {t('sample.text')}
+        </Notice>
+      ) : (
+        <>
+          {/* A variant is audited as it fills: with what it inherits. */}
+          <AuditCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
+          <StaleList
+            resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume}
+            today={wallClock().slice(0, 10)}
+            classes={{ box: 'raf-tracker-job', note: 'raf-caption', row: 'raf-tracker-chips', button: 'raf-tracker-chip' }}
+            onJump={(target) => setAuditJump(target)}
+            onSave={(name, text) => saveText(text, name, 'text/calendar;charset=utf-8')}
+          />
+          <ProofList
+            resume={resume}
+            classes={{ box: 'raf-tracker-job', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn' }}
+            onChange={(edit, n) => {
+              const old = resume;
+              editResumeById(resume.id, edit);
+              toast.push({ text: t('proof.fixed', { n }), action: { label: t('options.undo'), onClick: () => editResumeById(old.id, () => old) } });
+            }}
+            onJump={(target) => setAuditJump(target)}
+          />
+          <GapsCard resume={resume.variantOf ? materializeResume(resume, profile.resumes) : resume} onJump={(target) => setAuditJump(target)} />
+        </>
+      )}
       <Accordion>
         {EDITOR_MODULES.map((m) => {
           const isList = (ARRAY_MODULES as readonly string[]).includes(m.module);
@@ -678,6 +724,7 @@ function Options({ autosaveDelayMs }: AppProps) {
                 selectedId={resume?.id ?? null}
                 onSelect={setSelectedId}
                 onCreate={createNew}
+                {...(profile.resumes.some(isSample) && !profile.resumes.every(isSample) ? { onRemoveSamples: removeSamples } : {})}
                 onUpload={(file) => void startImport(file)}
                 onSetActive={(r) => void commit(setActive(profile, r.id), { immediate: true })}
                 onDuplicate={duplicate}
@@ -706,7 +753,7 @@ function Options({ autosaveDelayMs }: AppProps) {
                   {...(imported.title === undefined ? {} : { title: imported.title })}
                   busy={!!imported.saving}
                   problem={imported.problem}
-                  target={resume ?? undefined}
+                  target={resume && !isSample(resume) ? resume : undefined}
                   onUpdate={(d) => resume && void updateFromImport(imported.turn, imported.file, resume.id, d)}
                   haveLocales={profile.resumes.map((r) => r.locale)}
                   onCancel={() => {
@@ -819,7 +866,7 @@ function Options({ autosaveDelayMs }: AppProps) {
                 <option value="">{t('options.linkNone')}</option>
                 {linkOthers.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.title} ({r.locale})
+                    {r.title} ({t(`options.language.${r.locale}`)})
                   </option>
                 ))}
               </SelectInput>

@@ -5,7 +5,9 @@ import { clearHighlights } from '../../../src/fill/highlight';
 import { createSampleFiles, createSampleProfile } from '../../../src/schema';
 import { mselect } from '../../shared/feishuMobileForm';
 
-const zh = createSampleProfile().resumes.find((r) => r.id === 'sample-zh')!;
+const sample = createSampleProfile().resumes.find((r) => r.id === 'sample-zh')!;
+/** A start day still ahead: one that has gone by waits for a look. */
+const zh = { ...sample, jobIntention: { ...sample.jobIntention, availableFrom: '2099-07' } };
 const files = createSampleFiles();
 
 afterEach(() => {
@@ -639,7 +641,7 @@ describe('runFill on a page that already holds answers', () => {
 
   it('an answer that is already the resume’s counts as filled', async () => {
     mountWithStart();
-    preset('av', '2026-07');
+    preset('av', '2099-07');
     const { report } = await runFill(document, { resume: zh, files });
     expect(row(report.fields, '预计入职时间').outcome).toBe('filled');
   });
@@ -649,8 +651,8 @@ describe('runFill on a page that already holds answers', () => {
     preset('av', '2026.12-');
     const preview = runPreview(document, { resume: zh, files }, { idFor: (el) => el.id });
     const start = preview.items.find((i) => i.label === '预计入职时间')!;
-    await runFill(document, { resume: zh, files }, { idFor: (el) => el.id, filter: { excludedFieldIds: [], overrides: { [start.fieldId]: '2026-07' } } });
-    expect(value('av')).toBe('2026-07');
+    await runFill(document, { resume: zh, files }, { idFor: (el) => el.id, filter: { excludedFieldIds: [], overrides: { [start.fieldId]: '2099-07' } } });
+    expect(value('av')).toBe('2099-07');
   });
 });
 

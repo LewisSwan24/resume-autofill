@@ -27,7 +27,7 @@ export function registerBackground(): void {
 
   browser.runtime.onInstalled.addListener((details) => {
     if (details.reason !== 'install') return;
-    void seedSamplesIfEmpty().catch(() => undefined);
+    void seedSamplesIfEmpty(browser.i18n?.getUILanguage?.()).catch(() => undefined);
     // Once, on a fresh install: what the extension does and where to start. Updates open nothing.
     openExtensionPage(WELCOME_PAGE);
   });

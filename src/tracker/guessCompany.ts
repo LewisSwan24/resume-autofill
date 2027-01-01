@@ -39,6 +39,10 @@ const SUFFIXES = [
 const ORG_WORDS = /公司|集团|银行|科技|证券|保险|研究院|大学|医院|inc|corp|ltd|group|bank/i;
 const POSITION_WORDS = /产品经理|工程师|设计师|管培生|实习生|intern|engineer|manager/i;
 
+/** What a page is for, not whose it is: "Apply - Alpha", 个人中心 - 北辰. */
+const PAGE_WORDS =
+  /^(?:(?:job |online |your |my )?(?:application(?: form)?|apply(?: now| online| for (?:this|the) job)?|profile|account|information|personal (?:information|details)|resume|cv|review|dashboard)|(?:candidate|applicant) (?:home|portal|profile|login)|home(?: ?page)?|welcome|(?:sign|log) ?(?:in|up)|login|register|create (?:an )?account|(?:step|page) \d+(?: (?:of|\/) \d+)?|thank you|search(?: results)?|job (?:search|details?|description)|open (?:jobs|positions|roles)|(?:填写|编辑|创建|完善|我的|在线|个人)?(?:简历|网申|申请|投递|应聘)(?:简历|信息|表|表单|记录|职位|岗位|中心|成功|系统)?|(?:用户|会员|统一)?(?:登录|登陆|注册|登录注册)|个人(?:中心|信息|资料)|基本信息|首页|职位(?:详情|列表|描述|搜索|申请)|岗位(?:详情|列表|描述|申请)|欢迎(?:使用)?|提交成功)$/i;
+
 const HOST_PREFIXES = /^(www|jobs|careers|campus|hr|job|zhaopin)\./;
 const PUBLIC_SUFFIXES = [
   '.com.cn', '.net.cn', '.org.cn', '.edu.cn', '.gov.cn', '.co.uk', '.com.hk',
@@ -63,7 +67,7 @@ const letters = (text: string): string => text.normalize('NFKC').toLowerCase().r
 /** `named`: the company as the address has it. The title has it in better shape, when it has it at all. */
 function fromTitle(title: string, named: string): string {
   const segments = cleanTitle(title).split(SEPARATORS).map((s) => s.trim()).filter((s) => s !== '');
-  const stripped = segments.map((s) => ({ before: s, after: stripSuffixes(s) })).filter((s) => s.after !== '');
+  const stripped = segments.map((s) => ({ before: s, after: stripSuffixes(s) })).filter((s) => s.after !== '' && !PAGE_WORDS.test(s.before));
   const key = letters(named);
   if (key.length >= 2) {
     const same = stripped.map((s) => s.after.replace(/^.*\b(?:at|@)\s+/i, '')).find((s) => letters(s).startsWith(key) || (letters(s).length >= 4 && key.startsWith(letters(s))));

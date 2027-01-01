@@ -16,6 +16,8 @@ const CODE_ONE = new Set(['1', '7']);
 const CODE_TWO = new Set(['20', '27', '30', '31', '32', '33', '34', '36', '39', '40', '41', '43', '44', '45', '46', '47', '48', '49', '51', '52', '53', '54', '55', '56', '57', '58', '60', '61', '62', '63', '64', '65', '66', '81', '82', '84', '86', '90', '91', '92', '93', '94', '95', '98']);
 const callingCode = (all: string): string => (CODE_ONE.has(all[0]!) ? all.slice(0, 1) : CODE_TWO.has(all.slice(0, 2)) ? all.slice(0, 2) : all.slice(0, 3));
 const CN_MOBILE = /(?<!\d)(1[3-9]\d[\s-]?\d{4}[\s-]?\d{4})(?!\d)/;
+/** Taiwan: ten digits from 09. */
+const TW_MOBILE = /(?<!\d)(09\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/;
 const AU_MOBILE = /(?<!\d)(04\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/;
 /** Eleven digits from 07, where an Australian number has ten. */
 const UK_MOBILE = /(?<!\d)(07\d{3}[\s-]?\d{3}[\s-]?\d{3})(?!\d)/;
@@ -44,7 +46,7 @@ export function phoneUnderLabel(text: string): Phone | { code: null; number: str
 
 /** A phone found in a longer run of digits is no phone: "0412 345 678 123 456 782". */
 function isAllOfIt(text: string, phone: Phone): boolean {
-  return digits(text).length <= digits(phone.code).length + phone.number.length;
+  return digits(text.replace(/\(0\)/g, '')).length <= digits(phone.code).length + phone.number.length;
 }
 
 export const isEmail = (text: string): boolean => {
@@ -71,6 +73,8 @@ export function findPhone(text: string): Phone | null {
   if (cn) return { code: '+86', number: digits(cn[1]!), inferred: true };
   const au = AU_MOBILE.exec(text);
   if (au) return { code: '+61', number: digits(au[1]!), inferred: true };
+  const tw = TW_MOBILE.exec(text);
+  if (tw) return { code: '+886', number: digits(tw[1]!), inferred: true };
   const uk = UK_MOBILE.exec(text);
   if (uk) return { code: '+44', number: digits(uk[1]!), inferred: true };
   // (416) 555-0100, 416-555-0100: Canada and the United States.
@@ -217,7 +221,7 @@ const LABELS: Label[] = [
   { words: /^(?:身高|height)$/i, path: 'basics.height', always: 'check' },
   { words: /^(?:体重|weight)$/i, path: 'basics.weight', always: 'check' },
   { words: /^(?:出生地|出生地点|place of birth)$/i, path: 'birthPlace', always: 'check' },
-  { words: /^(?:婚姻状况|婚否|marital status)$/i, path: 'basics.maritalStatus', always: 'check' },
+  { words: /^(?:婚姻状况|婚姻|婚否|marital status)$/i, path: 'basics.maritalStatus', always: 'check' },
   { words: /^(?:政治面貌)$/i, path: 'basics.politicalStatus', always: 'check' },
   { words: /^(?:出生日期|出生年月|生日|date of birth|dob|birthday)$/i, path: 'basics.birthDate', always: 'check' },
   { words: /^(?:国籍|nationality)$/i, path: 'basics.nationality', always: 'check' },
@@ -225,7 +229,7 @@ const LABELS: Label[] = [
   { words: /^(?:期望城市|意向城市|期望工作地|期望地点|意向地点|工作地点)$/i, path: 'jobIntention.cities', always: 'check' },
   { words: /^(?:期望薪资|期望薪酬|薪资期望|期望月薪|期望年薪|薪资要求|expected salary|salary expectations?|desired salary)$/i, path: 'wantedPay', always: 'check' },
   { words: /^(?:当前状态|求职状态|在职状态|到岗时间|可到岗时间|最快到岗时间|入职时间|到岗日期|available from|availability|start date|notice period)$/i, path: 'startsWork', always: 'check' },
-  { words: /^(?:visa|visa status|visa type|work rights|working rights|residency|residency status|签证|签证类型|工作权利)$/i, path: 'workRights.status', always: 'check' },
+  { words: /^(?:visa|visa status|visa type|work rights|working rights|right to work|visa (?:and|&|\/) work rights|residency|residency status|签证|签证类型|工作权利)$/i, path: 'workRights.status', always: 'check' },
   // Read again in the education part, which knows better: used only by a file that has none.
   { words: /^(?:毕业院校|毕业学校|院校|学校)$/i, path: 'head.school', always: 'check' },
   { words: /^(?:学历|最高学历|学位)$/i, path: 'head.degree', always: 'check' },
@@ -288,6 +292,16 @@ export function readLabels(lines: TextLine[], otherPeople: Set<number>, ownLines
         });
         return;
       }
+    }
+    // 姓名 梁若溪 性别 女 出生年月 1998.11: labels and values by turns, with a space between them.
+    const words = l.text.trim().split(/\s+/);
+    const isLabel = (w: string): boolean => /^[\p{Script=Han}]{2,6}$/u.test(w) && (!!labelOf(w) || /^(?:毕业时间|入学时间|参加工作时间|健康状况|外语水平|英语水平|职称)$/.test(w));
+    if (words.length >= 4 && words.length % 2 === 0 && words.every((w, n) => (n % 2 === 0) === isLabel(w))) {
+      for (let n = 0; n < words.length; n += 2) {
+        const label = labelOf(words[n]!);
+        if (label) add(label, words[n + 1]!, i);
+      }
+      return;
     }
     // Cells that say "姓名：" and the cell after them.
     for (let c = 0; c < l.cells.length; c++) {

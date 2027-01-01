@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import type { FieldReport, FillReport } from '../../src/engine/types';
-import { createSampleProfile, createSeedProfile } from '../../src/schema';
+import { createSeedProfile } from '../../src/schema';
+import { sampleProfileAhead } from '../shared/sampleAhead';
 import type { Inspection } from '../shared/capturedExpectations';
 
 export const FIXTURE_ORIGIN = 'http://localhost:4173';
@@ -44,7 +45,7 @@ export async function waitForSeed(worker: Worker, opts: { keepSeed?: boolean } =
       if (profile?.resumes?.[0]?.education?.[0]?.school !== seedSchool) return;
       await chrome.storage.local.set({ profile: { ...sample, settings: profile.settings } });
     },
-    { sample: createSampleProfile(), seedSchool },
+    { sample: sampleProfileAhead(), seedSchool },
   );
 }
 

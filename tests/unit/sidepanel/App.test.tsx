@@ -559,10 +559,10 @@ describe('Side panel – live updates', () => {
 });
 
 describe('Side panel – resume switcher', () => {
-  it('lists resumes as "title (locale)" and writes the active resume', async () => {
+  it('lists resumes as "title (language)" and writes the active resume', async () => {
     await renderPanel();
     const select = (await screen.findByLabelText('Active resume')) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Main (zh-CN)', 'English CV (en-AU)']);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Main (Chinese)', 'English CV (English)']);
     expect(select.value).toBe('r1');
     fireEvent.change(select, { target: { value: 'r2' } });
     await waitFor(async () => expect((await loadProfile()).activeResumeId).toBe('r2'), WAIT);
@@ -826,11 +826,25 @@ describe('Side panel – auto-advance', () => {
     expect(messages()).toEqual([{ type: 'wizard:autoAdvance', tabId: TAB_ID }]);
   });
 
+  it('says nothing of pages on a form of one page, and does once there is a Next button', async () => {
+    await storeSession({ ...session(), stepCount: 1 });
+    let next = false;
+    vi.spyOn(browser.runtime, 'sendMessage').mockImplementation((async (m: { type?: string }) => (m.type === 'job:read' ? null : m.type === 'wizard:stepAction' ? { action: next ? 'next' : null } : { ok: true })) as never);
+    const { unmount } = await renderPanel();
+    await screen.findByLabelText('Active resume');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/Filling page by page/)).toBeNull();
+    unmount();
+    next = true;
+    await renderPanel();
+    expect(await screen.findByText(/Filling page by page: page 1/, undefined, WAIT)).toBeTruthy();
+  });
+
   it('shows a run as it goes and stops it', async () => {
     await storeSession(session({ running: true, steps: 1 }));
     const messages = sent();
     await renderPanel();
-    expect(await screen.findByText('Advancing on its own: 1 steps so far', undefined, WAIT)).toBeTruthy();
+    expect(await screen.findByText('Advancing on its own: 1 step so far', undefined, WAIT)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Advance to the last page' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(messages()).toEqual([{ type: 'wizard:stopAdvance', tabId: TAB_ID }]);
@@ -841,7 +855,7 @@ describe('Side panel – auto-advance', () => {
     // No report yet: it arrives after the run's update, the order that made this test fail under load. A new
     // report has the panel read the session again, so the session is stored first, as the background does.
     await renderPanel({ report: null });
-    await screen.findByText('Advancing on its own: 1 steps so far', undefined, WAIT);
+    await screen.findByText('Advancing on its own: 1 step so far', undefined, WAIT);
     const stopped = session({ running: false, steps: 3, stopReason: 'needs_you' });
     await storeSession(stopped);
     act(() => {

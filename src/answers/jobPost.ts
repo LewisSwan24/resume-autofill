@@ -103,7 +103,9 @@ function positionIn(lines: readonly string[], text: string): string {
   const said = labelled(text, /(?:招聘|应聘|内推|实习|开放)?(?:岗位|职位)(?:名称)?|position|job title|role|title/, 80);
   if (said) return said.split(/[、,，;；/]\s*/)[0]!.trim();
   const words = /[\p{Script=Han}A-Za-z0-9+#/&（）() -]{2,30}(?:工程师|实习生|管培生|专员|经理|助理|分析师|设计师|顾问|运营|开发|产品|会计|教师|研究员|代表|主管)/u;
-  for (const line of lines.slice(0, 12)) {
+  for (const whole of lines.slice(0, 12)) {
+    // Everything on one line: the title stands before the closing date and the link.
+    const line = whole.replace(/\s*(?:截止|报名|投递|网申|链接|https?:\/\/|\b(?:apply|clos(?:es|ing)))[^]*$/i, '');
     const hit = line.length <= 60 ? words.exec(line)?.[0] : undefined;
     if (hit) return hit.replace(/^.*(?:招聘|内推|诚聘|急招|招)\s*/u, '').trim();
   }

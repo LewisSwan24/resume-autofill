@@ -55,7 +55,7 @@ export function datePartOf(control: Control, label: string): DatePart | null {
   if (control.kind !== 'text') return null;
   const part = partNamed(label);
   // "Start date month" has its year in a box of its own; "Graduation month" alone may want both.
-  if (part === 'month' && /\bdate month\b|^(?:month|月份?)\s*[*:：]*$/i.test(label.trim())) return part;
+  if (part === 'month' && /\bdate month\b|^(?:(?:start|end|finish|from|to)(?:ing)? )?month\s*[*:：]*$|^(?:月|(?:开始|结束|起始|截止)?月份)\s*[*:：]*$/i.test(label.trim())) return part;
   // A month in words or in figures: only a box for figures says which.
   return part === 'month' && control.inputType !== 'number' && control.el.getAttribute('maxlength') !== '2' ? null : part;
 }

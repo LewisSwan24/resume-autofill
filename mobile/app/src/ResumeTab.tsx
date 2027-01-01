@@ -4,11 +4,10 @@ import { StaleList } from '../../../src/ui/StaleList';
 import { ProofList } from '../../../src/ui/ProofList';
 import { defaultTimeZone, localDate } from './tracker/model/dates';
 import { useMemo, type ReactNode } from 'react';
-import { auditResume } from '../../../src/audit';
+import { auditResume, isWorthAuditing } from '../../../src/audit';
 import {
   MODULES,
   gapsOf,
-  getByPath,
   issuesForResume,
   updateResume,
   type ArrayModuleName,
@@ -17,9 +16,9 @@ import {
   type ModuleName,
 } from '../../../src/editor';
 import { materializeResume, type Profile, type Resume } from '../../../src/schema';
-import type { JumpTarget } from './home/summary';
+import { filledFields, type JumpTarget } from './home/summary';
 import { AttachmentsBody, WorkFileField, attachedCount } from './AttachmentsScreen';
-import { FileFieldContext, blankValue, isFilled, type ResumeEdit } from './fields';
+import { FileFieldContext, type ResumeEdit } from './fields';
 import { Icon, MODULE_ICONS } from './Icon';
 import { useMT } from './i18n';
 import { ModuleBody, entrySummary } from './ModuleScreen';
@@ -49,8 +48,7 @@ function moduleCaption(meta: ModuleMeta, resume: Resume, t: ReturnType<typeof us
     const count = t('m.entries', { n: entries.length });
     return summary ? `${count} · ${summary}` : count;
   }
-  const base = meta.container === 'root' ? '' : `${meta.module}.`;
-  const filled = meta.fields.filter((f) => isFilled(getByPath(resume, `${base}${f.key}`), blankValue(meta, f))).length;
+  const filled = filledFields(meta, resume);
   return filled === 0 ? t('m.notFilled') : t('m.filled', { n: filled });
 }
 
@@ -96,7 +94,7 @@ export function ResumeTab({
   const { profile, edit } = editor;
   const index = profile ? profile.resumes.findIndex((r) => r.id === profile.activeResumeId) : -1;
   const resume = index >= 0 ? profile!.resumes[index] : undefined;
-  const audit = useMemo(() => (resume ? auditResume(resume) : null), [resume]);
+  const audit = useMemo(() => (resume ? auditResume(materializeResume(resume, profile!.resumes)) : null), [resume, profile]);
   const gaps = useMemo(() => (resume ? gapsOf(materializeResume(resume, profile!.resumes), metGaps ?? {}) : []), [resume, profile, metGaps]);
   const topFinding = audit?.findings.find((f) => f.target) ?? null;
 
@@ -193,7 +191,7 @@ export function ResumeTab({
     <ListHeader title={t('m.title')}>
       <ResumeSwitcher profile={profile} edit={edit} showToast={showToast} onImportResume={onImportResume} />
       <SaveStatusLine status={editor.status} />
-      <section className="m-card m-card--padded" aria-label={t('m.audit.title')}>
+      {isWorthAuditing(resume) ? <section className="m-card m-card--padded" aria-label={t('m.audit.title')}>
         <div className="m-row__text">
           <span className="m-row__name">{t('m.audit.title')}</span>
           <span className="m-row__caption">
@@ -211,7 +209,7 @@ export function ResumeTab({
             <span>{t(topFinding.messageKey, topFinding.messageParams)}</span>
           </button>
         ) : null}
-      </section>
+      </section> : null}
       {onJump ? (
         <StaleList
           resume={materializeResume(resume, profile.resumes)}

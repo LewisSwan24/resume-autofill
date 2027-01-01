@@ -83,6 +83,19 @@ const ZH_QUESTIONS: readonly (readonly [RegExp, string])[] = [
   [/^是?(?:如何|怎么|怎样)(?:得知|知道|了解|听说)(?:到)?(?:我们|我司|该职位|这个职位|此职位|本次招聘|这个岗位)(?:公司)?的?$/, '如何得知我们'],
   [/^(?:目前|现在)?在(?:哪个|哪所|什么)(?:学校|大学|院校)(?:就读|读书|上学)$/, '就读学校'],
   [/^(?:目前|现在)?(?:所?学|就读|读)(?:的)?(?:是)?(?:什么|哪个)专业$/, '所学专业'],
+  // 您所学的专业, 您意向的城市: the thing itself, with what the applicant does to it in front.
+  [/^(?:目前|现在)?(?:所学|所读|就读)的?专业$/, '所学专业'],
+  [/^(?:目前|现在)?(?:所在|就读)的?(?:学校|大学|院校|高校)$/, '就读学校'],
+  [/^(?:目前|现在|当前)(?:所在|居住)?的?城市$/, '现居住城市'],
+  [/^(?:目前|现在|当前)在(?:哪个|什么|哪座)城市$/, '现居住城市'],
+  [/^(?:意向|期望|希望)的?(?:工作)?(?:城市|地点)$/, '意向城市'],
+  [/^(?:一周|一星期|每周|每星期)(?:可以|可|能够?|最多可?)?(?:实习|到岗|出勤|上班|来|工作)(?:几|多少)天$/, '每周可实习天数'],
+  [/^(?:是)?(?:哪一?|几)届(?:的)?(?:应届)?(?:毕业生|学生)?$/, '届别'],
+  [/^(?:家乡|老家)(?:是|在)?(?:哪里|哪儿|什么地方)?$/, '籍贯'],
+  // Which schooling is looked at where the answer is given.
+  [/^(?:大学)?(?:本科|硕士|研究生|博士|大专)(?:阶段|期间|时)?(?:所|就)?(?:读|学)?的?(?:学校|院校|大学)$/, '就读学校'],
+  [/^(?:大学)?(?:本科|硕士|研究生|博士|大专)(?:阶段|期间|时)?(?:所|就)?(?:读|学)?的?专业$/, '所学专业'],
+  [/^(?:意向|期望|应聘|申请)的?(?:岗位|职位)$/, '意向岗位'],
 ];
 const ZH_HOW = /(?:如何|怎么样|怎样)$/;
 /** 您是否愿意加班: the label is all of it but the 您. */
@@ -99,6 +112,11 @@ const EN_QUESTIONS: readonly (readonly [RegExp, string])[] = [
   [/^can you (?:(?:legally|lawfully) work|work (?:legally|lawfully))(?: (?:in|within) (?:the )?[a-z. ]{2,40})?$/, 'Do you have the right to work'],
   [/^(?:will|would|do|does|are) you (?:now or in the future |now, or in the future, |currently |ever )*(?:require|need|requiring)(?: or (?:in the future )?(?:require|need))? (?:employer |company |visa |immigration |work visa |our |any )*sponsorship\b.{0,120}$/, 'Do you require sponsorship'],
   [/^(?:which|what) (?:university|college|school|institution)(?: or (?:university|college|school|institution))? (?:do|did|are|have) you (?:currently )?(?:attend|attending|attended|go to|study at|studying at|enrolled at|enrolled in)$/, 'University'],
+  [/^where (?:do|are) you (?:currently )?(?:study|studying)$/, 'University'],
+  [/^(?:the )?(?:best|preferred) (?:phone |mobile |contact )?number to (?:reach|contact|call) you(?: on| at)?$/, 'Phone number'],
+  [/^(?:the )?(?:best|preferred) e-?mail(?: address)? to (?:reach|contact) you(?: on| at)?$/, 'Email'],
+  [/^how many days (?:a|per|each) week are you (?:free|available)(?: to work)?$/, 'How many days a week can you work'],
+  [/^do you have (?:a|your own) car$/, 'Do you own a car'],
   [/^what (?:are|were|did|do) you (?:currently )?(?:study|studying)(?: at (?:university|college|school))?$/, 'Major'],
   [/^what (?:is|was) your (?:university |college )?(?:major|degree major|field of study)$/, 'Major'],
   [/^(?:when|what date) (?:do|will|did|are) you (?:expect(?:ed|ing)? to )?(?:be )?(?:graduate|graduating|complete|completing|finish|finishing)(?: (?:your|this) (?:degree|studies|study|course|university degree|qualification))?$/, 'Expected graduation date'],
@@ -117,10 +135,17 @@ const SAYS_HOW = /^(.{2,40}?)\s*[(（]\s*(?:(?:exactly )?as (?:in|on|per|shown|i
 /** 期望薪资(元/月), "Expected salary (AUD)": the unit is read where the figure is written, and names no other field. */
 const MONEY_UNIT = /^(.{2,30}?)\s*[(（[]\s*(?:单位\s*[:：]\s*)?(?:税前|税后|人民币|RMB|CNY|AUD|USD|A\$|US\$|\$|¥|￥)?[\s,，]*(?:元|万元?|千元?|K|k)?\s*(?:(?:[/／每]|per)\s*(?:年|月|天|日|小时|year|annum|month|day|hour))?\s*[)）\]]$/;
 
+/** "Legal Name (First Last)", "First and last name": the whole of it, in the order it is written. */
+const FIRST_AND_LAST = 'first(?: name)?(?:\\s*[,/&+]\\s*|\\s+and\\s+|\\s+)(?:middle(?: name| initial)?(?:\\s*[,/&+]\\s*|\\s+and\\s+|\\s+))?(?:last|family)(?: name)?';
+const BOTH_NAMES = new RegExp(`^(?:(?:your|full|legal|complete) )*name\\s*[-–:(（]\\s*(?:please )?(?:enter |include )?(?:your )?(?:both )?${FIRST_AND_LAST}\\s*[)）]?$|^(?:your |legal )*${FIRST_AND_LAST}$`, 'i');
+
+export const asksBothNames = (label: string): boolean => BOTH_NAMES.test(label.normalize('NFKC').replace(/\s+/g, ' ').replace(A_NUMBER, '').replace(/[\s*＊:：]+$/, '').trim());
+
 /** The plain label a question in free wording stands for; for finding the field, never for reading a heading. */
 export function plainLabelOf(label: string): string | null {
   const named = askedFor(label);
-  if (named) return named;
+  // 您的期望月薪（税前）: what is left can still say how to write it.
+  if (named) return plainLabelOf(named) ?? named;
   const text = label.normalize('NFKC').replace(/\s+/g, ' ').replace(A_NUMBER, '').replace(/[\s*＊:：]+$/, '').trim();
   if (!text) return null;
   // "Full name (as in passport)", 姓名（与身份证一致）: how to write it, and no other field.
@@ -132,7 +157,7 @@ export function plainLabelOf(label: string): string | null {
   // "GPA (out of 7)": the scale is read where the grade is written.
   if (OUT_OF.test(text)) return 'GPA';
   const priced = MONEY_UNIT.exec(text)?.[1];
-  if (priced && /薪|酬|待遇|收入|salary|pay|compensation|remuneration|rate/i.test(priced)) return priced;
+  if (priced && /薪|酬|待遇|收入|salary|pay|compensation|remuneration|rate/i.test(priced)) return priced.replace(/^(?:您|你)的/, '');
   if (/\p{Script=Han}/u.test(text)) {
     const bare = toSimplified(text).replace(/\s+/g, '').replace(/[?？。！!]+$/, '').replace(/(?:呢|吗|的呢)$/, '');
     const please = ZH_PLEASE.exec(bare)?.[1];

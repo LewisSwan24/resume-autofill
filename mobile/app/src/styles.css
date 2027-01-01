@@ -133,6 +133,15 @@ textarea {
   padding: 16px;
 }
 
+/* One card under another on a page. */
+.m-page > .m-card + .m-card,
+.m-page > .rt-section + .m-card,
+.m-page > .m-card + .m-button--wide,
+.m-page > .rt-section + .m-button--wide,
+.m-page > .m-button--wide + .m-button--wide {
+  margin-top: 12px;
+}
+
 .m-start {
   display: grid;
   gap: 12px;
@@ -450,6 +459,7 @@ textarea {
 }
 
 .m-segmented--small .m-segment {
+  flex: 1 1 auto;
   min-width: var(--m-hit);
   padding: 0 14px;
 }

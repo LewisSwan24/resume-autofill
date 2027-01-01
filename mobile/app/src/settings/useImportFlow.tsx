@@ -25,6 +25,7 @@ import { LanguageTag } from '../ResumeSwitcher';
 import type { AppState } from '../store/appStateStore';
 import { readBlob, type FileStore } from '../store/fileStore';
 import { emptyProfile } from '../store/profileStore';
+import { DOCX_MIME, PDF_MIME } from '../resumeImport/types';
 import { mergeImported } from '../tracker/model/records';
 import type { TrackerRead } from '../tracker/model/trackerTransfer';
 import { Sheet, type ToastMessage } from '../ui';
@@ -37,6 +38,8 @@ export interface ImportFlowDeps {
   files: FileStore;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
   onImported?: () => void;
+  /** A PDF or Word resume picked here by mistake: read as a resume, instead of being called unreadable. */
+  onResumeFile?: (file: File) => void;
   /** App state, for the 网申 records a file may carry. Both optional until the app passes them. */
   getAppState?: () => AppState | null;
   updateAppState?: (change: (s: AppState) => AppState) => Promise<boolean>;
@@ -113,6 +116,11 @@ export function useImportFlow(deps: ImportFlowDeps): { start: () => void; elemen
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    if (depsRef.current.onResumeFile && (/\.(?:pdf|docx)$/i.test(file.name) || file.type === PDF_MIME || file.type === DOCX_MIME)) {
+      close();
+      depsRef.current.onResumeFile(file);
+      return;
+    }
     const token = ++run.current;
     const live = () => run.current === token;
     if (file.size > (/\.zip$/i.test(file.name) ? ZIP_MAX_BYTES : IMPORT_MAX_BYTES)) return setStep({ kind: 'error', code: 'too_large' });

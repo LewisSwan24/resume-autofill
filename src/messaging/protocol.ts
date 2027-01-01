@@ -81,8 +81,8 @@ export type UiToBg =
   /** Move through the remaining steps on its own, stopping before the final submit. */
   | { type: 'wizard:autoAdvance'; tabId?: number }
   | { type: 'wizard:stopAdvance'; tabId?: number }
-  /** FAB → background: what moving on from this step would take, across every frame of the tab. */
-  | { type: 'wizard:stepAction' }
+  /** FAB or side panel → background: what moving on from this step would take, across every frame of the tab. */
+  | { type: 'wizard:stepAction'; tabId?: number }
   /** Side panel: the job the tab describes, across its frames. */
   | { type: 'job:read'; tabId: number }
   /** Text chosen in the side panel, for the box the applicant was last in. */

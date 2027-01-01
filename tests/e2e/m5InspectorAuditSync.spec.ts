@@ -56,6 +56,8 @@ test('M5 E2E: Inspector pick & record, Options 5D Audit + Funnel SVG, and .raf v
     const res = (await chrome.storage.local.get('profile')) as { profile?: any };
     const profile = res.profile;
     const active = profile.resumes.find((r: any) => r.id === profile.activeResumeId) ?? profile.resumes[0];
+    // Someone's own resume: the sample is not audited.
+    if (active) Object.assign(active.basics, { familyName: 'Reed', givenName: 'Jo' });
     if (active) active.contact.email = '';
     const oldTs = Date.now() - 16 * 86_400_000;
     await chrome.storage.local.set({
@@ -114,8 +116,8 @@ test('M5 E2E: Inspector pick & record, Options 5D Audit + Funnel SVG, and .raf v
 
   // Switch to Data & Sync: enable .raf v3 Delta mode -> Export -> Import back & verify delta badge
   await options.getByRole('tab', { name: /Import \/ Export|导入 \/ 导出/ }).click();
-  await options.getByLabel(/\.raf v3 delta|启用 \.raf v3 增量容器/).check();
-  const pwInput = options.getByLabel(/Encryption passphrase|加密口令/).first();
+  await options.getByLabel(/only files the other device lacks|只传对方还没有的文件/).check();
+  const pwInput = options.getByLabel(/Password \(at least|加密密码（至少/).first();
   await pwInput.fill('m5-e2e-delta-pass');
 
   const [download] = await Promise.all([
@@ -133,9 +135,9 @@ test('M5 E2E: Inspector pick & record, Options 5D Audit + Funnel SVG, and .raf v
     buffer: rafBytes,
   });
 
-  const unlockPw = options.getByLabel(/Encryption passphrase|加密口令/).last();
+  const unlockPw = options.getByLabel(/Password \(at least|加密密码（至少/).last();
   await unlockPw.fill('m5-e2e-delta-pass');
   await options.getByRole('button', { name: /^Unlock$|^解锁$/ }).click();
-  await expect(options.getByText(/\.raf v3 delta|\.raf v3 增量包/)).toBeVisible();
+  await expect(options.getByText(/the other device has were left out|个对方已有的文件/)).toBeVisible();
   await options.close();
 });

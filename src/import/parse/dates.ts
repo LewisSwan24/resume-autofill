@@ -61,6 +61,8 @@ const monthOf = (word: string): number => Number(MONTHS[word.toLowerCase().slice
 /** 2023.06-09, 2023年6月-9月, "Jun – Sep 2023": the year is written once for both. "Nov – Feb 2024" began the year before. */
 const spelledOut = (text: string): string =>
   text
+    // "Sem 1 2022 – Sem 2 2024": the years, since a semester starts in different months in different places.
+    .replace(/(?<![A-Za-z])(?:Sem(?:ester)?|Trimester|Term)\.? ?[1-4],? (?=(?:19|20)\d{2}(?!\d))/gi, '')
     .replace(ONE_YEAR_ZH, (all: string, y: string, s: string, a: string, m1: string | undefined, b: string, m2: string | undefined) =>
       Number(a) >= 1 && Number(a) <= Number(b) && Number(b) <= 12 ? `${y}${s}${a}${m1 ?? ''} - ${y}${s}${b}${m2 ?? ''}` : all,
     )
@@ -69,6 +71,20 @@ const spelledOut = (text: string): string =>
 export function findDateRange(raw: string): DateRange | null {
   const text = spelledOut(raw);
   const m = RANGE.exec(text);
+  // "Summers 2022 and 2023": which months differs between the hemispheres, so years, as for bare years.
+  const summers = m ? null : /(?<![A-Za-z])(?:summers|winters) (?:of )?((?:19|20)\d{2})\s*(?:,|and|&|-|–|to)\s*((?:19|20)\d{2})(?!\d)/i.exec(text);
+  if (summers && summers[2]! >= summers[1]!) {
+    const [before, after] = [text.slice(0, summers.index), text.slice(summers.index + summers[0].length)];
+    const rest = `${before} ${after}`.replace(/[(（]\s*[)）]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,，|·•–—-]+|[\s,，|·•–—-]+$/g, '');
+    return { start: `${summers[1]}-01`, end: `${summers[2]}-12`, current: false, monthGuessed: true, rest, leads: before.trim() === '', trails: after.trim() === '' };
+  }
+  // 2025年寒假, 2024 暑假: a stretch every student knows, with its months left to check.
+  const holiday = m ? null : /((?:19|20)\d{2})\s*年?\s*(寒假|暑假)(?:期间)?/.exec(text);
+  if (holiday) {
+    const [from, to] = holiday[2] === '寒假' ? ['01', '02'] : ['07', '08'];
+    const rest = `${text.slice(0, holiday.index)} ${text.slice(holiday.index + holiday[0].length)}`.replace(/\s+/g, ' ').trim();
+    return { start: `${holiday[1]}-${from}`, end: `${holiday[1]}-${to}`, current: false, monthGuessed: true, rest, leads: text.slice(0, holiday.index).trim() === '', trails: text.slice(holiday.index + holiday[0].length).trim() === '' };
+  }
   if (!m) return null;
   const start = readPoint(m[1]!, false);
   if (!start) return null;

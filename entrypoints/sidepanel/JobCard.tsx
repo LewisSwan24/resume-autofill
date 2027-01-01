@@ -59,7 +59,8 @@ export function JobCard({ page, profile, resume, records, startOpen, onToast }: 
   if (!job && !mine && earlier.length === 0) return null;
 
   const position = job?.position || mine?.position || '';
-  const where = [mine ? nameOf(mine) : company, job?.city, job?.salary, job?.deadline ? t('job.closes', { date: `${formatDay(job.deadline.date, language)}${job.deadline.time ? ` ${job.deadline.time}` : ''}` }) : '']
+  // With no job title found the company stands in the first line already.
+  const where = [position ? (mine ? nameOf(mine) : company) : '', job?.city, job?.salary, job?.deadline ? t('job.closes', { date: `${formatDay(job.deadline.date, language)}${job.deadline.time ? ` ${job.deadline.time}` : ''}` }) : '']
     .filter(Boolean)
     .join(' · ');
 

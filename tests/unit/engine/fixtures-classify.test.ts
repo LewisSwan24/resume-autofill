@@ -128,7 +128,7 @@ describe('native fixture (en-AU, sample-en)', () => {
   it('classifies the same-origin iframe document on its own', () => {
     mountNativeFrame();
     const scan = scanDocument(document);
-    const plan = planFill(scan.contexts, scan.classifications, resumeOf('sample-en'));
+    const plan = planFill(scan.contexts, scan.classifications, resumeOf('sample-en'), {}, { now: new Date('2026-05-01T00:00:00') });
     const byLabel = Object.fromEntries(scan.contexts.map((c, i) => [c.evidence[0]!.text, scan.classifications[i]!.fieldKey]));
     expect(byLabel).toEqual({ 'Notice period': 'jobIntention.noticePeriod', 'Earliest start date': 'jobIntention.availableFrom' });
     const display = plan.steps.map((s) => (s.intent.kind === 'text' ? s.intent.text : s.intent.kind === 'date' ? s.intent.display : ''));

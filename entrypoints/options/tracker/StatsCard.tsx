@@ -28,13 +28,9 @@ export function StatsCard({ records, goal, onGoal, children }: { children?: Reac
     <section className="raf-analytics-card" aria-label={t('options.tracker.analyticsTitle')}>
       <div className="raf-analytics-header">
         <strong>{t('options.tracker.analyticsTitle')}</strong>
-        <Badge>
-          {t('options.tracker.analyticsSummary', {
-            total: analytics.total,
-            interviewRate: analytics.interviewRate,
-            offerRate: analytics.offerRate,
-          })}
-        </Badge>
+        {analytics.submitted > 0 ? (
+          <Badge>{t('options.tracker.analyticsSummary', { sent: analytics.submitted, interviewRate: analytics.interviewRate, offerRate: analytics.offerRate })}</Badge>
+        ) : null}
       </div>
 
       <svg
@@ -116,7 +112,7 @@ export function StatsCard({ records, goal, onGoal, children }: { children?: Reac
               {analytics.byVariant.map((v) => (
                 <li key={v.variantKey} className="raf-caption">
                   {t('options.tracker.variantRow', {
-                    label: v.label,
+                    label: v.variantKey === 'unattributed' ? t('options.tracker.variantNone') : v.label,
                     apps: v.applications,
                     interviewRate: v.interviewRate,
                     offerRate: v.offerRate,

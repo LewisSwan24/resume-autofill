@@ -19,6 +19,8 @@ beforeEach(async () => {
   profile.activeResumeId = 'sample-en';
   // Leave email empty on active resume so AuditCard reliably displays a jump-to-fix item.
   profile.resumes[1]!.contact.email = '';
+  // No longer the sample, which is shown a card of its own instead.
+  profile.resumes[1]!.basics.familyName = 'Lee';
   await saveProfile(profile);
 });
 

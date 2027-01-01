@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../entrypoints/options/App';
 import { setLanguage } from '../../../src/i18n';
-import { ProfileSchema, ResumeSchema, type Profile } from '../../../src/schema';
+import { createSeedProfile, ProfileSchema, ResumeSchema, type Profile } from '../../../src/schema';
 import { getFile, loadProfile, resetFileStoreForTests, saveProfile, setUiLanguage } from '../../../src/storage';
 
 const DELAY = 20;
@@ -317,7 +317,7 @@ describe('Options page – resume library', () => {
   it('creates, duplicates and activates resumes through the list and its row menu', async () => {
     await renderApp();
     const list = screen.getByRole('region', { name: 'Resumes' });
-    fireEvent.click(within(list).getByRole('radio', { name: 'en-AU' }));
+    fireEvent.click(within(list).getByRole('radio', { name: 'English' }));
     fireEvent.click(within(list).getByRole('button', { name: 'New' }));
     await waitFor(async () => expect((await loadProfile()).resumes).toHaveLength(2), WAIT);
     const created = (await savedResume(1))!;
@@ -336,6 +336,26 @@ describe('Options page – resume library', () => {
     chooseFromRowMenu('New resume', 'Duplicate');
     await waitFor(async () => expect((await loadProfile()).resumes).toHaveLength(3), WAIT);
     expect((await savedResume(2)).title).toBe('New resume (copy)');
+  });
+
+  it('tells a new user that the sample is a sample, and takes the samples away once there is a resume of their own', async () => {
+    const profile = createSeedProfile();
+    await renderApp({ ...profile, settings: { ...profile.settings, uiLanguage: 'en' } });
+    expect(screen.getByText('This is a sample, not your details')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '5-Dimension ATS Resume Audit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete the samples' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start a blank resume' }));
+    await waitFor(async () => expect((await loadProfile()).resumes).toHaveLength(3), WAIT);
+    const own = (await savedResume(2)).id;
+    expect((await loadProfile()).activeResumeId).toBe(own);
+    expect(screen.queryByText('This is a sample, not your details')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete the samples' }));
+    await waitFor(async () => expect((await loadProfile()).resumes.map((r) => r.id)).toEqual([own]), WAIT);
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect((await loadProfile()).resumes).toHaveLength(3), WAIT);
+    expect((await loadProfile()).activeResumeId).toBe(own);
   });
 
   it('row menu: arrow keys move through the items and Esc closes it', async () => {

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_DIMENSION_IDS, auditResume } from '../../../src/audit';
+import { AUDIT_DIMENSION_IDS, auditResume, isWorthAuditing } from '../../../src/audit';
 import { ResumeSchema } from '../../../src/schema';
 
 describe('audit/auditResume', () => {
+  it('has nothing to grade on a resume just started', () => {
+    const at = (over: Record<string, unknown>) => isWorthAuditing(ResumeSchema.parse({ id: 'r', title: 'New', locale: 'zh-CN', ...over }));
+    expect([at({}), at({ basics: { familyName: '周' } }), at({ education: [{ school: '示例大学' }] })]).toEqual([false, false, true]);
+  });
+
   it('flags missing sections with actionable deep-link targets on an empty resume', () => {
     const empty = ResumeSchema.parse({ id: 'empty', title: 'Blank', locale: 'zh-CN' });
     const report = auditResume(empty);

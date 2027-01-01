@@ -19,7 +19,7 @@ Download the file you need from [the latest release](https://github.com/LewisSwa
 1. Unzip `resume-autofill-<version>-chrome.zip`.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the folder.
-4. Replace the two sample resumes with your own, or import a PDF or Word file.
+4. Upload your resume as a PDF or Word file and check what was read, or start from a blank one. The two sample resumes only show how it works.
 5. Open an application page and press the floating button.
 
 To update, export a backup first (profile page > Import / Export > **Export JSON**), unzip the new version into the same folder, replacing its files, and press **Reload** on the extension's card. Removing the extension, or loading a new folder, starts with no resumes.

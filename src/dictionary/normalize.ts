@@ -36,6 +36,9 @@ const REGIONAL_WORDS: [RegExp, string][] = [
   [/行动电话/g, '手机'],
 ];
 
+/** Character by character, so every place in the text stays where it was. */
+export const simplifiedChars = (s: string): string => s.replace(CJK_RUN, (run) => Array.from(run, (c) => TO_SIMPLIFIED.get(c) ?? c).join(''));
+
 export function toSimplified(s: string): string {
   let t = s.replace(CJK_RUN, (run) => Array.from(run, (c) => TO_SIMPLIFIED.get(c) ?? c).join(''));
   for (const [re, word] of REGIONAL_WORDS) t = t.replace(re, word);

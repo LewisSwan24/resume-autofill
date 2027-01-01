@@ -10,7 +10,8 @@ import { registerAllDrivers } from '../../../src/drivers';
 import { scanDocument } from '../../../src/engine/scan';
 import { runFill } from '../../../src/fill/runFill';
 import { readStep, pressNext } from './steps';
-import { createSampleFiles, createSampleProfile } from '../../../src/schema';
+import { createSampleFiles } from '../../../src/schema';
+import { sampleProfileAhead } from '../../shared/sampleAhead';
 import { buildIntent, execIntent, listLabels, locate } from './inpage';
 import { Scrubber, sanitizeStaticHtml } from '../../../src/capture/sanitize';
 import { serializeInPage } from '../../../src/capture/serialize';
@@ -40,7 +41,7 @@ const raf = {
   getDriver,
   executeStep,
   normalizeLabel,
-  samples: createSampleProfile(),
+  samples: sampleProfileAhead(),
   sampleFiles: createSampleFiles(),
   // test conveniences (see inpage.ts)
   locate,

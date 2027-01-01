@@ -1,5 +1,5 @@
 // A newer file put into a resume that is already there. What the file says replaces what was there, and what it does
-// not say stays: identity details, answers, referees, and whatever was typed by hand into an entry the file still has.
+// not say stays: identity details, answers, a referee it leaves out, and whatever was typed by hand into an entry the file still has.
 import { getByPath, setByPath } from '../editor/mutations';
 import { ResumeSchema, type Resume } from '../schema';
 import { isMonthOf } from '../schema/optionalDay';
@@ -76,12 +76,13 @@ function replaced(before: Entry[], file: Entry[], match: Match): Entry[] {
 }
 
 /** What a resume often leaves out for room: entries of the file are put in, and none already there goes. */
-const ADDED: Record<'papers' | 'training' | 'campus' | 'awards' | 'certificates', Match> = {
+const ADDED: Record<'papers' | 'training' | 'campus' | 'awards' | 'certificates' | 'referees', Match> = {
   papers: (old, now) => (sameStart(old.title, now.title) ? 1 : 0),
   training: (old, now) => (sameStart(old.name, now.name) ? 1 + also(old, now, 'startDate') : 0),
   campus: (old, now) => (sameStart(old.organization, now.organization) ? 1 + also(old, now, 'role', 'startDate') : 0),
   awards: (old, now) => (sameStart(old.name, now.name) && (isEmpty(old.date) || isEmpty(now.date) || old.date === now.date) ? 1 : 0),
   certificates: (old, now) => (sameStart(old.name, now.name) ? 1 : 0),
+  referees: (old, now) => (sameStart(old.name, now.name) ? 1 : 0),
 };
 function added(before: Entry[], file: Entry[], match: Match): Entry[] {
   const out = [...before];

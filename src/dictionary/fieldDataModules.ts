@@ -5,17 +5,17 @@ import { s, type FieldSynonym } from './fieldData';
 
 const SPAN_ZH = '起止时间|起止日期|起止年月|时间段';
 const NOT_A_SPAN = '参加|首次|开始|结束|截止|要求|到岗|入职|离职|毕业|入学';
-const START_ZH = '开始时间|开始日期|起始时间|起始日期|开始年月|开始年份|开始月份|起始年份|起始月份';
+const START_ZH = '起始|开始|开始时间|开始日期|起始时间|起始年月|起始日期|开始年月|开始年份|开始月份|起始年份|起始月份';
 const START_EN = 'Start date|Start|From|From date|Date from|Date started|Start month and year|Start year|Start month|Start date year|Start date month';
-const END_ZH = '结束时间|结束日期|终止时间|截止时间|截止日期|结束年月|结束年份|结束月份';
+const END_ZH = '结束|截止|终止|终止年月|截止年月|终止日期|结束时间|结束日期|终止时间|截止时间|截止日期|结束年月|结束年份|结束月份';
 const END_EN = 'End date|End|To|To date|Date to|Date finished|Finish date|End month and year|End year|End month|End date year|End date month';
 
 export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   // ------------------------------------------------------------ education
   'education.school': s(
-    '学校|学校或大学|大学或学校|就读的学校|毕业的学校|学校名称|学校中文名称|院校中文名称|毕业院校|毕业学校|院校|院校名称|就读学校|就读院校|大学|学校全称|所在学校|本科院校|本科学校|本科毕业院校|硕士院校|硕士学校|硕士毕业院校|研究生院校|研究生毕业院校|博士院校|博士学校|大专院校|第一学历院校|第一学历毕业院校|高中学校|高中名称',
+    '学校|学校或大学|大学或学校|就读的学校|毕业的学校|学校名称|学校中文名称|院校中文名称|毕业院校|毕业学校|院校|院校名称|就读学校|就读院校|大学|学校全称|所在学校|本科院校|本科学校|最高学历学校|最高学历院校|最高学历毕业院校|本科毕业院校|硕士院校|硕士学校|硕士毕业院校|研究生院校|研究生毕业院校|博士院校|博士学校|大专院校|第一学历院校|第一学历毕业院校|高中学校|高中名称',
     'University you attend|University you are attending|Institution|Institution name|School|School name|University|University name|College|College/University|School/University|Name of institution|Educational institution|Name of school|Institution attended|Undergraduate university|Undergraduate institution|Postgraduate university|Postgraduate institution|Bachelor\'s university|Master\'s university',
-    '英文|中学|地址|城市|国家|所在地|english|high school|address|city|location|country|faculty|department|院系|编号|number|email|e-mail|phone|邮箱|电话',
+    '英文|中学|交换|交流|辅修|访学|双学位|exchange|地址|城市|国家|所在地|english|high school|address|city|location|country|faculty|department|院系|编号|number|email|e-mail|phone|邮箱|电话',
   ),
   'education.schoolEn': s(
     '学校英文名|学校英文名称|学校英文全称|院校英文全称|院校英文名称|学校名称(英文)|英文学校名称|毕业院校英文名',
@@ -60,7 +60,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'education.degree': s(
     '学历|学位|学历/学位|最高学历|最高学位|学历层次|学历学位|学历水平|受教育程度|教育程度|文化程度|毕业学历',
     'Degree|Degree level|Degree type|Qualification|Qualification level|Level of education|Education level|Highest level of education|Highest level of tertiary education|Highest qualification|Highest degree|Highest degree obtained|Highest qualification obtained|Level of study|Type of degree|Degree/qualification',
-    '编号|证书|证号|授予|论文|number|certificate|专业|major|name of degree',
+    '编号|证书|证号|授予|论文|其他|其它|number|certificate|专业|major|name of degree|other|additional',
   ),
   // Asked on each schooling card: is this one the highest?
   'education.isHighest': s(
@@ -73,13 +73,14 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Study mode|Mode of study|Study type|Study load|Education type|Attendance|Attendance mode|Enrolment type|Full-time/part-time study',
   ),
   'education.major': s(
-    '专业|专业名称|所学专业|就读专业|主修专业|专业方向|学习专业|毕业专业|本科专业|硕士专业|研究生专业|博士专业|大专专业|第一学历专业',
+    '专业|专业名称|所学专业|就读专业|主修专业|专业方向|学习专业|毕业专业|本科专业|硕士专业|研究生专业|博士专业|大专专业|第一学历专业|最高学历专业',
     'Major|Field of study|Area of study|Course|Course name|Course title|Degree name|Name of degree|Name of course|Program|Programme|Program name|Specialisation|Specialization|Degree program|Study area|Discipline|Subject|Main subject|Course of study|Field of study/major',
-    '报考|拟报|排名|辅修|课程|绩点|成绩|ranking|rank|minor|courses|coursework|gpa|score|second',
+    '报考|拟报|排名|辅修|课程|绩点|成绩|ranking|rank|minor|courses|coursework|gpa|score|second|start|end date|commence|mm/|yyyy|length|duration|failed|failures|repeated',
   ),
   'education.minor': s(
     '辅修专业|辅修|第二专业|双学位专业|双专业|辅修方向',
     'Minor|Minor subject|Minor in|Second major|Secondary major|Double major',
+    'second degree|第二学位|gpa|grade|mark|credit|成绩|绩点|学校|院校',
   ),
   'education.department': s(
     '学院|院系|所在院系|院系名称|系|学院名称|所在学院|系别|专业院系',
@@ -88,13 +89,13 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'education.startDate': s(
     `${START_ZH}|入学时间|入学日期|入学年月|就读开始时间`,
-    `${START_EN}|Enrolment date|Year commenced|Date commenced|Commencement date|Admission date`,
+    `${START_EN}|Enrolment date|Year commenced|Date commenced|Commencement date|Admission date|Course start|Course start date|Program start date|Programme start date`,
   ),
   'education.endDate': s(
     `${END_ZH}|毕业时间|毕业日期|毕业年月|预计毕业时间|预计毕业日期|离校时间|毕业年份|毕业月份|本科毕业时间|硕士毕业时间|研究生毕业时间|博士毕业时间|第一学历毕业时间|毕业(预定)时间|毕业(预计)时间|毕业预定时间|预定毕业时间|毕业(预计)日期`,
     `${END_EN}|Graduation date|Expected graduation date|Date of graduation|Year completed|Completion date|Date completed|Expected completion date|Graduation year|Year of graduation|Graduation month|Year of completion|Date completed or expected completion|Completion or expected completion date|Actual or expected completion date|Date completed or expected`,
     // "Years completed" counts them.
-    'years completed|years attended|number of years',
+    'years completed|years attended|number of years|highest year|year level',
   ),
   'education.current': s(
     '至今|在读|是否在读|是否在校|目前在读|尚未毕业|仍在就读',
@@ -116,15 +117,15 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '绩点满分|满分|总分|绩点制|绩点制度|成绩满分|GPA满分|满分值|绩点总分',
     'GPA scale|GPA out of|Maximum GPA|Grading scale|GPA total|Out of|Max GPA|Scale|GPA maximum',
     // "GPA (out of 7)" asks for the grade.
-    'out of 1|out of 4|out of 5|out of 7|out of 9',
+    'out of 1|out of 4|out of 5|out of 7|out of 9|高考|考试|中考|初试|复试|笔试|面试|四级|六级|雅思|托福|exam|test',
   ),
   'education.rankTotal': s(
     '专业总人数|专业人数|年级总人数|年级人数|班级总人数|班级人数|排名总人数|总人数|参与排名人数',
     'Class size|Cohort size|Number of students in class|Total students in cohort|Total number of students',
-    '公司|单位|团队|部门|家庭|下属|company|team|department|employees',
+    '公司|单位|团队|部门|家庭|下属|排名/|名次/|company|team|department|employees',
   ),
   'education.ranking': s(
-    '专业排名|成绩排名|排名|年级排名|班级排名|综合排名|绩点排名|排名百分比|排名比例|综合测评排名|排名名次|名次|本科排名|硕士排名|本科专业排名|硕士专业排名|专业排名百分比|成绩排名百分比',
+    '专业排名|成绩排名|排名/总人数|名次/总人数|专业排名/总人数|班级排名/总人数|年级排名/总人数|排名|年级排名|班级排名|综合排名|绩点排名|排名百分比|排名比例|综合测评排名|排名名次|名次|本科排名|硕士排名|本科专业排名|硕士专业排名|专业排名百分比|成绩排名百分比',
     'Class rank|Rank|Ranking|Academic ranking|Class ranking|Rank in class|Percentile|Academic rank',
     // QS排名 is the school's place in the world, not the applicant's in the class.
     'qs|世界|全球|软科|大学排名|院校排名|学校排名|the排名|university ranking|school ranking|world',
@@ -132,10 +133,12 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'education.courses': s(
     '主修课程|相关课程|核心课程|专业课程|主要课程|课程|所修课程|课程设置|专业核心课程|修读课程',
     'Relevant coursework|Relevant courses|Coursework|Courses|Key subjects|Major courses|Core courses|Subjects studied|Main subjects',
+    '培训|擅长|可授|所授|教授|开设|training|short course|taught|teach',
   ),
   'education.thesis': s(
     '毕业论文|论文题目|毕业设计|论文|毕业论文题目|论文名称|研究课题',
     'Thesis|Thesis title|Dissertation|Dissertation title|Research topic|Research title|Capstone|Final year project|Honours thesis',
+    'supervisor|advisor|adviser|mark|date|journal|导师|教师|时间|日期|期刊|成绩|字数',
   ),
   'education.researchArea': s(
     '研究方向|研究领域|科研方向|学习及科研方向|学习与研究方向|主攻方向|培养方向|主要研究方向',
@@ -154,34 +157,35 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'education.honors': s(
     '在校荣誉|荣誉奖励|在校获奖|在校奖励|奖学金|获得荣誉|荣誉|校内荣誉|在校期间荣誉|在校表现',
     'Academic honours|Honours|Honors|Scholarships|Academic awards|Academic achievements|Awards and honours|Academic scholarship|Distinctions|Prizes',
+    'average|mark|gpa|平均|均分|amount|value|金额',
   ),
 
   // ------------------------------------------------------------ work / internship
   'work.kind': s(
     '经历类型|经历性质|工作类型|工作性质|工作经历类型|实习还是工作|经历分类',
-    'Experience type|Type of experience|Work experience type|Experience category|Internship or employment',
+    'Experience type|Type of experience|Work experience type|Employment type|Type of employment|Experience category|Internship or employment',
   ),
   'work.company': s(
-    '公司|公司名称|单位|单位名称|工作单位|就职单位|任职公司|所在公司|实习单位|实践单位|实习公司|雇主|用人单位|企业名称|公司全称|机构|机构名称|最近一份工作公司|最近一份工作单位|最近工作单位|最近就职公司|最近任职公司|最近一家公司',
-    'Company|Company name|Current company|Employer|Employer name|Organisation|Organization|Organisation name|Name of organisation|Business name|Workplace|Previous employer|Current employer|Most recent employer',
+    '上一家公司|上段公司|上一段公司|上一家单位|上家公司|上家单位|上份公司|上一份公司|上份工作单位|上一份工作单位|上一工作单位|前公司|前一家公司|原单位|原公司|原工作单位|曾任职单位|曾任职公司|曾就职单位|曾就职公司|曾工作单位|原任职单位|原就职单位|公司|公司名称|单位|单位名称|工作单位|就职单位|任职公司|所在公司|实习单位|实践单位|实习公司|雇主|用人单位|企业名称|公司全称|机构|机构名称|最近一份工作公司|最近一份工作单位|最近工作单位|最近就职公司|最近任职公司|最近一家公司|现工作单位|现单位|现任职单位|目前工作单位|当前工作单位|目前单位|现就职单位|现任职公司|目前就职公司',
+    'Company|Company name|Current company|Employer|Employer name|Organisation|Organization|Organisation name|Name of organisation|Name of employer|Name of school/employer|School/employer|Business name|Workplace|Previous employer|Current employer|Most recent employer|Present employer|Present company|Last employer|Last company|Previous company|Latest employer|Former employer',
     // 培训机构 runs a course, it employs no one.
-    '报考|应聘|意向|期望|申报|投递|拟|成员|家属|亲属|配偶|地址|电话|邮箱|行业|规模|城市|网站|性质|培训|applying|applied|address|phone|email|industry|size|city|website|location|type|training',
+    '报考|应聘|意向|期望|申报|投递|拟|成员|家属|亲属|配偶|地址|电话|邮箱|行业|规模|城市|网站|性质|培训|applying|applied|address|phone|email|industry|size|city|website|location|type|training|abn|acn|ein|tax|税号|注册号|信用代码|经纪|经济人|保险公司|物业|快递',
   ),
   'work.position': s(
-    '职位|现任职位|现任职务|职位名称|岗位|岗位名称|职务|担任职务|任职岗位|工作职位|工作岗位|实习岗位|实践岗位|实习职位|最近一份工作职位|最近一份工作岗位|最近任职岗位|最近职位',
-    'Job title|Position|Position title|Role|Job role|Title|Role title|Designation|Position held|Your role|Job position|Current title|Current job title|Current position|Current role|Current or most recent job title|Most recent job title|Most recent position|Most recent role',
-    '应聘|申请|期望|意向|报考|志愿|类型|applying|applied|desired|preferred|expected|type',
+    '上一家职位|上一家职务|上段职位|上一段职位|上一家岗位|上家职位|上家公司职位|上份职位|上份工作岗位|上一份工作职位|上一份工作职务|上一份工作岗位|前一家职位|原职务|原职位|原岗位|曾任职务|曾任职位|曾任岗位|职位|现任职位|现任职务|职位名称|岗位|岗位名称|职务|担任职务|任职岗位|工作职位|工作岗位|实习岗位|实践岗位|实习职位|最近一份工作职位|最近一份工作岗位|最近任职岗位|最近职位|现任岗位|现职位|现职务|现岗位|目前职位|目前职务|目前岗位',
+    'Job title|Position|Position title|Role|Job role|Title|Role title|Designation|Position held|Post held|Your role|Job position|Current title|Current job title|Current position|Current role|Current or most recent job title|Most recent job title|Most recent position|Most recent role',
+    '应聘|申请|期望|意向|报考|志愿|类型|applying|applied|desired|preferred|expected|type|wanted|sought',
   ),
   'work.department': s(
     '部门|所在部门|实习部门|实践部门|任职部门|工作部门|部门名称|团队|所属部门',
     'Department|Team|Division|Business unit|Department/team|Function',
-    '亲属|亲戚|家属|推荐人|内推|联系人|期望|意向|应聘|relative|referr|preferred|applying',
+    '主管部门|招聘|报考|亲属|亲戚|家属|推荐人|内推|联系人|期望|意向|应聘|relative|referr|preferred|applying',
   ),
   'work.city': s(
     '工作城市|工作地点|工作地|就职城市|公司所在地|公司所在城市|公司地点|实习城市|实习地点|城市|所在地|所在地点|公司所在地点',
     'Work location|Job location|Company location|Employer location|Location|Work city|Place of work|City',
     // Where the applicant wants to work, not where they did.
-    '期望|希望|意向|志愿|理想|preferred|desired|preference|would like',
+    '期望|希望|意向|志愿|理想|接受|preferred|desired|preference|would like',
   ),
   'work.companyIndustry': s(
     '所属行业|公司行业|公司所属行业|单位行业|所在行业|行业类别|行业|企业行业|从事行业',
@@ -206,7 +210,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Number of direct reports|Direct reports|Number of people managed|Number of employees supervised|Team size|How many people did you manage',
   ),
   'work.salary': s(
-    '税前月薪|月薪|薪资|薪酬|工资|离职薪资|离职前薪资|离职月薪|税前薪资|薪资水平|税前年薪|年薪|该岗位薪资',
+    '上家公司薪资|上家公司工资|上家薪资|上份工作薪资|上一份工作薪资|上一家公司薪资|原单位薪资|原公司薪资|税前月薪|月薪|薪资|薪酬|工资|离职薪资|离职前薪资|离职月薪|税前薪资|薪资水平|税前年薪|年薪|该岗位薪资',
     'Salary|Final salary|Ending salary|Leaving salary|Base salary|Salary in this role|Final pay',
     '期望|目前|当前|起薪|expected|desired|current|starting',
   ),
@@ -228,7 +232,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'May we contact this employer|May we contact|May we contact them|Can we contact this employer|May we contact your supervisor|May we contact your previous supervisor|Permission to contact',
   ),
   'work.companyAndPosition': s(
-    '工作单位及职务|现工作单位及职务|工作单位及职位|现工作单位及职位|单位及职务|单位及职位|工作单位及岗位|工作单位和职务|工作单位、职务|现任职单位及职务|公司及职位|公司及岗位',
+    '工作单位及职务|现工作单位及职务|工作单位及职位|现工作单位及职位|单位及职务|单位及职位|工作单位及岗位|工作单位和职务|工作单位、职务|现任职单位及职务|公司及职位|公司及岗位|单位及部门|工作单位及部门|单位/部门|公司及部门|公司/部门|单位和部门|所在单位及部门',
     'Current role and company|Current position and company|Current job title and company|Current title and company|Current role and employer|Role and company|Employer and position|Company and position|Company and title|Current employer and position|Employer and job title',
     '成员|家属|亲属|配偶|父|母|报考|应聘',
   ),
@@ -238,13 +242,13 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '意向|期望|可以|最早|最快',
   ),
   'work.period': s(
-    `${SPAN_ZH}|在职时间|实践时间|实践起止时间|工作时间|工作起止时间|任职时间|任职起止时间|实习时间|实习起止时间`,
-    'Dates of employment|Employment dates|Employment period|Period of employment|Dates employed',
+    `${SPAN_ZH}|上份工作时间|上一份工作时间|上家公司工作时间|上一家公司工作时间|上家在职时间|上一家在职时间|在职时间|实践时间|实践起止时间|工作时间|工作起止时间|任职时间|任职起止时间|实习时间|实习起止时间`,
+    'Dates of employment|Employment dates|Employment period|Period of employment|Dates employed|Dates|Dates (from - to)|Dates from and to',
     NOT_A_SPAN,
   ),
   'education.period': s(
     `${SPAN_ZH}|在校时间|就读时间|在读时间|学习时间|学习起止时间|教育时间`,
-    'Dates of attendance|Dates attended|Study period|Period of study',
+    'Dates of attendance|Dates attended|Study period|Period of study|Dates|Dates (from - to)|Years attended',
     NOT_A_SPAN,
   ),
   'projects.period': s(
@@ -259,12 +263,12 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'work.startDate': s(
     `${START_ZH}|入职时间|入职日期|开始工作时间|工作开始时间|实习开始时间`,
-    `${START_EN}|Employment start date|Job start date|Date commenced`,
-    '可入职|可到岗|预计|期望|最早|最快|earliest|available|preferred|desired',
+    `${START_EN}|Employment start date|Job start date|Date commenced|When did you start|When did you start there|When did you start this job`,
+    '可入职|可到岗|预计|期望|最早|最快|社保|公积金|合同|试用|earliest|available|preferred|desired',
   ),
   'work.endDate': s(
     `${END_ZH}|离职时间|离职日期|工作结束时间|实习结束时间`,
-    `${END_EN}|Employment end date|Date left|Leaving date`,
+    `${END_EN}|Employment end date|Date left|Leaving date|When did you leave|When did you finish there|When did you leave this job`,
   ),
   'work.current': s(
     '至今|是否在职|是否仍在职|目前在职|我目前在此工作|至今在职|目前仍在职',
@@ -334,6 +338,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'works.title': s(
     '作品名称|作品标题|作品名|作品题目|名称|标题',
     'Title|Work title|Piece title|Sample title|Name of work|Portfolio piece title',
+    '报告|论文|文章|report|paper|article',
   ),
   'works.link': s(
     '作品链接|作品地址|作品网址|作品URL|链接|网址',
@@ -445,7 +450,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'awards.date': s(
     '获奖时间|获奖日期|获奖年月|颁发时间|颁奖时间|授予时间|时间',
     'Award date|Date awarded|Date received|Date of award|Year awarded|Year received|Date',
-    '高考|考试|起止|在职|在校|在读|入职|离职',
+    '高考|考试|起止|在职|在校|在读|入职|离职|处分',
   ),
   'awards.level': s(
     '奖项级别|获奖级别|奖励级别|奖项等级|荣誉级别|级别|获奖等级|奖励等级|荣誉等级',
@@ -471,12 +476,12 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '语种|语言|外语语种|语言种类|外语|语言名称|语言类型|外语类型|外语种类|语言技能|掌握语言|掌握的语言|语言类别|外语类别',
     'Language|Language name|Foreign language|Language spoken',
     // Another language than the first is not answered by the first.
-    '其他|其它|面试|笔试|页面|编程|程序|开发|计算机|other|additional|programming|coding|computer|等级|水平|证书|成绩|level|proficiency|certificate|score|test',
+    '其他|其它|面试|笔试|页面|编程|程序|开发|计算机|other|additional|programming|coding|computer|等级|水平|证书|成绩|level|proficiency|certificate|score|test|家庭语言|家庭使用|在家|at home|home language',
   ),
   'languages.proficiency': s(
     '精通程度|熟练程度|掌握程度|语言水平|语言能力|外语水平|掌握情况|水平|熟练度|语言熟练度|外语能力|语言能力等级|外语能力等级|能力等级',
     'Proficiency|Language proficiency|Proficiency level|Fluency|Level|Language level|Skill level',
-    '证书|考试|成绩|听说|读写|certificate|test|exam|score|speaking|listening|reading|writing',
+    '证书|考试|成绩|听说|读写|粤语|方言|闽南|客家|cantonese|certificate|test|exam|score|speaking|listening|reading|writing',
   ),
   // Asked apart from the overall level; the overall level answers them when the applicant gave none.
   'languages.listeningSpeaking': s(
@@ -490,7 +495,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '听说|口语|speaking|listening|spoken|oral',
   ),
   'languages.certificate': s(
-    '英语水平等级|英语等级|外语等级|语言等级|语言证书|外语证书|英语证书|等级证书|语言考试|语言考试类型|英语考试|考试类型|英语水平考试|英语四六级|四六级|所获证书|已获证书|获得证书',
+    '英语水平等级|英语等级|外语等级|语言等级|语言证书|外语证书|英语证书|等级证书|语言考试|语言考试类型|英语考试|考试类型|英语水平考试|英语四六级|四六级|证书|所获证书|已获证书|获得证书',
     'Language certificate|English level|Language test|English test|English test type|Test type|Language qualification|Language exam|English proficiency test|Test taken',
   ),
   'languages.score': s(
@@ -503,11 +508,12 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     '证书名称|证书|证书名|资格证书|资格证书名称|技能证书|职业资格|资格证|所获证书|证书/资质',
     'Certificate|Certificate name|Certification|Certification name|Licence|License|Licence/certification|Name of certificate',
     // A named certificate is asked for by itself: the first one on the resume need not be it.
-    '编号|日期|颁发|机构|语言|急救|无犯罪|健康证|number|date|issu|language|first aid|rsa|rcg|forklift|police|children|white card|driver|security licen',
+    '编号|日期|颁发|机构|语言|职称|急救|无犯罪|健康证|number|date|issu|language|first aid|rsa|rcg|forklift|police|children|white card|driver|security licen',
   ),
   'certificates.date': s(
     '获得时间|获证时间|获得日期|取得时间|取得日期|发证日期|发证时间|颁发日期|证书获得时间|证书日期',
     'Date obtained|Date issued|Issue date|Date achieved|Date earned|Date of issue|Year obtained|Date',
+    '职称|学位|学历|毕业|签证|护照|visa|passport|degree|police',
   ),
   'certificates.issuer': s(
     '发证机构|颁发机构|发证单位|颁发单位|认证机构|发证机关|证书颁发机构',
@@ -516,7 +522,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'certificates.number': s(
     '证书编号|证书号|证书号码|编号|证件编号|资格证书编号|证书序号',
     'Certificate number|Certificate no|Certificate ID|Credential ID|Licence number|License number|Registration number|Credential number',
-    '毕业|学位|学历|党员|学员|学生|员工|会员|驾|身份|护照|准考|driver|passport|student|employee|member|medicare|vehicle',
+    '毕业|学位|学历|党员|学员|学生|员工|会员|驾|身份|护照|准考|执业|教师|普通话|driver|passport|student|employee|member|medicare|vehicle',
   ),
 
   'certificates.expiryDate': s(
@@ -607,7 +613,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'emergencyContact.name': s(
     '紧急联系人|紧急联系人姓名|紧急联络人|应急联系人|紧急联系人名称|联系人|联系人姓名|联络人姓名|姓名',
     'Emergency contact|Emergency contact name|Emergency contact person|Name of emergency contact|Contact name|Next of kin|Next of kin name|Name',
-    '邮箱|地址|学院|学校|院系|公司|单位|企业|hr|email|e-mail|address|school|faculty|company|是否|whether|is this',
+    '第二|备用|second|alternat|邮箱|地址|学院|学校|院系|公司|单位|企业|hr|email|e-mail|address|school|faculty|company|是否|whether|is this',
   ),
   'emergencyContact.nameAndPhone': s(
     '紧急联系人及电话|紧急联系人及联系方式|紧急联系人及联系电话|紧急联系人姓名及电话|紧急联系人姓名及联系方式|紧急联系人/电话|紧急联系人和电话|紧急联系人及手机号',
@@ -622,6 +628,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'emergencyContact.phone': s(
     '紧急联系人电话|紧急联系人手机|紧急联系电话|紧急联系方式|联系人电话|联系人手机|应急联系电话|电话|联系电话',
     'Emergency contact phone|Emergency contact number|Emergency phone|Emergency contact mobile|Next of kin phone|Phone|Phone number|Mobile',
+    '第二|备用|second|alternat|work phone|office|单位电话|办公',
   ),
 
   'emergencyContact.email': s(
@@ -637,7 +644,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   'referees.name': s(
     '推荐人|推荐人姓名|证明人|证明人姓名|担保人|推荐人名称|姓名',
     'Referee|Referee name|Reference name|Name of referee|Reference|Referee full name|Name',
-    'company|organisation|organization|employer|title|position|occupation|relationship|公司|单位|职位|职务|关系|工号|编号|内推|referral|employee id|staff id|number',
+    'company|organisation|organization|employer|title|position|occupation|relationship|公司|单位|职位|职务|关系|工号|编号|内推|referral|job reference|vacancy|reference number|ref no|employee id|staff id|number|two|three|2|3|两名|两位|details|letter|推荐信',
   ),
   'referees.title': s(
     '推荐人职位|推荐人职务|证明人职位|证明人职务|职位|职务',
@@ -645,7 +652,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'referees.company': s(
     '推荐人公司|推荐人单位|证明人单位|证明人公司|公司|单位|所在公司',
-    'Referee company|Reference company|Reference employer|Reference organisation|Reference organization|Referee organisation|Referee employer|Company|Organisation|Employer',
+    'Referee company|Reference company|Reference employer|Reference organisation|Reference organization|Referee organisation|Referee employer|Referee institution|Reference institution|Company|Organisation|Employer|Institution',
   ),
   'referees.email': s(
     '推荐人邮箱|推荐人邮件|证明人邮箱|邮箱|电子邮箱',

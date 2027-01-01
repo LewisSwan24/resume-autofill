@@ -16,7 +16,8 @@ What it does
 • Fill browser: open a job link, tap Fill, read the report, and undo if you don't like it. A field it is not sure about is left empty for you to check; it never touches captchas or consent boxes.
 • Long-answer drafts: for a cover letter or a self-introduction it drafts from your own template, and fills it in only after you have read and edited it.
 • Resume keyboard: a system keyboard that types your resume where a browser can't reach, such as mini programs. It never goes online.
-• Application tracker: status and deadlines for each application, with reminders from the phone itself.
+• Application tracker: status, deadlines, tests and interviews for each application, with reminders from the phone itself. Paste an invitation to read its date and place, and compare offers.
+• Letters and practice: a cover letter, follow-up e-mails and an interview sheet, made from your own resume for you to edit. The app sends nothing by itself.
 • Resume import: read a PDF or Word resume on the phone, and check each value before it is saved.
 • Two languages: keep a Chinese and an English resume as a pair.
 • Sync with your computer: sync directly with the Chrome extension on your local network, or move an encrypted file.

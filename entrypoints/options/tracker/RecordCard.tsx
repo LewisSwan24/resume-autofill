@@ -20,7 +20,7 @@ import {
   APPLICATION_STATUSES,
   JOB_TEXT_MAX,
   TAGS_MAX,
-  agendaOf,
+  nextOf,
   statusWith,
   wallClock,
   withTask,
@@ -79,7 +79,7 @@ export function RecordCard({ record: rec, all, open, onToggle, onPatch, onDelete
   const [messageOpen, setMessageOpen] = useState(false);
   const [interviewOpen, setInterviewOpen] = useState(false);
   const language = useLanguage();
-  const next = agendaOf([rec])[0];
+  const next = nextOf(rec);
   const bodyId = `raf-app-${rec.id}`;
   const job = rec.job ?? { text: '', city: '', salary: '', savedAt: 0 };
   const setJob = (change: Partial<typeof job>) => {

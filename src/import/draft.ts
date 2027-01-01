@@ -4,7 +4,7 @@ import type { Draft, DraftField } from './parse';
 
 type Bag = Record<string, unknown>;
 
-const LIST_MODULES = new Set(['education', 'work', 'projects', 'skills', 'languages', 'tests', 'papers', 'training', 'campus', 'awards', 'certificates']);
+const LIST_MODULES = new Set(['education', 'work', 'projects', 'skills', 'languages', 'tests', 'papers', 'training', 'campus', 'awards', 'certificates', 'referees']);
 const BOOLEAN_FIELDS = new Set(['current']);
 const NUMBER_FIELDS = new Set(['salaryMin', 'salaryMax', 'height', 'weight', 'teamSize']);
 /** Kept as a list, read and shown as one line: 产品经理、产品运营. */
@@ -56,9 +56,18 @@ function withoutHoles(bag: Bag): Bag {
   return out;
 }
 
+/** The code that goes with the language. Someone who lives elsewhere, and whose number was not read, gets none. */
+function codeWithNone(draft: Draft): string {
+  if (draft.locale !== 'en-AU') return '+86';
+  const country = draft.fields.find((f) => f.path === 'contact.address.country')?.value ?? '';
+  if (country) return /^australia$/i.test(country.trim()) ? '+61' : '';
+  // No number and no country: nothing says Australia but the language.
+  return draft.fields.some((f) => f.path === 'contact.phone') ? '+61' : '';
+}
+
 /** What the applicant would lose without being told: a value the schema refuses, as typed. */
 export function refusedPaths(draft: Draft, identity: { id: string; title: string }): string[] {
-  const contact = { phoneCountryCode: draft.locale === 'en-AU' ? '+61' : '+86' };
+  const contact = { phoneCountryCode: codeWithNone(draft) };
   const base: Bag = { contact, id: identity.id, title: identity.title, locale: draft.locale, createdAt: 0, updatedAt: 0 };
   const filled = keptFields(draft).filter((x) => x.value.trim());
   const accepted = new Set(acceptable(filled, base));
@@ -68,7 +77,7 @@ export function refusedPaths(draft: Draft, identity: { id: string; title: string
 export function draftToResume(draft: Draft, identity: { id: string; title: string; now?: number }): Resume {
   const now = identity.now ?? Date.now();
   // A phone with no code in the file takes the one that goes with the language, as a new resume does by hand.
-  const contact = { phoneCountryCode: draft.locale === 'en-AU' ? '+61' : '+86' };
+  const contact = { phoneCountryCode: codeWithNone(draft) };
   const base: Bag = { contact, id: identity.id, title: identity.title, locale: draft.locale, createdAt: now, updatedAt: now };
   const bag: Bag = structuredClone(base);
   for (const f of acceptable(keptFields(draft).filter((x) => x.value.trim()), base)) put(bag, f.path, f.value.trim());

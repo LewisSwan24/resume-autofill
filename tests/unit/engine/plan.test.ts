@@ -46,7 +46,7 @@ describe('planFill on a small zh form', () => {
     expect(stepOf(p, '姓名')).toMatchObject({ fieldKey: 'basics.fullName', source: 'basics.familyName+givenName' });
     expect(stepOf(p, '姓名')!.intent).toEqual({ kind: 'text', text: '林知远' });
     expect(stepOf(p, '出生年月')!.intent).toMatchObject({ kind: 'date', display: '2002-03', year: 2002, month: 3 });
-    expect(stepOf(p, '公司名称')).toMatchObject({ fieldKey: 'work.company', source: 'work[0].company', section: 'internship' });
+    expect(stepOf(p, '公司名称')).toMatchObject({ fieldKey: 'work.company', source: 'work[1].company', section: 'internship' });
   });
 
   it('resolves choices with matchOption against the page options', () => {
@@ -556,8 +556,8 @@ describe('a supervisor is asked only on a school card', () => {
   });
 
   it("the school card takes the supervisor only from its own school", () => {
-    expect(at(plan(form, withSupervisorAt(zh.education[0]!.school)), 'ed').step?.intent).toEqual({ kind: 'text', text: '示例导师' });
-    expect(at(plan(form, withSupervisorAt(zh.education[1]!.school)), 'ed').step).toBeUndefined();
+    expect(at(plan(form, withSupervisorAt(zh.education[1]!.school)), 'ed').step?.intent).toEqual({ kind: 'text', text: '示例导师' });
+    expect(at(plan(form, withSupervisorAt(zh.education[0]!.school)), 'ed').step).toBeUndefined();
   });
 });
 

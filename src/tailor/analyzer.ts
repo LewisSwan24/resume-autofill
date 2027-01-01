@@ -34,6 +34,7 @@ function resumeSearchText(resume: Resume): string {
     ...resume.projects.map((p) => `${p.name} ${p.role} ${p.description}`),
     ...resume.education.map((e) => `${e.major} ${e.courses} ${e.thesis}`),
     ...resume.certificates.map((c) => c.name),
+    ...resume.languages.map((l) => [l.language, l.certificate, ...l.tests.map((x) => (x.test ?? '').replace(/^cet(?=\d)/i, 'CET-'))].join(' ')),
     ...resume.training.map((x) => `${x.name} ${x.certificate} ${x.description}`),
     ...resume.papers.map((p) => `${p.title} ${p.description}`),
     ...resume.customAnswers.map((a) => `${a.question} ${a.answer}`),

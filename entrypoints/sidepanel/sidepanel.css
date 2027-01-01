@@ -414,6 +414,7 @@ select {
   font-weight: var(--raf-font-weight-strong);
 }
 .raf-help {
+  margin: 0;
   color: var(--raf-color-text-muted);
   font-size: var(--raf-font-size-sm);
   line-height: var(--raf-line-height-tight);
@@ -592,6 +593,9 @@ select {
   font-weight: var(--raf-font-weight-strong);
 }
 .raf-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raf-space-2);
   margin-top: var(--raf-space-2);
 }
 .raf-notice-danger {

@@ -41,6 +41,8 @@ interface Style {
   line: number;
   accent: string;
   template: ResumeTemplateId;
+  /** Between a name and what follows it. */
+  between: string;
 }
 
 const run = (st: Style, text: string, more: { bold?: boolean; color?: string; scale?: number } = {}) =>
@@ -78,7 +80,7 @@ function sectionBlocks(st: Style, s: DocSection, width: number): Block[] {
         ...(e.link ? [line(st, [run(st, e.link, { color: GREY, scale: 0.94 })])] : []),
         ...(e.bullets.length === 1 ? [line(st, [run(st, e.bullets[0]!)])] : e.bullets.map((b) => bullet(st, b))),
       ];
-      const who = [run(st, e.title || '—', { bold: true }), ...(e.sub ? [run(st, `   ${e.sub}`)] : [])];
+      const who = [run(st, e.title || '—', { bold: true }), ...(e.sub ? [run(st, `${st.between}${e.sub}`)] : [])];
       if (st.template === 'dates_left') {
         const dates = 1900;
         out.push(
@@ -110,7 +112,7 @@ function sectionBlocks(st: Style, s: DocSection, width: number): Block[] {
 export async function renderResumeDocx(resume: Resume, look: ResumeTemplateId | ResumeLayout, photo?: ResumePhoto | null): Promise<Uint8Array> {
   const layout = typeof look === 'string' ? defaultLayout(look) : look;
   const doc = buildDoc(resume, layout);
-  const st: Style = { size: SIZE[layout.size], after: AFTER[layout.spacing], line: LINE[layout.spacing], accent: accentOf(layout), template: layout.template };
+  const st: Style = { size: SIZE[layout.size], after: AFTER[layout.spacing], line: LINE[layout.spacing], accent: accentOf(layout), template: layout.template, between: doc.zh ? '   ' : ' | ' };
   const banner = layout.template === 'banner';
   const centre = layout.template === 'au_grad';
   const onBanner = banner ? 'FFFFFF' : undefined;

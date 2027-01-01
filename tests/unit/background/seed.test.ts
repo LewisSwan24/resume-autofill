@@ -21,6 +21,11 @@ describe('dataUrlToBlob', () => {
 });
 
 describe('seedSamplesIfEmpty', () => {
+  it('starts someone who reads English with the English sample', async () => {
+    await seedSamplesIfEmpty('en-US');
+    expect((await loadProfile()).activeResumeId).toBe('sample-en');
+  });
+
   it('seeds the sample profile and every sample file under the ids the profile references', async () => {
     expect(await seedSamplesIfEmpty()).toBe(true);
 

@@ -84,9 +84,9 @@ export function englishText(resume: Resume, asked: string): { raw: string; sourc
 }
 
 /** 其他语言: each one beside English and the language the resume is written in, with how well. */
-export function otherLanguages(resume: Resume): { raw: string; source: string } | null {
+export function otherLanguages(resume: Resume, all = false): { raw: string; source: string } | null {
   const zh = resume.locale === 'zh-CN';
-  const rows = resume.languages.map((l, index) => ({ l, index, code: languageOf(l) })).filter((r) => r.l.language.trim() && r.code !== 'en' && !(zh && r.code === 'zh'));
+  const rows = resume.languages.map((l, index) => ({ l, index, code: languageOf(l) })).filter((r) => r.l.language.trim() && (all || (r.code !== 'en' && !(zh && r.code === 'zh'))));
   if (rows.length === 0) return null;
   const lines = rows.map(({ l }) => {
     const level = [word('proficiency', l.proficiency, zh), languageLine({ ...l, language: '' })].filter(Boolean).join(zh ? '，' : ', ');

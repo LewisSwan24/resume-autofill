@@ -50,8 +50,8 @@ describe('mobile SyncSheet & TemplateExportSheet', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Passphrase (min 8 chars)'), { target: { value: 'mobile-pass-123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Export encrypted .raf' }));
+    fireEvent.change(screen.getByLabelText('Password (at least 8 characters)'), { target: { value: 'mobile-pass-123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Export encrypted .raf file' }));
 
     await waitFor(() => expect(saveDocument).toHaveBeenCalledTimes(1), { timeout: 6000 });
     expect(exportedName).toBe('resume-autofill-full.raf');

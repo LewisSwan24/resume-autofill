@@ -158,7 +158,7 @@ describe('Home: resume in use', () => {
   it('with no resume: offers new Chinese, new English and import', async () => {
     await renderHome({ profile: profileOf([]) });
     expect(screen.getByText('还没有简历')).toBeTruthy();
-    expect(screen.getByText('先建一份，或者导入电脑上导出的文件。')).toBeTruthy();
+    expect(screen.getByText('从 PDF 或 Word 导入最快，也可以新建一份。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '新建中文简历' }));
     expect(callbacks.onStartResume).toHaveBeenLastCalledWith('zh-CN');
     fireEvent.click(screen.getByRole('button', { name: '新建英文简历' }));

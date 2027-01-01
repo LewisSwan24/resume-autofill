@@ -60,6 +60,21 @@ describe('runFillRequest', () => {
     expect(toRuntime).toHaveBeenCalledWith(expect.objectContaining({ type: 'report:updated', tabId: 7, report: stored }));
   });
 
+  it('says in the report when what it filled in is still the sample', async () => {
+    const run = async (edit: (p: ReturnType<typeof createSampleProfile>) => void) => {
+      const profile = createSampleProfile();
+      edit(profile);
+      await saveProfile(profile);
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockResolvedValue(undefined as never);
+      await runFillRequest(5, { sendNeeds, sendFill: async () => report('https://f/0', [row('c1', 'filled')]), listFrameIds: async () => [0] });
+      return (await loadReport(5))?.sample;
+    };
+    expect(await run(() => undefined)).toBe(true);
+    // The name is one's own, and the e-mail address still is not.
+    expect(await run((p) => Object.assign(p.resumes[0]!.basics, { familyName: '许', givenName: '知夏' }))).toBe(true);
+    expect(await run((p) => (Object.assign(p.resumes[0]!.basics, { familyName: '许', givenName: '知夏' }), Object.assign(p.resumes[0]!.contact, { email: 'x@example.com' })))).toBeUndefined();
+  });
+
   it('skips frames without a content script and still reports the others', async () => {
     await seedSamplesIfEmpty();
     const sendFill = async (_t: number, frameId: number) => {

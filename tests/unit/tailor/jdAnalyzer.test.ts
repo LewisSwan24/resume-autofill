@@ -8,6 +8,13 @@ import {
 } from '../../../src/tailor';
 
 describe('Offline JD match analyzer & Fact Guard rewriter', () => {
+  it('finds an English test among the languages, and takes no wage for a skill', () => {
+    const zh = createSampleProfile().resumes[0]!;
+    const { matchedKeywords, missingKeywords } = analyzeResumeAgainstJd(zh, '后端开发\n任职要求：\n熟悉 Python，有 Kubernetes 经验\n通过英语六级\n薪资 15k-25k·14薪');
+    expect(matchedKeywords).toEqual(expect.arrayContaining(['Python', '英语六级']));
+    expect(missingKeywords).toEqual(['Kubernetes']);
+  });
+
   it('computes offline JD keyword score, missing keywords, and variant recommendations', () => {
     const sample = createSampleProfile();
     const resume = sample.resumes[1]!; // EN sample resume (backend + data analysis)

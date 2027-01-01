@@ -359,6 +359,19 @@ export function SummaryCard({
           </div>
         )}
 
+        {summary?.sample && (
+          <div className="raf-notice raf-notice--danger" role="alert" data-testid="raf-sample">
+            <Icon name="exclamation-triangle" />
+            <p className="raf-notice__text">
+              <span className="raf-notice__title">{t('sample.filled.title')}</span>
+              {t('sample.filled.text')}
+            </p>
+            <div className="raf-notice__actions">
+              <Button onClick={onOpenOptions}>{t('common.fillProfile')}</Button>
+            </div>
+          </div>
+        )}
+
         {summary && summary.groups.length === 0 && (
           <div className="raf-notice" role="status" data-testid="raf-alldone">
             <span className="raf-notice__icon" style={{ color: TONE_COLOR_VAR.success }}>

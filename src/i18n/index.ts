@@ -48,11 +48,21 @@ function interpolate(template: string, params?: MessageParams): string {
   });
 }
 
+/** "1 dates", "1 rows have": the English texts are written for many, and one of something reads otherwise. */
+const NOT_MANY = /^(?:this|is|was|has|as|its|across|plus|always|previous)$/;
+const singular = (word: string): string =>
+  NOT_MANY.test(word) ? word : /[^aeiou]ies$/.test(word) ? word.replace(/ies$/, 'y') : /(?:x|ch|sh|ss)es$/.test(word) ? word.slice(0, -2) : /[^s]s$/.test(word) ? word.slice(0, -1) : word;
+const VERBS: Readonly<Record<string, string>> = { are: 'is', were: 'was', have: 'has' };
+const forOne = (template: string): string =>
+  template
+    .replace(/\bThere are \{n\}/g, 'There is {n}')
+    .replace(/\{n\} ((?:more|other|upcoming) )?([a-z]+)( (?:are|were|have)\b)?/g, (_all, more: string | undefined, word: string, verb: string | undefined) => `{n} ${more ?? ''}${singular(word)}${verb ? ` ${VERBS[verb.trim()]!}` : ''}`);
+
 /** Translate `key` into `language` (default: the current language). Unknown keys return the key itself. */
 export function translate(language: Language, key: MessageKey | (string & {}), params?: MessageParams): string {
   const dict: Readonly<Record<string, string>> = DICTIONARIES[language];
   const template = dict[key] ?? (DICTIONARIES.en as Readonly<Record<string, string>>)[key] ?? key;
-  return interpolate(template, params);
+  return interpolate(language === 'en' && params && String(params.n) === '1' ? forOne(template) : template, params);
 }
 
 export function t(key: MessageKey | (string & {}), params?: MessageParams): string {

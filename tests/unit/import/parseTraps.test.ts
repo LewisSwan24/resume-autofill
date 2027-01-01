@@ -51,7 +51,8 @@ describe('what the whole file does not get to say', () => {
 
   it.each(['References', 'Professional References', 'Character References', 'Referee 1', 'Referee', 'Emergency Contacts', '紧急联系人', '推荐人'])('nothing under %s is the applicant’s', (heading) => {
     const d = parseResume(lines('Mia Harper', 'Experience', 'Acme Pty Ltd 2019-01 - 2021-02', heading, 'Alex Doe', 'alex.doe@example.com', '0400 111 222'));
-    expect(JSON.stringify(d.fields)).not.toMatch(/alex|0400111222/i);
+    // A referee is kept, as a referee.
+    expect(JSON.stringify(d.fields.filter((f) => !f.path.startsWith('referees.')))).not.toMatch(/alex|0400 ?111 ?222/i);
   });
 
   it('an email further down is one to check', () => {

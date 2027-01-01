@@ -22,6 +22,8 @@ import { FILL_THRESHOLD, REVIEW_THRESHOLD } from './classify';
 import { schoolingAt } from './schoolingOptions';
 import type { Classification, FieldContext, FieldKey, FieldReport, SectionKey } from './types';
 import { languageOf } from './languageAsked';
+import { matchSection } from '../dictionary/sections';
+import { isPresentJob, isPriorJob, isPriorSchooling, isStreetNumber, levelAsked, sectionLevel, type LevelAsked } from './whichOne';
 import { classYearOf, entryCount, everyEnglishTest, resolveValue, toIntent } from './values';
 
 export type { FillStep };
@@ -69,12 +71,12 @@ const shortLabel = (text: string | undefined): string | undefined =>
  * supervisor, who away from a card is someone else's.
  */
 export const askedOnItsOwn = (ctx: FieldContext, cls: Classification): boolean =>
-  cls.section === 'education' && !ctx.group && !ctx.sectionRoot && !!cls.fieldKey?.startsWith('education.') && cls.fieldKey !== 'education.supervisor';
+  cls.section === 'education' && !ctx.group && (!ctx.sectionRoot || (matchSection(ctx.sectionTitle ?? '') === null && !sectionLevel(ctx.sectionTitle) && !isPriorSchooling(ctx.sectionTitle))) && !!cls.fieldKey?.startsWith('education.') && cls.fieldKey !== 'education.supervisor';
 
 export function baseReport(ctx: FieldContext, cls: Classification, locale: Resume['locale']): FieldReport {
   return {
     fieldId: ctx.control.id,
-    label: shortLabel(ctx.evidence[0]?.text) ?? UNNAMED_REQUIRED[locale],
+    label: shortLabel(ctx.evidence[0]?.shown ?? ctx.evidence[0]?.text) ?? UNNAMED_REQUIRED[locale],
     fieldKey: cls.fieldKey,
     section: cls.section,
     outcome: 'unmatched',
@@ -114,6 +116,14 @@ export function planFill(
   let once: ReadonlySet<string> | undefined;
   const asking = contexts.map((c, i) => ({ key: classifications[i]?.fieldKey ?? null, // An answer such as "Australian citizen" says the country as well as the question would.
     label: [c.evidence[0]?.text ?? '', ...(c.control.options ?? []).slice(0, 20).map((o) => o.label)].join(' ') }));
+  const highestCard = aboutTheHighest(contexts, classifications);
+  const jobCards = classifications.some((c, i) => c.fieldKey?.startsWith('work.') && contexts[i]!.group);
+  /** "Previous jobs" after "Current or most recent job". */
+  const priorJob = (ctx: FieldContext): boolean =>
+    isPriorJob(ctx.sectionTitle) && (contexts.some((c, i) => isPresentJob(c.sectionTitle) && !!classifications[i]?.fieldKey?.startsWith('work.')) || classifications.some((c, i) => /^work\.(?:company|position)/.test(c.fieldKey ?? '') && c.confidence >= FILL_THRESHOLD && contexts[i]!.sectionTitle !== ctx.sectionTitle && !isPriorJob(contexts[i]!.sectionTitle)));
+  /** "Prior tertiary study" after "Your degree". On a form with no other part for schooling it is simply the last one. */
+  const priorCard = (ctx: FieldContext): boolean =>
+    isPriorSchooling(ctx.sectionTitle) && [null, 'highest'].includes(levelAsked(ctx.evidence[0]?.text ?? '')) && classifications.some((c, i) => contexts[i]!.levelAbove !== 'high_school' && /^education\.(?:school|major|degree|schoolAndMajor)$/.test(c.fieldKey ?? '') && c.confidence >= FILL_THRESHOLD && !isPriorSchooling(contexts[i]!.sectionTitle) && [null, 'highest'].includes(sectionLevel(contexts[i]!.sectionTitle)));
   /** Worked out only when there is an answer to give. */
   const onlyOnes = (): ReadonlySet<string> =>
     (once ??= resume.customAnswers.length === 0 ? new Set() : oneOfAKind(contexts.flatMap((c, i) => (c.evidence.length > 0 && classifications[i] ? [baseReport(c, classifications[i], resume.locale).label] : []))));
@@ -122,6 +132,8 @@ export function planFill(
     const cls = classifications[i];
     if (!cls) return;
     const report = baseReport(ctx, cls, resume.locale);
+    /** The label as the rules read it; the report shows it as the page has it. */
+    const said = shortLabel(ctx.evidence[0]?.text) ?? report.label;
 
     // Nothing to call it by and nothing to fill it from. If it is required the user still has to hear about it.
     if (ctx.evidence.length === 0 && !ctx.required) return;
@@ -226,17 +238,29 @@ export function planFill(
       return;
     }
 
+    // 主要业绩 in a part of its own, on a form with a card for each job: about all of them, and not the first.
+    if (cls.fieldKey === 'work.description' && !ctx.group && jobCards && /业绩|成就|achievement/i.test(report.label)) {
+      reports.push({ ...report, outcome: 'no_data' });
+      return;
+    }
+
     const askedAs = askedWithUnit(askedInFull(ctx, report.label), cls.fieldKey, ctx);
     const resolved =
       cls.fieldKey === 'contact.inNamedCountry'
         ? inNamedCountry(ctx, resume)
-        : resolveValue(meantBy(cls.fieldKey, report.label, classifications), resume, entryIndex, askedOnItsOwn(ctx, cls) ? 'other' : cls.section, {
+        : resolveValue(meantBy(cls.fieldKey, said, classifications), resume, entryIndex, askedOnItsOwn(ctx, cls) ? 'other' : cls.section, {
             hasInternshipSection,
             askedAs,
             ...rightsNear(asking, i),
             ...(ctx.sectionNote ? { sectionNote: ctx.sectionNote } : {}),
             ...(ctx.sectionTitle ? { sectionTitle: ctx.sectionTitle } : {}),
             ...(opts.now ? { now: opts.now } : {}),
+            ...(ctx.group ? { oneOfMany: true } : {}),
+            ...(cls.fieldKey.startsWith('work.') ? { oneJob: !ctx.group && (!jobCards || /current|most recent|present|现|目前|当前|最近/i.test(ctx.sectionTitle ?? '')), priorJob: priorJob(ctx) || (ctx.jobBefore ?? false) } : {}),
+            ...(cls.fieldKey === 'languages.proficiency' && !ctx.group && (ctx.control.kind === 'textarea' || ctx.control.kind === 'text') && !/英语|english/i.test(report.label) && !classifications.some((c) => c.fieldKey === 'languages.language') ? { wholeAnswer: true } : {}),
+            ...(cls.fieldKey === 'contact.addressStreet' && contexts.some((c) => c.sectionRoot === ctx.sectionRoot && isStreetNumber(c.evidence[0]?.text)) ? { streetNumberApart: true } : {}),
+            ...(cls.fieldKey.startsWith('education.') && ctx.levelAbove ? { levelAbove: ctx.levelAbove } : {}),
+            ...(cls.section === 'education' ? { highestCard: highestCard(ctx), priorCard: priorCard(ctx) } : {}),
             ...classYearFor(askedInFull(ctx, report.label), opts.pageTitle),
             ...(opts.sensitiveFields ? { sensitiveFields: opts.sensitiveFields } : {}),
           });
@@ -244,7 +268,7 @@ export function planFill(
       reports.push({ ...report, outcome: 'no_data' });
       return;
     }
-    const skills = cls.fieldKey === 'skills.name' ? everySkill(ctx, cls, opts.page ?? classifications, resume, report.label) : null;
+    const skills = cls.fieldKey === 'skills.name' ? everySkill(ctx, cls, opts.page ?? classifications, resume, said) : null;
     if (skills) {
       skillsInOneBox = true;
       steps.push({
@@ -272,7 +296,7 @@ export function planFill(
     });
     if (intent?.kind === 'multi' && cls.fieldKey === 'languages.certificate') {
       // An English level that takes several answers gets every English test held, each ticked on its own.
-      const every = everyEnglishTest(resume, report.label, ctx.sectionNote ?? '');
+      const every = everyEnglishTest(resume, said, ctx.sectionNote ?? '');
       if (every) {
         steps.push({
           fieldId: ctx.control.id,
@@ -287,6 +311,11 @@ export function planFill(
       }
       // Any other list of tests: which of them to tick is for the applicant, shown the resume's own answer.
       reports.push({ ...report, outcome: 'needs_review', value: intent.display, source: resolved.source });
+      return;
+    }
+    if (intent && cls.fieldKey === 'jobIntention.availableFrom' && resolved.source === cls.fieldKey && isPast(resume.jobIntention.availableFrom, localDay(opts.now ?? new Date()))) {
+      // Saved months ago, and that day has gone by: nobody can start then.
+      reports.push({ ...report, outcome: 'needs_review', value: resume.jobIntention.availableFrom, source: resolved.source });
       return;
     }
     if (!intent && def.type === 'period' && ctx.control.kind === 'date') {
@@ -319,7 +348,35 @@ export function planFill(
 const meantBy = (key: FieldKey, label: string, page: readonly Classification[]): FieldKey =>
   key === 'basics.givenName' && /^\s*(?:\d{1,2}\s*[.、．)）]\s*)?(?:请问)?(?:(?:您|你)的)?(?:中文名|名字|中文名字)(?:是什么)?\s*[:：*＊?？]*\s*$/.test(label) && !page.some((c) => c.fieldKey === 'basics.familyName') ? 'basics.fullName' : key;
 
+/**
+ * 最高学历, 毕业院校 and 专业 on the only schooling card ask about one schooling, the highest. On one of several cards
+ * the same words are about the entry that card is for.
+ */
+function aboutTheHighest(contexts: FieldContext[], classifications: Classification[]): (ctx: FieldContext) => boolean | undefined {
+  const part = (c: FieldContext) => c.group?.key ?? `|${c.sectionTitle ?? ''}`;
+  const cards = new Map<string, Set<number>>();
+  const says = new Set<string>();
+  contexts.forEach((c, i) => {
+    if (classifications[i]?.section !== 'education') return;
+    if (!cards.has(part(c))) cards.set(part(c), new Set());
+    cards.get(part(c))!.add(c.group?.index ?? 0);
+    if (classifications[i]?.fieldKey === 'education.degree' && levelAsked(c.evidence[0]?.text ?? '') === 'highest') says.add(part(c));
+  });
+  const withSchool = new Set(contexts.flatMap((c, i) => (classifications[i]?.fieldKey === 'education.school' ? [part(c)] : [])));
+  // Rows of 实习/项目, whose part of the form nothing here knows, are no cards of schools.
+  const manyCards = [...cards].some(([p, c]) => c.size > 1 && withSchool.has(p));
+  return (ctx) => {
+    // One card and no way to add another: the highest schooling, whichever way round the resume lists them. The same goes
+    // for 研究方向 below a table of schools, on no row of it.
+    if (!ctx.group && !(manyCards && withSchool.has(part(ctx)))) return true;
+    if ((cards.get(part(ctx))?.size ?? 0) > 1) return false;
+    return says.has(part(ctx)) ? true : undefined;
+  };
+}
+
 const localDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** 2026-07-01, or 2026-07 once that month is over. */
+const isPast = (day: string, today: string): boolean => /^\d{4}-\d{2}/.test(day) && day < today.slice(0, day.length);
 
 /** The class the question or the page names (2026届), for 应届/往届. */
 function rightsNear(asking: { key: string | null; label: string }[], i: number): { rightsNear?: string } {

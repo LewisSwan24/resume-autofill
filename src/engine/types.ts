@@ -1,4 +1,5 @@
 // Core engine types shared by discover / evidence / classify / plan / drivers / fill.
+import type { LevelAsked } from './whichOne';
 import type { FieldKey, SectionKey } from '../schema/fieldKeys';
 
 export type { FieldKey, SectionKey };
@@ -79,7 +80,10 @@ export const EVIDENCE_WEIGHTS: Record<EvidenceSource, number> = {
 
 export interface Evidence {
   source: EvidenceSource;
+  /** What the rules read. Traditional characters are read as simplified ones, which the rules are written in. */
   text: string;
+  /** What the page says, where that is not `text`. */
+  shown?: string;
   weight: number;
 }
 
@@ -99,6 +103,13 @@ export interface FieldContext {
   sectionRoot: Element | null;
   /** Repeated card ("第 N 段经历"). */
   group: FieldGroup | null;
+  /** The schooling a box above this one names, where this one names none. */
+  levelAbove?: LevelAsked;
+  /** "Previous employer" after "Current employer", and the boxes that follow it. */
+  /** 'ended' when no job but that one is asked for: the last that has come to an end. */
+  jobBefore?: true | 'ended';
+  /** The boxes after "Have you worked in retail before?": about a job of that kind, which the last one may not be. */
+  jobOfAKind?: true;
   required: boolean;
 }
 
@@ -203,6 +214,8 @@ export interface FillReport {
   entries?: EntryProgress[];
   /** Where the time went (absent in reports from older builds). */
   timing?: FillTiming;
+  /** The resume it was filled from is still the sample. */
+  sample?: true;
 }
 
 export interface FillFilter {

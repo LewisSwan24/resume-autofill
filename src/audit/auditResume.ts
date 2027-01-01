@@ -314,6 +314,10 @@ function auditSkillsAndQaReadiness(resume: Resume): AuditDimensionReport {
   return { id: 'skillsAndQaReadiness', score, weight: 0.15, status: statusOf(score), findings };
 }
 
+/** A resume just started has nothing to grade: a D for an empty page tells nobody anything. A tailored copy always has. */
+export const isWorthAuditing = (resume: Resume): boolean =>
+  !!resume.variantOf || resume.education.length + resume.work.length + resume.projects.length + resume.campus.length > 0;
+
 /** Execute a deterministic 5-dimension ATS & readability health audit on a resume. */
 export function auditResume(resume: Resume): ResumeAuditReport {
   const dimensions: AuditDimensionReport[] = [

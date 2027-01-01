@@ -34,6 +34,8 @@ export interface StaleApplicationItem {
 }
 
 export interface TrackerAnalytics {
+  /** How many got as far as being sent. */
+  submitted: number;
   total: number;
   funnel: FunnelStageMetric[];
   byVariant: VariantConversionStat[];
@@ -134,6 +136,7 @@ export function computeTrackerAnalytics(
 
   return {
     total,
+    submitted: reachedSubmitted,
     funnel,
     byVariant,
     staleRecords,

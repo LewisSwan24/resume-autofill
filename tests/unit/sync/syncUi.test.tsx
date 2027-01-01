@@ -45,10 +45,10 @@ describe('extension SyncPanel', () => {
     await putFile({ id: 'a', name: 'a.pdf', type: 'application/pdf', blob: new Blob([enc('file-a')]) });
     await putFile({ id: 'b', name: 'b.png', type: 'image/png', blob: new Blob([enc('file-b')]) });
     render(<SyncPanel profile={createSampleProfile()} onApplyProfile={async () => undefined} />);
-    fireEvent.click(screen.getByLabelText(/delta mode/));
+    fireEvent.click(screen.getByLabelText(/the other device lacks/));
     expect(screen.queryByRole('button', { name: 'Use current local hashes' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy my file fingerprints' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the list of files I have' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = String(writeText.mock.calls[0]![0]).split('\n').sort();
     expect(copied).toEqual([await sha256Hex(enc('file-a')), await sha256Hex(enc('file-b'))].sort());
@@ -58,25 +58,25 @@ describe('extension SyncPanel', () => {
     const createObjectURL = vi.fn(() => 'blob:x');
     Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
     render(<SyncPanel profile={createSampleProfile()} onApplyProfile={async () => undefined} />);
-    fireEvent.click(screen.getByLabelText(/delta mode/));
-    fireEvent.change(screen.getByLabelText(/receiver already has/), { target: { value: `${'a'.repeat(64)}\ndeadbeef` } });
-    fireEvent.change(screen.getByLabelText(/Encryption passphrase/), { target: { value: PASS } });
-    fireEvent.click(screen.getByRole('button', { name: 'Export encrypted .raf' }));
-    expect(await screen.findByText(/Not a SHA-256 fingerprint: deadbeef/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/the other device lacks/));
+    fireEvent.change(screen.getByLabelText(/Files the other device has/), { target: { value: `${'a'.repeat(64)}\ndeadbeef` } });
+    fireEvent.change(screen.getByLabelText(/Password \(at least/), { target: { value: PASS } });
+    fireEvent.click(screen.getByRole('button', { name: 'Export encrypted .raf file' }));
+    expect(await screen.findByText(/Not a code from the list: deadbeef/)).toBeTruthy();
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
   async function importAndMerge(onApplyProfile: () => Promise<void>) {
     await putFile({ id: 'local-orphan', name: 'old.pdf', type: 'application/pdf', blob: new Blob([enc('old')]) });
     render(<SyncPanel profile={createSampleProfile()} onApplyProfile={onApplyProfile} />);
-    fireEvent.change(screen.getByLabelText('Import .raf / encrypted'), {
+    fireEvent.change(screen.getByLabelText('Open a file you received'), {
       target: { files: [new File([await incomingFullArchive()], 'x.raf')] },
     });
-    await screen.findByText('Unlock encrypted sync package', undefined, { timeout: 5000 });
-    const passInputs = screen.getAllByLabelText(/Encryption passphrase/);
+    await screen.findByText('Open the encrypted file', undefined, { timeout: 5000 });
+    const passInputs = screen.getAllByLabelText(/Password \(at least/);
     fireEvent.change(passInputs[passInputs.length - 1]!, { target: { value: PASS } });
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
-    await screen.findByRole('region', { name: 'Sync merge preview' }, { timeout: 5000 });
+    await screen.findByRole('region', { name: 'What is in the file' }, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: 'Merge selected' }));
   }
 
@@ -117,7 +117,7 @@ describe('mobile SyncSheet', () => {
     const files = createMemoryFileStore();
     await files.put({ name: 'cv.pdf', type: 'application/pdf', bytes: enc('phone-cv') });
     renderSheet({ files });
-    fireEvent.click(screen.getByRole('button', { name: 'Copy my file fingerprints' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the list of files I have' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('')));
     expect(writeText.mock.calls[0]![0]).toBe(await sha256Hex(enc('phone-cv')));
   });
@@ -132,14 +132,14 @@ describe('mobile SyncSheet', () => {
         throw new Error('disk full');
       },
     });
-    fireEvent.change(screen.getByLabelText('Import .raf / encrypted'), {
+    fireEvent.change(screen.getByLabelText('Open a file you received'), {
       target: { files: [new File([await incomingFullArchive()], 'x.raf')] },
     });
-    await screen.findByRole('button', { name: 'Unlock archive' }, { timeout: 5000 });
-    const passInputs = screen.getAllByLabelText('Passphrase (min 8 chars)');
+    await screen.findByRole('button', { name: 'Open the encrypted file' }, { timeout: 5000 });
+    const passInputs = screen.getAllByLabelText('Password (at least 8 characters)');
     fireEvent.change(passInputs[passInputs.length - 1]!, { target: { value: PASS } });
-    fireEvent.click(screen.getByRole('button', { name: 'Unlock archive' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Smart merge (by timestamp)' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the encrypted file' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge (keep the newer)' }, { timeout: 5000 }));
     expect(await screen.findByText(/could not be saved.*disk full/, undefined, { timeout: 5000 })).toBeTruthy();
     expect(await files.list()).toContain(orphan.id);
   });

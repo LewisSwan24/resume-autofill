@@ -1,4 +1,5 @@
 // Word to lines, with a table row read as one line. The markup is only ever parsed, never put in a page.
+import { findDateRange } from '../parse/dates';
 import { MAX_FILE_BYTES, type ExtractResult, type TextLine } from './types';
 
 export type DocxToHtml = (input: { arrayBuffer: ArrayBuffer }) => Promise<{ value: string }>;
@@ -66,6 +67,13 @@ function pieces(el: Element): string[] {
   return (clone.textContent ?? '').split('\n').map(squash).filter(Boolean);
 }
 
+/** Dates in a cell of their own, and beside them an entry of several lines. */
+const datesFirst = (row: Element): boolean => {
+  if (row.children.length !== 2) return false;
+  const dates = findDateRange(pieces(row.children[0]!).join(' '));
+  return !!dates && !dates.rest.trim() && pieces(row.children[1]!).length > 1;
+};
+
 const isLayoutTable = (table: Element): boolean => {
   const rows = Array.from(table.querySelectorAll(':scope > tbody > tr, :scope > tr'));
   if (rows.length === 0 || rows.length > 3) return false;
@@ -86,7 +94,7 @@ export function linesOfHtml(html: string): TextLine[] {
     for (const el of Array.from(parent.children)) {
       if (el.tagName === 'TABLE') {
         const rows = Array.from(el.querySelectorAll(':scope > tbody > tr, :scope > tr'));
-        if (isLayoutTable(el)) {
+        if (!rows.some(datesFirst) && isLayoutTable(el)) {
           const maxCols = Math.max(0, ...rows.map((r) => r.children.length));
           for (let col = 0; col < maxCols; col++) {
             for (const row of rows) {
@@ -97,6 +105,17 @@ export function linesOfHtml(html: string): TextLine[] {
           continue;
         }
         for (const row of rows) {
+          // A box around the name and the contact lines: each line is one of its own.
+          if (row.children.length === 1) {
+            for (const text of pieces(row.children[0]!)) out.push(line([text]));
+            continue;
+          }
+          if (datesFirst(row)) {
+            const [first, ...rest] = pieces(row.children[1]!);
+            const dates = pieces(row.children[0]!).join(' ');
+            out.push({ ...line([dates, first!]), labelled: true }, ...rest.map((text) => line([text])));
+            continue;
+          }
           const cells = Array.from(row.children).map((c) => pieces(c).join(' ')).filter(Boolean);
           if (cells.length > 0) out.push(line(cells));
         }

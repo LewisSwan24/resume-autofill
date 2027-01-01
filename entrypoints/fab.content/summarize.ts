@@ -64,6 +64,8 @@ export interface FillSummary {
   entries: EntrySummary[];
   /** First no_data field in page order that names a resume field: where "Add them to your profile" jumps. A path, never a value. */
   firstMissing?: { fieldKey: string; source?: string };
+  /** What is on the page now is the sample's, and not the applicant's. */
+  sample?: true;
 }
 
 const GROUP_OF: Record<SummaryOutcome, SummaryGroupId> = {
@@ -108,6 +110,7 @@ export function summarize(report: FillReport): FillSummary {
     list.push(itemOf(f));
   }
   summary.groups = GROUP_ORDER.flatMap((id) => (rows.has(id) ? [{ id, items: rows.get(id)! }] : []));
+  if (report.sample && summary.filled > 0) summary.sample = true;
   summary.entries = countEntries(report.entries ?? [], report.fields);
   return summary;
 }

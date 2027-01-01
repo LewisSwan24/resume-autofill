@@ -15,7 +15,8 @@ export interface AfterAccept {
 
 /** Null until an offer is marked as taken, and when nothing else is open. */
 export function afterAccept(records: readonly ApplicationRecord[]): AfterAccept | null {
-  const accepted = records.filter((r) => r.offer?.accepted && !hasEnded(r)).sort((a, b) => b.offer!.updatedAt - a.offer!.updatedAt)[0];
+  // Marked as closed once the offer is taken: it is still the one that was taken.
+  const accepted = records.filter((r) => r.offer?.accepted && r.outcome !== 'rejected' && r.outcome !== 'withdrawn').sort((a, b) => b.offer!.updatedAt - a.offer!.updatedAt)[0];
   if (!accepted) return null;
   const rank = { decline: 0, withdraw: 1 } as const;
   const others = records

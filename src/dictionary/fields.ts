@@ -23,8 +23,32 @@ export function allSynonyms(key: FieldKey): string[] {
   return e ? [...e.zh, ...e.en] : [];
 }
 
+/** What may stand around "years of experience" while it still means all the years someone has worked. */
+const ANY_WORK = new Set(
+  ('a about and any approximately are at career current do employment experience experienced full full-time have how in industry is job long many much number of ' +
+    'overall please post professional qualified relevant required since start state time the total what will work worked working year years you your yrs').split(' '),
+);
+const ZH_YEARS_OF = /^(.*?)(?:工作|从业|经验|经历)*(?:年限|年数|几年)/;
+const ZH_ANY_WORK = /请问|请|填写|您|你|本人|的|累计|总|共|实际|相关|全职|社会|正式|目前|参加|已|有|多少|工作|从业|经验|经历/g;
+
+/** "Years of sales experience", 销售工作年限: the resume counts all the years worked, and those are fewer. */
+function yearsInOneTrade(label: string): boolean {
+  if (hasCjk(label)) {
+    const before = ZH_YEARS_OF.exec(label.normalize('NFKC').replace(/\s+/g, ''))?.[1];
+    return before !== undefined && before.replace(ZH_ANY_WORK, '').replace(/[^\p{Script=Han}a-z]/giu, '') !== '';
+  }
+  return (label.split(/[(（?.:]/)[0]!.toLowerCase().match(/[a-z][a-z-]*/g) ?? []).some((w) => !ANY_WORK.has(w));
+}
+
+/** "Postal address (if different)", 通讯地址（如与现住址不同）: the one address the resume has is not that one. */
+const ANOTHER_ADDRESS = /\bif (?:it is |this is )?(?:different|not the same)|\bdifferent (?:from|to|than)\b|如(?:果)?(?:与|和|跟)?.{0,8}(?:不同|不一致)/i;
+
 /** True when the label contains one of the key's exclusion words, or none of the words it requires. */
 export function isExcluded(key: FieldKey, label: string): boolean {
+  if (key === 'questions.yearsExperience' && yearsInOneTrade(label)) return true;
+  if (key.startsWith('contact.address') && ANOTHER_ADDRESS.test(label)) return true;
+  // One letter apart, and another thing.
+  if ((/country/i.test(key) || !key.startsWith('contact.')) && /\bcounty\b/i.test(label) && !/country/i.test(label)) return true;
   const { exclude: ex, require: req } = FIELD_SYNONYMS[key] ?? {};
   if (!ex?.length && !req?.length) return false;
   const t = normalizeLabel(label);
@@ -33,7 +57,7 @@ export function isExcluded(key: FieldKey, label: string): boolean {
 }
 
 /** A word that names the field only when it stands alone: "Office location" is another question. */
-const TOO_GENERAL_TO_CONTAIN = new Set(['location', 'your location', '所在地', '所在地点', '类型', '类别', 'type', 'category']);
+const TOO_GENERAL_TO_CONTAIN = new Set(['location', 'your location', '所在地', '所在地点', '起始', '开始', '结束', '截止', '终止', '类型', '类别', 'type', 'category']);
 
 /** Synonyms this short are only trustworthy as exact (normalized) matches. */
 export function isExactOnlySynonym(syn: string): boolean {

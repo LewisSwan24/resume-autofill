@@ -30,13 +30,13 @@ export function noteGaps(met: MetGaps, fields: readonly Pick<FieldReport, 'field
 /** Asked on most forms of a kind, the most often first. */
 const OFTEN: Record<'zh' | 'en', readonly string[]> = {
   zh: [
-    'contact.phone', 'contact.email', 'basics.gender', 'basics.birthDate', 'basics.politicalStatus', 'basics.ethnicity', 'basics.nativePlace', 'basics.household', 'basics.currentLocation',
+    'basics.familyName', 'basics.givenName', 'contact.phone', 'contact.email', 'basics.gender', 'basics.birthDate', 'basics.politicalStatus', 'basics.ethnicity', 'basics.nativePlace', 'basics.household', 'basics.currentLocation',
     'jobIntention.positions', 'jobIntention.cities', 'jobIntention.availableFrom', 'jobIntention.acceptAdjustment', 'jobIntention.salaryMin', 'contact.addressCity', 'contact.addressStreet', 'contact.wechat',
     'emergencyContact.name', 'emergencyContact.phone', 'emergencyContact.relationship', 'questions.graduateStatus', 'questions.graduateOnTime', 'questions.internshipDaysPerWeek', 'questions.internshipMonths',
     'questions.relativesAtCompany', 'questions.workedHereBefore', 'questions.employmentState', 'questions.householdType', 'questions.healthStatus', 'misc.selfIntroduction', 'misc.hobbies',
   ],
   en: [
-    'contact.phone', 'contact.email', 'contact.addressStreet', 'contact.addressCity', 'contact.addressProvince', 'contact.postcode', 'workRights.status', 'workRights.requiresSponsorship', 'workRights.hasFullWorkRights',
+    'basics.givenName', 'basics.familyName', 'contact.phone', 'contact.email', 'contact.addressStreet', 'contact.addressCity', 'contact.addressProvince', 'contact.postcode', 'workRights.status', 'workRights.requiresSponsorship', 'workRights.hasFullWorkRights',
     'jobIntention.availableFrom', 'jobIntention.noticePeriod', 'jobIntention.salaryMin', 'jobIntention.howDidYouHear', 'jobIntention.acceptRelocation', 'contact.linkedin', 'basics.salutation',
     'questions.workedHereBefore', 'questions.appliedBefore', 'questions.relativesAtCompany', 'questions.driversLicence', 'questions.yearsExperience', 'questions.canWorkOnsite', 'questions.workArrangement', 'questions.policeCheck',
     'questions.criminalRecord', 'questions.conflictOfInterest', 'misc.selfIntroduction',

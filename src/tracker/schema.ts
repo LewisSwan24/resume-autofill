@@ -245,3 +245,39 @@ export type EndingReason = (typeof ENDING_REASONS)[number];
 export type Letter = z.infer<typeof LetterSchema>;
 export type JobInfo = z.infer<typeof JobInfoSchema>;
 export type ApplicationRecord = z.infer<typeof ApplicationRecordSchema>;
+
+const holderOf = (root: unknown, path: readonly PropertyKey[]): Record<PropertyKey, unknown> | undefined =>
+  path.slice(0, -1).reduce<unknown>((at, key) => (at as Record<PropertyKey, unknown> | undefined)?.[key], root) as Record<PropertyKey, unknown> | undefined;
+
+/**
+ * A record as the schema wants it. One part that does not fit, such as a note a little too long or a day that does not
+ * exist, is shortened or left out by itself: the rest of the application is not lost with it. Null when what makes it
+ * a record is missing, such as its address.
+ */
+export function readRecord(raw: unknown): ApplicationRecord | null {
+  let at = raw;
+  for (let round = 0; round < 6; round++) {
+    const parsed = ApplicationRecordSchema.safeParse(at);
+    if (parsed.success) return parsed.data;
+    if (typeof raw !== 'object' || raw === null) return null;
+    if (at === raw) at = structuredClone(raw);
+    // Later places in a list first, so that taking one out does not move the others.
+    for (const issue of [...parsed.error.issues].reverse()) {
+      const holder = holderOf(at, issue.path);
+      const key = issue.path[issue.path.length - 1];
+      if (!holder || key === undefined) return null;
+      const value = holder[key];
+      if (issue.code === 'too_big' && typeof value === 'string') holder[key] = value.slice(0, Number(issue.maximum)).replace(/[\uD800-\uDBFF]$/, '');
+      else if (issue.code === 'too_big' && Array.isArray(value)) holder[key] = value.slice(0, Number(issue.maximum));
+      else if (Array.isArray(holder)) holder.splice(Number(key), 1);
+      // Something the part cannot do without: the part goes, and the application stays.
+      else if (value === undefined && issue.path.length > 1) {
+        const above = holderOf(at, issue.path.slice(0, -1));
+        const name = issue.path[issue.path.length - 2]!;
+        if (Array.isArray(above)) above.splice(Number(name), 1);
+        else if (above) delete above[name];
+      } else delete holder[key];
+    }
+  }
+  return null;
+}

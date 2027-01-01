@@ -54,6 +54,12 @@ export function shiftDate(date: string, days: number): string {
 
 const stillOpen = (status: ApplicationStatus): boolean => status === 'wish' || status === 'filling';
 
+/** What to say of one application in a line: what comes next, and only then what is over and unanswered. */
+export const nextOf = (record: ApplicationRecord, wall?: string): AgendaItem | undefined => {
+  const items = agendaOf([record], wall);
+  return items.find((i) => !i.past) ?? items[0];
+};
+
 /** When an event is over: an hour after it starts unless it says how long, or the end of its day. */
 function endOf(e: Pick<ApplicationEvent, 'date' | 'time' | 'minutes'>): string {
   if (!e.time) return `${e.date}T23:59`;

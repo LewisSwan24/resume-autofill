@@ -33,6 +33,14 @@ export function certificateAsked(label: string): CertificateAsked | null {
   return null;
 }
 
+/** 执业医师资格证书, "Teaching licence": one paper by its name, which the first one on the resume need not be. */
+export function namesOneCertificate(label: string): boolean {
+  const text = label.normalize('NFKC').replace(/[*:：]+\s*$/, '').trim();
+  const zh = /^(\p{Script=Han}{2,12}?)(?:资格|执业|职业)?(?:证书|证)$/u.exec(text);
+  if (zh) return !GENERAL.test(zh[1]!) && !/^(?:所获|获得|已获|持有|其他|其它|相关|主要|技能|资格|资质|职业|执业|专业|荣誉|语言|外语|从业)/.test(zh[1]!);
+  return /^(?!(?:professional|other|additional|relevant|current|your|training|any|the|an?|type of|name of|occupational|industry|trade|skills?|vocational)\b)[\p{L}&/ -]{3,30} (?:certificate|certification|licen[cs]e)$/iu.test(text);
+}
+
 /** 执业医师资格 and 执业医师 are one thing: the word for the paper itself is left out of the comparison. */
 const core = (name: string): string => name.normalize('NFKC').replace(/\s+/g, '').replace(/资格|执业|职业|证书|证/g, '');
 

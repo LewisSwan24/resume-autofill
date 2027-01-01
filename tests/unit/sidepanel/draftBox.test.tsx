@@ -32,6 +32,7 @@ afterEach(() => {
 async function open(settings: Partial<Settings> = {}) {
   const profile = createSampleProfile();
   profile.activeResumeId = 'sample-en';
+  Object.assign(profile.resumes[1]!.contact, { email: 'jordan@example.com', phone: '0491570006' });
   Object.assign(profile.settings, { uiLanguage: 'en', aiLayerMode: 'bm25_only' }, settings);
   await saveProfile(profile);
   const report: FillReport = {

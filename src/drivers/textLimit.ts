@@ -1,6 +1,6 @@
 // How long an answer a box takes ("500字以内", "0/500", maxlength), and a long answer cut to it where a sentence ends.
 // A page given more than it takes cuts the text in the middle of a word, or refuses the form at the end.
-import { limitInLabel, type LengthLimit } from '../answers/limit';
+import { limitInLabel, plainNumbers, type LengthLimit } from '../answers/limit';
 import type { Control } from '../engine/types';
 
 export type TextLimit = LengthLimit;
@@ -22,7 +22,7 @@ const PATTERNS: readonly [RegExp, TextLimit['unit']][] = [
 const COUNTER = /^\s*(?:已输入\s*)?\d{1,5}\s*[/／]\s*(\d{2,5})\s*(?:个?字符?|characters?|chars?)?\s*$/;
 
 function limitInWords(words: string): TextLimit | null {
-  const text = words.normalize('NFKC');
+  const text = plainNumbers(words.normalize('NFKC'));
   for (const [re, unit] of PATTERNS) {
     const m = re.exec(text);
     const max = Number(m?.[1]);

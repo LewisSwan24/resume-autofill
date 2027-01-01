@@ -12,6 +12,11 @@ export function readAsked(raw: string): Asked[] {
   let lines = raw.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
   // 自我介绍；项目难点；为什么离职: all of them on one line.
   if (lines.length === 1 && /[;；]/.test(lines[0]!)) lines = lines[0]!.split(/\s*[;；]\s*/).filter(Boolean);
+  // "1.TCP和UDP的区别 2.HTTP状态码 3.进程和线程": numbered from one, in order, on one line.
+  if (lines.length === 1) {
+    const cut = lines[0]!.split(/\s+(?=\d{1,2}\s*[.、．)）]\s*(?!\d))/);
+    if (cut.length > 1 && cut.every((c, i) => c.startsWith(String(i + 1)))) lines = cut;
+  }
   const listed = lines.filter((l) => MARK.test(l) || QUESTION.test(l)).length >= 2 || lines.some((l) => ANSWER.test(l));
   const out: Asked[] = [];
   const addNote = (text: string): void => {

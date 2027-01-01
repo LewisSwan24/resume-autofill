@@ -32,8 +32,10 @@ describe('native two-input dateRange control', () => {
     const out = await runFill(document, { resume, files: {} });
     const startVal = (document.getElementById('ed-start') as HTMLInputElement).value;
     const endVal = (document.getElementById('ed-end') as HTMLInputElement).value;
-    expect(startVal).toBe(resume.education[0]!.startDate.slice(0, 7));
-    expect(endVal).toBe((resume.education[0]!.endDate ?? '').slice(0, 7));
+    // Room for one: the latest schooling, as its school and major would be.
+    const latest = resume.education.at(-1)!;
+    expect(startVal).toBe(latest.startDate.slice(0, 7));
+    expect(endVal).toBe((latest.endDate ?? '').slice(0, 7));
     const reportRow = out.report.fields.find((f) => f.fieldKey === 'education.period');
     expect(reportRow?.outcome).toBe('filled');
     expect(reportRow?.observed).toContain(startVal);

@@ -9,7 +9,16 @@ import { TYPED_DRAFTS_KEY, TYPED_DRAFTS_ON_KEY, loadTypedDrafts, removeTypedDraf
 const whenText = (at: number, language: 'zh' | 'en') =>
   new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-AU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(at);
 
-export function TypedDraftsCard({ tabId, url, filled, onToast }: { tabId: number; url: string; filled: boolean; onToast: (text: string) => void }) {
+interface Props {
+  tabId: number;
+  url: string;
+  /** The drafts of this site stand above the report, where they are looked for. The offer to keep them comes after the result. */
+  show: 'drafts' | 'offer';
+  filled: boolean;
+  onToast: (text: string) => void;
+}
+
+export function TypedDraftsCard({ tabId, url, show, filled, onToast }: Props) {
   const t = useT();
   const language = useLanguage();
   const [on, setOn] = useState<boolean | null>(null);
@@ -27,7 +36,7 @@ export function TypedDraftsCard({ tabId, url, filled, onToast }: { tabId: number
     return () => browser.storage.onChanged.removeListener(onChanged);
   }, [read]);
 
-  if (on === null || (!on && !filled)) return null;
+  if (on === null || (!on && !filled) || on !== (show === 'drafts')) return null;
   if (!on) {
     return (
       <section className="raf-overview">

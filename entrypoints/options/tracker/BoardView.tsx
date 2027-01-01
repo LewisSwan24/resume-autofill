@@ -1,7 +1,7 @@
 // The applications as a board, a column per status. A card is dragged across, or moved with its own menu.
 import { useState } from 'react';
 import { useT } from '../../../src/i18n';
-import { APPLICATION_STATUSES, agendaOf, type ApplicationRecord, type ApplicationStatus } from '../../../src/tracker';
+import { APPLICATION_STATUSES, nextOf, type ApplicationRecord, type ApplicationStatus } from '../../../src/tracker';
 import { SelectInput } from '../ui/controls';
 import { AGENDA_KEY, OUTCOME_KEY, STATUS_KEY, dayWord, nameOf } from './labels';
 
@@ -43,7 +43,7 @@ export function BoardView({ records, onMove, onOpen }: Props) {
               {t(STATUS_KEY[status])} <span className="raf-caption">{cards.length}</span>
             </h4>
             {cards.map((r) => {
-              const next = agendaOf([r])[0];
+              const next = nextOf(r);
               return (
                 <article
                   key={r.id}

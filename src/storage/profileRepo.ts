@@ -29,6 +29,7 @@ import {
 } from './vault';
 
 import { forgetSealedApplications, openApplications, resealApplications, sealOpenNotes } from '../tracker/store';
+import { clearFormDraft } from './formDraftRepo';
 import { clearHistory, loadHistory, rememberVersions, resealHistory } from './historyRepo';
 
 export const PROFILE_STORAGE_KEY = 'profile';
@@ -230,6 +231,7 @@ export async function enableProfileVault(passphrase: string, options?: VaultEnab
     await writeProfile(current, rawDek);
     await resealHistory(versions, rawDek);
     await resealApplications(applications, rawDek);
+    await clearFormDraft();
     await browser.storage.local.remove('typedDrafts');
     return getVaultStatus();
   });
@@ -274,6 +276,7 @@ export async function disableProfileVault(passphrase: string): Promise<Profile> 
     await browser.storage.local.set({ [PROFILE_STORAGE_KEY]: current });
     await resealHistory(versions);
     await resealApplications(applications);
+    await clearFormDraft();
     await browser.storage.local.remove(VAULT_META_KEY);
     await lockVault();
     return current;
@@ -290,6 +293,7 @@ export function forgetProfileVault(): Promise<void> {
     await browser.storage.local.remove([PROFILE_STORAGE_KEY, VAULT_META_KEY]);
     await clearHistory();
     await forgetSealedApplications();
+    await clearFormDraft();
     await lockVault();
   });
 }

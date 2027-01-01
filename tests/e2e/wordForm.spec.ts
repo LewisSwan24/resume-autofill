@@ -121,6 +121,42 @@ test('a PDF made to be printed gets the answers where its boxes are', async ({ c
   expect(stamps).toEqual(rows.map((y) => ['Stamp', 203, y - 29, 547, y - 1]));
 });
 
+for (const kind of ['with boxes', 'made to be printed'] as const) {
+  test(`a PDF ${kind}, half filled in, is still there after the page was closed`, async ({ context, serviceWorker, extensionId }) => {
+    await waitForSeed(serviceWorker);
+    const labels = ['Full name', 'Email', 'Phone', 'Reference number'];
+    const flat = kind === 'made to be printed';
+    const rows = labels.map((_, i) => 770 - i * 30);
+    const rules = [...[...rows, 650].map((y): [number, number, number, number] => [40, y, 550, y]), ...[40, 200, 550].map((x): [number, number, number, number] => [x, 650, x, 770])];
+    const words = labels.map((t, i) => ({ t, x: 46, y: 750 - i * 30 }));
+    const buffer = Buffer.from(flat ? pdfForm(words, [], rules) : pdfForm(words, labels.map((_, i) => ({ name: `Text${i}`, x: 200, y: 746 - i * 30 }))));
+    const openTab = async () => {
+      const page = await context.newPage();
+      await page.goto(`chrome-extension://${extensionId}/options.html`);
+      await page.getByRole('tab', { name: /登记表|form file/ }).click();
+      return page;
+    };
+    const first = await openTab();
+    await first.locator('input[type=file][accept*=".pdf"]').setInputFiles({ name: 'application.pdf', mimeType: 'application/pdf', buffer });
+    await first.getByRole('checkbox', { name: /关掉页面也留着|Keep/ }).check();
+    await first.getByLabel('Reference number', { exact: true }).fill('REF-0042');
+    await expect.poll(async () => JSON.stringify(await serviceWorker.evaluate(() => chrome.storage.local.get(null)))).toContain('REF-0042');
+    await first.close();
+    const second = await openTab();
+    await second.getByRole('button', { name: /接着填|Carry on/ }).click();
+    await expect(second.getByLabel('Reference number', { exact: true })).toHaveValue('REF-0042');
+    await expect(second.getByLabel('Full name', { exact: true })).toHaveValue('Zhiyuan Lin');
+    const [download] = await Promise.all([second.waitForEvent('download'), second.getByRole('button', { name: /保存填好的登记表|Save the filled form/ }).click()]);
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(await download.path())) }).promise;
+    const held = (await (await doc.getPage(1)).getAnnotations()) as { subtype: string; fieldValue?: unknown }[];
+    if (flat) expect(held.map((a) => a.subtype)).toEqual(['Stamp', 'Stamp', 'Stamp', 'Stamp']);
+    else expect(held.map((a) => a.fieldValue)).toEqual(['Zhiyuan Lin', 'zhiyuan.lin@example.com', '0412345678', 'REF-0042']);
+    // Saved, so nothing of it is left behind.
+    await expect.poll(async () => JSON.stringify(await serviceWorker.evaluate(() => chrome.storage.local.get(null)))).not.toContain('REF-0042');
+  });
+}
+
 for (const lang of ['zh', 'en'] as const) {
   test(`a form dropped on the page offers what was written before, and what may fit a doubtful box (${lang})`, async ({ context, serviceWorker, extensionId }, info) => {
     await waitForSeed(serviceWorker);

@@ -1,5 +1,6 @@
 // Background wiring: listeners are registered synchronously (required for MV3 service workers).
 import { browser } from 'wxt/browser';
+import { forgetOldFormDraft } from '../storage/formDraftRepo';
 import { seedSamplesIfEmpty } from './seed';
 import { registerReminders } from './reminders';
 import { createRouter, type BgSender } from './router';
@@ -25,6 +26,7 @@ export function registerBackground(): void {
     /* side panel API unavailable (e.g. unsupported browser); ignore */
   });
 
+  browser.runtime.onStartup?.addListener(() => void forgetOldFormDraft().catch(() => undefined));
   browser.runtime.onInstalled.addListener((details) => {
     if (details.reason !== 'install') return;
     void seedSamplesIfEmpty(browser.i18n?.getUILanguage?.()).catch(() => undefined);

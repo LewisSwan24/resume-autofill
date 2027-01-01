@@ -158,11 +158,11 @@ export interface BrowserSession {
   /** 「这次填上」: write the sensitive field of this row once, whatever the setting says. */
   fillOne(rowKey: string): Promise<'ok' | 'gone' | 'failed'>;
   /** A draft row: write this text (the draft as the person left it) into its box. */
-  writeDraft(rowKey: string, text: string): Promise<'ok' | 'gone' | 'failed'>;
+  writeDraft(rowKey: string, text: string, over?: true): Promise<'ok' | 'gone' | 'failed'>;
   /** A draft row written from the report: put back what its box held before. */
   takeBackDraft(rowKey: string): Promise<'ok' | 'gone' | 'failed'>;
   /** What these boxes of the last fill hold now; null when no page answered. */
-  readTyped(fields: readonly { frameId: number; fieldId: string }[]): Promise<TypedValue[] | null>;
+  readTyped(fields: readonly { frameId: number; fieldId: string }[], blank?: boolean): Promise<TypedValue[] | null>;
   undo(): Promise<void>;
   /** The form as it stands, over the page's frames, for the check before sending; null when none answered. */
   checkPage(): Promise<(CheckedBox & { frameId: number })[] | null>;
@@ -859,16 +859,16 @@ export function createBrowserSession(deps: BrowserSessionDeps): BrowserSession {
       return executeFillOne(runCtx, rowKey, withVia(pick.resume, ctx.via)).catch(() => 'failed' as const);
     },
 
-    writeDraft(rowKey, text) {
-      return executeDraft(runCtx, rowKey, { text }).catch(() => 'failed' as const);
+    writeDraft(rowKey, text, over) {
+      return executeDraft(runCtx, rowKey, { text, ...(over ? { over } : {}) }).catch(() => 'failed' as const);
     },
 
     takeBackDraft(rowKey) {
       return executeDraft(runCtx, rowKey, { undo: true }).catch(() => 'failed' as const);
     },
 
-    readTyped(fields) {
-      return executeRead(runCtx, fields).catch(() => null);
+    readTyped(fields, blank) {
+      return executeRead(runCtx, fields, blank).catch(() => null);
     },
 
     async undo() {

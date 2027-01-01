@@ -23,6 +23,7 @@ import { createNativeResumeKeyboard } from './native/resumeKeyboard';
 import { createNativeIncomingSource, type IncomingFilePlugin } from './resumeImport/incoming';
 import { createLocalStorageAppStateStore, createVaultAppStateStore, type AppStateVaultPlugin } from './store/appStateStore';
 import { createIndexedDbFileStore, createVaultFileStore, toBase64, type FileVaultPlugin } from './store/fileStore';
+import { createLocalStorageFormKeeper, createVaultFormKeeper } from './store/formDraftStore';
 import { createLocalStorageHistoryStore, createVaultHistoryStore, withHistory, withoutHistoryFile } from './store/historyStore';
 import { createLocalStorageStore, createVaultStore, type VaultPlugin } from './store/profileStore';
 import { createStoreWiper, createVaultWiper, type WipeVaultPlugin } from './store/wipe';
@@ -42,10 +43,13 @@ const plainStore = vault ? createVaultStore(vault) : createLocalStorageStore(loc
 const history = vault ? createVaultHistoryStore(vault) : createLocalStorageHistoryStore(localStorage);
 const store = withHistory(plainStore, history);
 const files = withoutHistoryFile(vault ? createVaultFileStore(vault) : createIndexedDbFileStore());
+const formKeeper = vault ? createVaultFormKeeper(vault) : createLocalStorageFormKeeper(localStorage);
+// Reading it takes one older than a week off the phone.
+void formKeeper.load().catch(() => undefined);
 const appState = vault ? createVaultAppStateStore(vault) : createLocalStorageAppStateStore(localStorage);
 /** The FillBrowser plugin (FillBrowserPlugin.java). The browser preview has none: links are saved but not opened. */
 const fillBrowser = native ? createNativeFillBrowser() : null;
-const wiper = withSiteDataClear(vault ? createVaultWiper(vault) : createStoreWiper({ profile: plainStore, files, appState, history }), fillBrowser);
+const wiper = withSiteDataClear(vault ? createVaultWiper(vault) : createStoreWiper({ profile: plainStore, files, appState, history, formKeeper }), fillBrowser);
 const documentSaver = native ? registerPlugin<DocumentSaverPlugin>('DocumentSaver') : null;
 /** The native IncomingFile plugin (IncomingFilePlugin.java). The browser preview has no incoming files. */
 const incomingPlugin = native ? registerPlugin<IncomingFilePlugin>('IncomingFile') : null;
@@ -122,6 +126,6 @@ const platform: Platform = {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App store={store} files={files} appState={appState} history={history} wiper={wiper} platform={platform} />
+    <App store={store} files={files} appState={appState} history={history} formKeeper={formKeeper} wiper={wiper} platform={platform} />
   </StrictMode>,
 );

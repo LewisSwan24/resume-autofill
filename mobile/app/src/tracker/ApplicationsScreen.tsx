@@ -12,6 +12,8 @@ import { WeekReview } from '../../../../src/ui/WeekReview';
 import type { WatchPage } from '../../../../src/watch/pages';
 import { WatchList } from '../../../../src/ui/WatchList';
 import { JobListSheet } from './JobListSheet';
+import { leftUndone } from '../../../../src/tracker/paused';
+import { LeftForms } from '../../../../src/ui/LeftForms';
 import { ToApplyCard } from '../../../../src/ui/ToApplyCard';
 import { PeopleBook } from '../../../../src/ui/PeopleBook';
 import { AdPay } from '../../../../src/ui/AdPay';
@@ -32,13 +34,13 @@ import { defaultTimeZone, localDate, localTime } from './model/dates';
 import { STATUSES, countByStatus, filterRecords, type StatusFilter, type TrackerSort } from './model/filters';
 import { ListExportSheet } from './ListExportSheet';
 import { statusWith, wallClock, withEvent, withoutEvent } from '../../../../src/tracker/events';
-import type { ApplicationEvent } from '../../../../src/tracker/schema';
+import type { ApplicationEvent, Paused } from '../../../../src/tracker/schema';
 import { EventSheet } from './EventSheet';
 import { hasOffer } from '../../../../src/tracker/offers';
 import { InvitationSheet } from './InvitationSheet';
 import { MonthCard } from './MonthCard';
 import { OffersSheet } from './OffersSheet';
-import { changeMany, displayName, mergeRecords, recordKey, setDistinct, setEnding, setEvents, setOutcome, setStatus, takeShared } from './model/records';
+import { changeMany, displayName, mergeRecords, recordKey, setDistinct, setEnding, setEvents, setOutcome, setPaused, setStatus, takeShared } from './model/records';
 import { StatusPicker } from './StatusPicker';
 import type { SaveDocument } from '../settings/ExportSheet';
 import './tracker.css';
@@ -63,6 +65,8 @@ export interface ApplicationsScreenProps {
   watchPages?: readonly WatchPage[] | undefined;
   onWatchPages?: ((pages: WatchPage[]) => void) | undefined;
   onOpenUrl?: (url: string) => void;
+  /** The page a form was left on. */
+  onOpenLeft?: (form: ApplicationRecord & { paused: Paused }) => void;
   weeklyGoal?: number | undefined;
   onWeeklyGoal?: ((goal: number | undefined) => void) | undefined;
   saveDocument?: SaveDocument;
@@ -86,6 +90,7 @@ export function ApplicationsScreen({
   watchPages,
   onWatchPages,
   onOpenUrl = () => undefined,
+  onOpenLeft,
   weeklyGoal,
   onWeeklyGoal,
   saveDocument,
@@ -227,6 +232,12 @@ export function ApplicationsScreen({
               }
             />
           ) : null}
+          <LeftForms
+            forms={leftUndone(records)}
+            onOpen={onOpenLeft}
+            onForget={(form) => void updateAppState((s) => setPaused(s, form.id, undefined, now())).then((ok) => (ok ? undefined : showToast({ text: t('m.saveStateFailed') })))}
+            classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-rows', row: 'm-br-cta', button: 'm-button m-button--wide', open: 'm-button m-button--primary m-button--wide' }}
+          />
           {profile ? (
             <ToApplyCard records={records} profile={profile} classes={{ box: 'm-card m-card--padded', title: 'm-label', note: 'm-help', list: 'rt-interview', button: 'm-button m-button--small' }} onOpen={onOpenDetail} />
           ) : null}

@@ -184,11 +184,14 @@ function sponsorship(said: string, resume: Resume): Asked | null {
 // ---- arrangements ----------------------------------------------------------------------------------------------------
 
 type Arrangement = 'canTravel' | 'shiftWork' | 'weekendWork' | 'overtime' | 'jobRotation' | 'overseasPosting' | 'ownTransport';
+/** 加班费, 出差补贴 and 倒班制度 are what is paid for, or what the work is about. Nobody is asked to do them. */
+const NOT_THE_THING = '(?!\\s*(?:费|补贴|补助|津贴|报销|工资|薪|餐|调休|管理|系统|平台|制度|政策|流程|审批|审核|申请|单据|时长|数据|记录|统计|预订|订票|员工|人员))';
+const zh = (words: string, en: string): RegExp => new RegExp(`(?:${words})${NOT_THE_THING}|${en}`, 'i');
 const ARRANGEMENTS: readonly [Arrangement, RegExp][] = [
-  ['canTravel', /出差|\b(?:willing(?:ness)?|able|ability|required|need) to travel\b|\btravel (?:is |will be |may be )?(?:required|expected)\b/i],
-  ['shiftWork', /夜班|倒班|轮班|三班倒|翻班|\b(?:shift work|rotating (?:roster|shifts?)|night shifts?|24\/7 roster)\b/i],
+  ['canTravel', zh('出差', String.raw`\b(?:willing(?:ness)?|able|ability|required|need) to travel\b|\btravel (?:is |will be |may be )?(?:required|expected)\b`)],
+  ['shiftWork', zh('夜班|倒班|轮班|三班倒|翻班', String.raw`\b(?:shift work|rotating (?:roster|shifts?)|night shifts?|24/7 roster)\b(?! (?:allowance|loading|pay))`)],
   ['weekendWork', /周末(?:上班|工作|值班|加班|到岗)|\bweekend (?:work|availability|shifts?)\b|\b(?:available|work) (?:on )?weekends\b|\b(?:roster(?:ed)?|availab(?:le|ility)|shifts?)\b[^.]{0,40}\bweekends\b/i],
-  ['overtime', /加班|\bovertime\b/i],
+  ['overtime', zh('加班', String.raw`(?<!\bpay(?:s|ment)? for |\bpaid )\bovertime\b(?! (?:pay|paid|rates?|allowance|loading))`)],
   ['jobRotation', /轮岗|\b(?:job )?rotations?\b(?= (?:across|through|between|program))/i],
   ['overseasPosting', /外派|驻外|常驻海外|海外派驻|\b(?:overseas|international) (?:posting|assignment)s?\b/i],
   ['ownTransport', /自备车|有(?:私家)?车(?:者|优先)|\bown (?:vehicle|car|transport)\b/i],

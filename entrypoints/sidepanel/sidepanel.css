@@ -448,6 +448,26 @@ select {
 .raf-input:hover {
   border-color: var(--raf-color-text);
 }
+/* In a column, where growing would mean taller. */
+.raf-ask-input {
+  flex: none;
+  width: 100%;
+}
+.raf-ask-field + .raf-ask-field {
+  margin-top: var(--raf-space-3);
+}
+/* A button after a paragraph, words after a button: the cards that hold a whole exchange. */
+.raf-family-who {
+  display: flex;
+  align-items: center;
+  gap: var(--raf-space-2);
+  min-height: 24px;
+}
+.raf-ask-show {
+  justify-self: start;
+  align-self: flex-start;
+  min-height: 24px;
+}
 /* A drafted answer runs to several sentences: a box that grows downward, read and edited in place. */
 .raf-textarea {
   flex: none;
@@ -1154,6 +1174,14 @@ select {
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+.raf-diff .raf-job-actions {
+  margin-top: var(--raf-space-2);
+}
+.raf-diff li + li {
+  margin-top: var(--raf-space-3);
+  padding-top: var(--raf-space-3);
+  border-top: var(--raf-border-width) solid var(--raf-color-border);
 }
 .raf-typed__value {
   display: -webkit-box;

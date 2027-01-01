@@ -242,7 +242,7 @@ function start(bridge: Bridge, doc: Document, win: Window): void {
           post({ v, kind: 'error', reqId: command.reqId, code: 'wrong_origin' });
           return;
         }
-        const values = (h.read?.(command.fieldIds) ?? []).map((x) => ({ fieldId: x.fieldId, value: cut(x.value, MAX_DRAFT) }));
+        const values = (h.read?.(command.fieldIds, command.blank) ?? []).map((x) => ({ ...x, value: cut(x.value, MAX_DRAFT) }));
         post({ v, kind: 'values', reqId: command.reqId, values });
         return;
       }

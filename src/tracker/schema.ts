@@ -157,6 +157,21 @@ export const SentRowSchema = z.object({ label: z.string().min(1).max(SENT_LABEL_
 /** The answers in the form, as the applicant asked to keep them. */
 export const SentCopySchema = z.object({ rows: z.array(SentRowSchema).max(SENT_ROWS_MAX), updatedAt: z.number().int().nonnegative() });
 
+export const PAUSED_DAYS = 30;
+export const PAUSED_OPEN_MAX = 12;
+export const PAUSED_LABEL_MAX = 80;
+export const PAUSED_SECTIONS_MAX = 4;
+/** Where a form was left half done: the page and the questions still open there, never an answer. */
+export const PausedSchema = z.object({
+  at: z.number().int().nonnegative(),
+  url: z.string().max(2048).refine(isHttpUrl),
+  page: z.number().int().min(1).max(99),
+  /** The resume's own names of the parts this page asks for. */
+  sections: z.array(z.string().max(40)).max(PAUSED_SECTIONS_MAX).default([]),
+  open: z.array(z.string().min(1).max(PAUSED_LABEL_MAX)).max(PAUSED_OPEN_MAX).default([]),
+  more: z.number().int().min(0).max(1000).default(0),
+});
+
 /** Where the applicant found the job, the referral code they got, and who gave it. */
 export const ViaSchema = z.object({ source: z.string().max(40).default(''), code: z.string().max(40).default(''), name: z.string().max(40).default('') });
 
@@ -209,6 +224,7 @@ export const ApplicationRecordSchema = z.object({
   letter: LetterSchema.optional(),
   offer: OfferSchema.optional(),
   sent: SentCopySchema.optional(),
+  paused: PausedSchema.optional(),
   via: ViaSchema.optional(),
   ending: EndingSchema.optional(),
   tasks: z.array(TaskSchema).max(TASKS_MAX).optional(),
@@ -237,6 +253,7 @@ export type ApplicationTask = z.infer<typeof TaskSchema>;
 export type People = z.infer<typeof PeopleSchema>;
 export type Contact = People['contacts'][number];
 export type SentRow = z.infer<typeof SentRowSchema>;
+export type Paused = z.infer<typeof PausedSchema>;
 export type SentCopy = z.infer<typeof SentCopySchema>;
 export type Via = z.infer<typeof ViaSchema>;
 export type Ending = z.infer<typeof EndingSchema>;
@@ -249,6 +266,13 @@ export type ApplicationRecord = z.infer<typeof ApplicationRecordSchema>;
 const holderOf = (root: unknown, path: readonly PropertyKey[]): Record<PropertyKey, unknown> | undefined =>
   path.slice(0, -1).reduce<unknown>((at, key) => (at as Record<PropertyKey, unknown> | undefined)?.[key], root) as Record<PropertyKey, unknown> | undefined;
 
+/** Where a form was left goes when the application is sent, and after thirty days. */
+export function withoutOldPause(record: ApplicationRecord, now: number): ApplicationRecord {
+  const { paused, ...rest } = record;
+  if (!paused || ((record.status === 'wish' || record.status === 'filling') && now - paused.at < PAUSED_DAYS * 86_400_000)) return record;
+  return rest;
+}
+
 /**
  * A record as the schema wants it. One part that does not fit, such as a note a little too long or a day that does not
  * exist, is shortened or left out by itself: the rest of the application is not lost with it. Null when what makes it
@@ -258,7 +282,7 @@ export function readRecord(raw: unknown): ApplicationRecord | null {
   let at = raw;
   for (let round = 0; round < 6; round++) {
     const parsed = ApplicationRecordSchema.safeParse(at);
-    if (parsed.success) return parsed.data;
+    if (parsed.success) return withoutOldPause(parsed.data, Date.now());
     if (typeof raw !== 'object' || raw === null) return null;
     if (at === raw) at = structuredClone(raw);
     // Later places in a list first, so that taking one out does not move the others.

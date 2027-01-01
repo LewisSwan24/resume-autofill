@@ -1,6 +1,7 @@
 // Intent builder for `frame:apply`: a manual correction from the side panel.
 import { normalizeLabel } from '../dictionary';
 import type { FillIntent, OptionMatcher } from '../drivers/types';
+import type { Control } from '../engine/types';
 
 /**
  * Matcher that picks the (enabled) option whose normalized label equals the normalized wanted label.
@@ -18,6 +19,16 @@ export function exactLabelMatcher(optionLabel: string): OptionMatcher {
     if (hits.length > 1) return { status: 'ambiguous', candidates: hits };
     return { status: 'none' };
   };
+}
+
+/** An answer typed for a box outside the page: one of its list, a day for a date box, or plain text. */
+export function intentForBox(control: Pick<Control, 'kind' | 'options' | 'dateRange'>, text: string): FillIntent {
+  if (control.kind === 'date' && !control.dateRange) {
+    const [, year, month, day] = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(text.trim()) ?? [];
+    if (year) return { kind: 'date', display: text.trim(), year: Number(year), month: Number(month), ...(day ? { day: Number(day) } : {}) };
+  }
+  if ((control.kind === 'select' || control.kind === 'radio') && control.options?.some((o) => normalizeLabel(o.label) === normalizeLabel(text))) return buildApplyIntent({ optionLabel: text })!;
+  return { kind: 'text', text };
 }
 
 /**

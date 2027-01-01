@@ -6,10 +6,12 @@ import type { IncomingEvent } from '../../../mobile/app/src/resumeImport/incomin
 import { DOCX_MIME, XLSX_MIME, type ResumeReader } from '../../../mobile/app/src/resumeImport/types';
 import { createMemoryAppStateStore } from '../../../mobile/app/src/store/appStateStore';
 import { createMemoryFileStore } from '../../../mobile/app/src/store/fileStore';
+import { createLocalStorageFormKeeper } from '../../../mobile/app/src/store/formDraftStore';
 import { createMemoryStore } from '../../../mobile/app/src/store/profileStore';
 import { createStoreWiper } from '../../../mobile/app/src/store/wipe';
 import { setLanguage } from '../../../src/i18n';
 import { createSampleProfile } from '../../../src/schema';
+import type { FormKeeper } from '../../../src/wordForm/kept';
 import { openZip, textOf } from '../../../src/wordForm/zip';
 import { usePdf, type PdfFormLoader, type WithPdf } from '../../../src/wordForm';
 import { docx, p, table } from '../wordForm/make';
@@ -20,7 +22,7 @@ const withPdf: WithPdf = async (data, use) => usePdf((await import('pdfjs-dist/l
 const WAIT = { timeout: 5000 };
 const FORM = p('应聘登记表') + table([['姓名', '', '性别', ''], ['出生日期', '', '民族', ''], ['手机', '', '邮箱', '']]);
 
-async function start(body: string | Uint8Array, name = '登记表.docx', applications: object[] = [], answers: [string, string, string?][] = []) {
+async function start(body: string | Uint8Array, name = '登记表.docx', applications: object[] = [], answers: [string, string, string?][] = [], formKeeper?: FormKeeper) {
   let emit: (event: IncomingEvent) => void = () => {};
   const saved = vi.fn(async (_: { name: string; mimeType: string; bytes: Uint8Array }) => 'saved' as const);
   const reader = vi.fn<ResumeReader>(async () => ({ ok: false, reason: 'nothing_found' }));
@@ -32,7 +34,7 @@ async function start(body: string | Uint8Array, name = '登记表.docx', applica
   const files = createMemoryFileStore();
   const appState = createMemoryAppStateStore({ version: applications.length > 0 ? 2 : 1, onboardingDone: true, ...(applications.length > 0 ? { applications } : {}) } as never);
   const bytes = typeof body === 'string' ? await docx(body) : body;
-  render(<App store={store} files={files} appState={appState} wiper={createStoreWiper({ profile: store, files, appState })} platform={platform} resumeReader={reader} withPdf={withPdf} />);
+  render(<App store={store} files={files} appState={appState} formKeeper={formKeeper} wiper={createStoreWiper({ profile: store, files, appState, ...(formKeeper ? { formKeeper } : {}) })} platform={platform} resumeReader={reader} withPdf={withPdf} />);
   await screen.findByRole('navigation', undefined, WAIT);
   const share = () => emit({ kind: 'file', file: { name, mimeType: name.endsWith('pdf') ? 'application/pdf' : name.endsWith('xlsx') ? XLSX_MIME : DOCX_MIME, bytes, source: 'send' } });
   await waitFor(() => expect(emit.length).toBe(1), WAIT);
@@ -65,6 +67,26 @@ describe('a Word form on the phone', () => {
     expect(xml).toContain('林知远');
     expect(xml).toContain('13900139000');
     expect(reader).not.toHaveBeenCalled();
+  });
+
+  it('kept when asked, it is there after the app was closed', async () => {
+    localStorage.clear();
+    const keeper = createLocalStorageFormKeeper(localStorage);
+    const { share } = await start(FORM, '登记表.docx', [], [], keeper);
+    share();
+    fireEvent.click(await screen.findByRole('button', { name: '填这张表' }, WAIT));
+    const sheet = await screen.findByRole('dialog', { name: '填公司发来的登记表' }, WAIT);
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /关掉页面也留着/ }));
+    fireEvent.change(within(sheet).getByLabelText('手机'), { target: { value: '13900139000' } });
+    await waitFor(async () => expect((await keeper.load())?.typed.map(([, v]) => v)).toEqual(['13900139000']), WAIT);
+    cleanup();
+    await start(FORM, '登记表.docx', [], [], keeper);
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: /设置/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /填公司发来的登记表/ }, WAIT));
+    const again = await screen.findByRole('dialog', { name: '填公司发来的登记表' }, WAIT);
+    fireEvent.click(await within(again).findByRole('button', { name: '接着填' }, WAIT));
+    await waitFor(() => expect((within(again).getByLabelText('手机') as HTMLInputElement).value).toBe('13900139000'), WAIT);
+    localStorage.clear();
   });
 
   it('adds the lines a list is short of, and keeps what was typed', async () => {

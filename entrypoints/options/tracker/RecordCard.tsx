@@ -1,6 +1,9 @@
 // One application. Closed: who, what, where it stands and what is next. Open: every field, its dates, the job text and fills.
+import { batchOf } from '../../../src/tracker/batch';
 import { useToast } from '../ui/Toast';
 import { SentCopyView } from '../../../src/ui/SentCopyView';
+import { SentVersion } from '../../../src/ui/SentVersion';
+import { loadHistory } from '../../../src/storage';
 import { EndingFields } from '../../../src/ui/EndingFields';
 import { ViaFields } from '../../../src/ui/ViaFields';
 import { JobAsks } from '../../../src/ui/JobAsks';
@@ -74,6 +77,7 @@ export function RecordCard({ record: rec, all, open, onToggle, onPatch, onDelete
   const t = useT();
   const [openedAt] = useState(() => Date.now());
   const [letterOpen, setLetterOpen] = useState(false);
+  const [versionOpen, setVersionOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -373,12 +377,35 @@ export function RecordCard({ record: rec, all, open, onToggle, onPatch, onDelete
               {interviewOpen ? <InterviewSection onPractice={(practice) => onPatch({ practice })} record={rec} all={all} profile={profile} onLibrary={onLibrary} /> : null}
             </details>
           ) : null}
+          {profile && rec.history.length > 0 ? (
+            <details className="raf-tracker-job" onToggle={(e) => setVersionOpen(e.currentTarget.open)}>
+              <summary>{t('usedver.title')}</summary>
+              {versionOpen ? (
+                <SentVersion
+                  record={rec}
+                  resumes={profile.resumes}
+                  load={() => loadHistory()}
+                  read={async (id) => {
+                    const file = await getFile(id);
+                    return file ? { type: file.type, bytes: new Uint8Array(await file.blob.arrayBuffer()) } : null;
+                  }}
+                  save={async (bytes, name) => {
+                    saveBytes(bytes, name, DOCX_TYPE);
+                    return true;
+                  }}
+                  classes={{ box: 'raf-form-stack', note: 'raf-field__help', list: 'raf-answers', button: 'raf-btn', row: 'raf-row' }}
+                  onSay={(text) => toast.push({ text })}
+                />
+              ) : null}
+            </details>
+          ) : null}
           {rec.sent ? (
             <details className="raf-tracker-job">
               <summary>{t('sentCopy.title')}</summary>
               <SentCopyView
                 copy={rec.sent}
-                classes={{ box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
+                others={batchOf(all, rec.company, rec.sent.updatedAt, rec.id)}
+                classes={{ check: 'raf-choice', tick: 'raf-checkbox', box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
                 onSay={(text) => toast.push({ text })}
                 onForget={() => {
                   const before = rec.sent;

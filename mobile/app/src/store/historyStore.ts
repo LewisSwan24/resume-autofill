@@ -2,6 +2,7 @@
 // Never exported and never synced. In the browser preview it is a localStorage entry.
 import { parseVersions, versionsAfter, type ResumeVersion } from '../../../../src/storage/versions';
 import { fromBase64, toBase64, type FileStore, type FileVaultPlugin } from './fileStore';
+import { FORM_DRAFT_IDS } from './formDraftStore';
 import type { ProfileStore } from './profileStore';
 
 export interface HistoryStore {
@@ -15,6 +16,7 @@ export interface HistoryStore {
 
 const HISTORY_FILE_ID = 'resume-history';
 const HISTORY_KEY = 'raf.resumeHistory';
+const OWN_FILES: ReadonlySet<string> = new Set([HISTORY_FILE_ID, ...FORM_DRAFT_IDS]);
 
 function historyOver(read: () => Promise<string | null>, write: (text: string) => Promise<void>, clear: () => Promise<void>): HistoryStore {
   const listeners = new Set<() => void>();
@@ -60,8 +62,8 @@ export const createLocalStorageHistoryStore = (storage: Storage): HistoryStore =
     async () => storage.removeItem(HISTORY_KEY),
   );
 
-/** The attachments without the history file: a sweep, a sync or an import must not see it. */
-export const withoutHistoryFile = (files: FileStore): FileStore => ({ ...files, list: async () => (await files.list()).filter((id) => id !== HISTORY_FILE_ID) });
+/** The attachments without the history file and the form half filled in: a sweep, a sync or an import must not see them. */
+export const withoutHistoryFile = (files: FileStore): FileStore => ({ ...files, list: async () => (await files.list()).filter((id) => !OWN_FILES.has(id)) });
 
 /** Every save first puts aside what it replaces. History is a help: a failure here never fails the save. */
 export function withHistory(store: ProfileStore, history: HistoryStore): ProfileStore {

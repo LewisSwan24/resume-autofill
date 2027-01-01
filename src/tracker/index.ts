@@ -16,6 +16,7 @@ export * from './zones';
 export * from './month';
 export * from './join';
 export * from './sent';
+export * from './paused';
 export * from './via';
 export * from './pageKey';
 export * from './queue';

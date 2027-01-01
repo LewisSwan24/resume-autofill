@@ -10,7 +10,7 @@ import type { FileData } from '../drivers/types';
 import type { AnswerTemplates, Resume, SensitiveFieldMode, SiteRecipe, SiteRecipeFingerprint } from '../schema';
 import type { MappingPresetId } from '../templates/presets';
 import type { WizardSessionState } from '../background/wizardSession';
-import type { FrameUndo } from '../content/handlers';
+import type { BoxRead, FrameUndo } from '../content/handlers';
 import type { CursorBox, InsertResult } from '../content/cursor';
 import type { InspectorTargetInfo } from '../content/inspector';
 import type { PressResult, StepState } from '../background/autoAdvance';
@@ -46,7 +46,7 @@ export type BgToFrame =
   | { type: 'frame:fillOne'; fieldId: string; fieldKey: string; resume: Resume; files: Record<string, FileData>; answerTemplates?: AnswerTemplates }
   | { type: 'frame:apply'; fieldId: string; text?: string; optionLabel?: string; undo?: boolean }
   /** What some boxes hold now, for the applicant to keep. Read only when they ask. */
-  | { type: 'frame:readFields'; fieldIds: string[] }
+  | { type: 'frame:readFields'; fieldIds: string[]; blank?: boolean }
   /** The form as it stands, for the check before sending; read only when the applicant asks. */
   | { type: 'frame:check' }
   | { type: 'frame:checkFocus'; id: string }
@@ -96,7 +96,8 @@ export type UiToBg =
   | { type: 'field:apply'; tabId: number; frameId: number; fieldId: string; text?: string; optionLabel?: string; undo?: boolean }
   /** Fill one box with the resume's answer for a key (the row's own, or a candidate the applicant chose). */
   | { type: 'field:fill'; tabId: number; frameId: number; fieldId: string; fieldKey: string }
-  | { type: 'fields:read'; tabId: number; fields: { frameId: number; fieldId: string }[] }
+  /** `blank`: the empty ones as well, each with what it takes. */
+  | { type: 'fields:read'; tabId: number; fields: { frameId: number; fieldId: string }[]; blank?: boolean }
   | { type: 'field:captureFingerprint'; tabId: number; frameId: number; fieldId: string }
   /** Open the profile page; with a field key (and its source path), at that field's input. */
   | { type: 'ui:openOptions'; fieldKey?: string; source?: string }
@@ -157,7 +158,7 @@ export interface ResponseMap {
   'fill:undo': UndoFillResult | null;
   'frame:captureFingerprint': SiteRecipeFingerprint | null;
   'field:captureFingerprint': SiteRecipeFingerprint | null;
-  'frame:readFields': { fieldId: string; value: string }[];
+  'frame:readFields': BoxRead[];
   'fields:read': TypedValue[];
   'wizard:query': WizardSessionState | null;
   'wizard:autoAdvance': FillRequestResponse;

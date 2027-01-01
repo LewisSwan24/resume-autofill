@@ -8,6 +8,8 @@ import { useMT } from '../i18n';
 import type { WithPdf } from '../../../../src/wordForm';
 import type { FileStore } from '../store/fileStore';
 import { Sheet, type ToastMessage } from '../ui';
+import type { FormKeeper } from '../../../../src/wordForm/kept';
+import type { FamilyAnswer } from '../../../../src/editor/askFamily';
 import type { SaveDocument } from './ExportSheet';
 
 export interface WordFormSheetProps {
@@ -20,11 +22,13 @@ export interface WordFormSheetProps {
   saveDocument?: SaveDocument;
   /** Keeps what was typed into empty boxes. */
   onKeep: (rows: readonly TypedRow[], resumeId: string) => void;
+  onFamily: (answers: readonly FamilyAnswer[], resumeId: string) => void;
+  keeper?: FormKeeper;
   copies?: FormCopies;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
 }
 
-export function WordFormSheet({ open, onClose, profile, draft, withPdf, files, saveDocument, onKeep, copies, showToast }: WordFormSheetProps) {
+export function WordFormSheet({ open, onClose, profile, draft, withPdf, files, saveDocument, onKeep, onFamily, keeper, copies, showToast }: WordFormSheetProps) {
   const t = useMT();
   return (
     <Sheet open={open} title={t('wordForm.title')} onClose={onClose}>
@@ -49,6 +53,11 @@ export function WordFormSheet({ open, onClose, profile, draft, withPdf, files, s
             onKeep(rows, id);
             return true;
           }}
+          onFamily={async (answers, id) => {
+            onFamily(answers, id);
+            return true;
+          }}
+          keeper={keeper}
           copies={copies}
           onSay={(text) => showToast({ text })}
         />

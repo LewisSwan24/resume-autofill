@@ -407,6 +407,7 @@ textarea {
 }
 
 .m-check input {
+  flex: none;
   width: 22px;
   height: 22px;
   margin: 0;

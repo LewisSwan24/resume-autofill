@@ -1,4 +1,5 @@
 // Relay of single-field commands from the FAB / side panel to the frame that owns the control.
+import type { BoxTakes } from '../content/handlers';
 import type { TypedValue } from '../editor/typed';
 import type { FieldReport } from '../engine/types';
 import type { SiteRecipeFingerprint } from '../schema';
@@ -60,17 +61,18 @@ export async function relayApply(input: ApplyInput, deps: RelayDeps = {}): Promi
 }
 
 /** `fields:read` → `frame:readFields` in each frame that has some of them. A frame that does not answer is left out. */
-export async function relayRead(tabId: number, fields: readonly { frameId: number; fieldId: string }[], deps: RelayDeps = {}): Promise<TypedValue[]> {
+export async function relayRead(tabId: number, fields: readonly { frameId: number; fieldId: string }[], deps: RelayDeps = {}, blank = false): Promise<TypedValue[]> {
   const send = deps.send ?? sendToFrame;
   const frames = new Map<number, string[]>();
   for (const f of fields.slice(0, 300)) if (!isSectionRow(f.fieldId)) frames.set(f.frameId, [...(frames.get(f.frameId) ?? []), f.fieldId]);
   const answers = await Promise.all(
     [...frames].map(async ([frameId, fieldIds]) => {
-      const answer: unknown = await withTimeout(send(tabId, frameId, { type: 'frame:readFields', fieldIds }), deps.timeoutMs ?? FRAME_TIMEOUT_MS).catch(() => null);
+      const answer: unknown = await withTimeout(send(tabId, frameId, { type: 'frame:readFields', fieldIds, ...(blank ? { blank } : {}) }), deps.timeoutMs ?? FRAME_TIMEOUT_MS).catch(() => null);
       if (!Array.isArray(answer)) return [];
       return answer.flatMap((a: unknown) => {
-        const { fieldId, value } = (a ?? {}) as { fieldId?: unknown; value?: unknown };
-        return typeof fieldId === 'string' && fieldIds.includes(fieldId) && typeof value === 'string' ? [{ frameId, fieldId, value }] : [];
+        const { fieldId, value, takes, options } = (a ?? {}) as { fieldId?: unknown; value?: unknown; takes?: unknown; options?: unknown };
+        if (typeof fieldId !== 'string' || !fieldIds.includes(fieldId) || typeof value !== 'string') return [];
+        return [{ frameId, fieldId, value, ...(blank && typeof takes === 'string' ? { takes: takes as BoxTakes } : {}), ...(blank && Array.isArray(options) ? { options: options.filter((o) => typeof o === 'string') } : {}) }];
       });
     }),
   );

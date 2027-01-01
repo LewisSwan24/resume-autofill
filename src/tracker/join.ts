@@ -41,6 +41,7 @@ export function mergeDuplicate(kept: ApplicationRecord, other: ApplicationRecord
   const notes = [kept.notes, other.notes].map((n) => n.trim()).filter((n, i, all) => n && all.indexOf(n) === i);
   const deadline = kept.deadline ?? other.deadline;
   const tags = [...new Set([...(kept.tags ?? []), ...(other.tags ?? [])])].slice(0, TAGS_MAX);
+  const paused = kept.paused ?? other.paused;
   return {
     ...both,
     company: kept.company || other.company,
@@ -51,6 +52,7 @@ export function mergeDuplicate(kept: ApplicationRecord, other: ApplicationRecord
     ...(further.outcome ? { outcome: further.outcome } : {}),
     ...(deadline ? { deadline } : {}),
     ...(tags.length > 0 ? { tags } : {}),
+    ...(paused ? { paused } : {}),
     ...(kept.star || other.star ? { star: true } : {}),
     remind: kept.remind || other.remind,
     notes: notes.join('\n\n').slice(0, 1000),

@@ -3,9 +3,13 @@
 import { useState } from 'react';
 import { problemsOf, type CheckedBox, type FoundProblem } from '../answers/pageCheck';
 import { otherVersion, type FileSlip } from '../editor/fileCheck';
-import { useT } from '../i18n';
+import type { FieldReport } from '../engine/types';
+import { useLanguage, useT } from '../i18n';
+import { answersVsJob, type AnswerClash, type JobCheck, type JobSaid } from '../tailor/answersVsJob';
+import { askedText } from './conditionText';
 import { slipText } from './FileCheck';
 import type { Resume } from '../schema';
+import { wallClock } from '../tracker/events';
 import type { ApplicationRecord } from '../tracker/schema';
 
 interface Props {
@@ -16,26 +20,47 @@ interface Props {
   resume: Resume | null;
   /** The words of the resume file that goes with it. Null when there is none, or it cannot be read. */
   fileText?: (fileId: string) => Promise<string | null>;
+  /** What the job itself asks for, where it was kept, and the answers to set beside it. */
+  job?: { name: string; job: JobSaid } | null;
+  fields?: readonly FieldReport[];
+  read?: (fields: readonly { frameId: number; fieldId: string }[]) => Promise<{ frameId: number; fieldId: string; value: string }[] | null>;
+  show?: (field: FieldReport) => void;
   company: string;
   records: readonly ApplicationRecord[];
   classes: { box: string; title: string; note: string; list: string; link: string; button: string; row: string };
   onSay: (text: string) => void;
 }
 
-export function SendCheck({ check, focus, resume, fileText, company, records, classes: c, onSay }: Props) {
+export function SendCheck({ check, focus, resume, fileText, job = null, fields = [], read, show, company, records, classes: c, onSay }: Props) {
   const t = useT();
   const [found, setFound] = useState<FoundProblem[] | null>(null);
   const [slips, setSlips] = useState<FileSlip[]>([]);
+  const [beside, setBeside] = useState<JobCheck | null>(null);
   const [busy, setBusy] = useState(false);
+  const language = useLanguage();
 
   const look = async () => {
     setBusy(true);
     const fileId = resume?.attachments.resumeFileId;
-    const [boxes, text] = await Promise.all([check().catch(() => null), fileId && fileText ? fileText(fileId).catch(() => null) : null]);
+    const keyed = fields.filter((f) => f.fieldKey && !f.fieldId.startsWith('section:')).map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId }));
+    const [boxes, text, values] = await Promise.all([
+      check().catch(() => null),
+      fileId && fileText ? fileText(fileId).catch(() => null) : null,
+      job && resume && read && keyed.length > 0 ? read(keyed).catch(() => null) : null,
+    ]);
     setBusy(false);
     if (!Array.isArray(boxes)) return onSay(t('sendcheck.failed'));
+    setBeside(values && job && resume ? answersVsJob(fields, values, job.job, resume, wallClock().slice(0, 10)) : null);
     setSlips(text && resume ? otherVersion(text, resume) : []);
     setFound(problemsOf({ boxes, resume, company, companies: records.map((r) => r.company).filter(Boolean) }));
+  };
+  const clash = (x: AnswerClash): string => {
+    if (x.kind === 'condition') {
+      // The page's own sentence says it better than a yes or a no could.
+      const asks = x.condition.kind === 'arrangement' || x.condition.kind === 'sponsorship' || x.condition.kind === 'workRights' ? x.condition.said : askedText(x.condition, t, language);
+      return t('jobcheck.asks', { asked: asks.length > 90 ? `${asks.slice(0, 90)}…` : asks, now: x.now });
+    }
+    return t(x.kind === 'city' ? 'jobcheck.city' : x.kind === 'payAbove' ? 'jobcheck.payAbove' : 'jobcheck.payBelow', { asked: x.asked, now: x.now });
   };
   const go = (f: FoundProblem) =>
     void focus(f.frameId, f.id).then(
@@ -65,7 +90,7 @@ export function SendCheck({ check, focus, resume, fileText, company, records, cl
   return (
     <section className={c.box} aria-label={t('sendcheck.title')}>
       {found === null ? <p className={c.note}>{t('sendcheck.lead')}</p> : null}
-      {found?.length === 0 ? (
+      {found?.length === 0 && !beside?.clashes.length ? (
         <p className={c.note} role="status">
           {t('sendcheck.none')}
         </p>
@@ -85,6 +110,34 @@ export function SendCheck({ check, focus, resume, fileText, company, records, cl
               </li>
             ))}
           </ul>
+        </>
+      ) : null}
+      {found && beside && job ? (
+        <>
+          <p className={beside.clashes.length > 0 ? c.title : c.note} role="status">
+            {beside.clashes.length > 0
+              ? t('jobcheck.found', { name: job.name, n: beside.clashes.length })
+              : t(beside.looked > 0 ? 'jobcheck.fine' : 'jobcheck.nothing', { name: job.name, n: beside.looked })}
+          </p>
+          {beside.clashes.length > 0 ? (
+            <ul className={c.list}>
+              {beside.clashes.map((x) => (
+                <li key={`${x.id}:${x.kind}`}>
+                  {show ? (
+                    <button type="button" className={c.link} onClick={() => show(x.field)}>
+                      {x.label}
+                    </button>
+                  ) : (
+                    <strong>{x.label}</strong>
+                  )}
+                  <span className={c.note} style={{ overflowWrap: 'anywhere' }}>
+                    {' '}
+                    {clash(x)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </>
       ) : null}
       {found && slips.length > 0 ? (

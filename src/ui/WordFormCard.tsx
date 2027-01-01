@@ -2,7 +2,9 @@
 // changing, save a new file. The file picked is not changed and nothing leaves the device. Shared by the extension and
 // the phone app.
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { typedRows, type TypedRow } from '../editor';
+import { resumeToKeep, typedRows, type TypedRow } from '../editor';
+import type { FamilyAnswer } from '../editor/askFamily';
+import { FamilyAsk } from './FamilyAsk';
 import { useLanguage, useT } from '../i18n';
 import { materializeResume, type Profile, type Resume } from '../schema';
 import { preparePhoto, resumeFullName } from '../templates';
@@ -11,6 +13,7 @@ import { isValidPresetId } from '../templates/presets';
 import type { SentRow } from '../tracker/schema';
 import { FormMaybe, FormSaved, savedFor } from './FormSaved';
 import { FormCopy, type FormCopies } from './FormCopy';
+import { keptFrom, reopen, type FormKeeper, type KeptForm } from '../wordForm/kept';
 import { addLines, answersFor, canAddLines, formKind, formRows, hasRoom, openForm, writeForm, type BoxAnswer, type FormProblem, type OpenForm, type WithPdf } from '../wordForm';
 
 /** A form being filled: kept by whoever shows the card, in memory only, so that leaving it for a moment loses nothing. */
@@ -20,6 +23,8 @@ export interface WordFormDraft {
   /** The resume picked by hand. */
   resumeId: string | null;
   typed: ReadonlyMap<string, string>;
+  /** Kept on this device as well, because the person asked for it. */
+  stay?: boolean;
 }
 export const newDraft = (name: string, open: OpenForm): WordFormDraft => ({ name, open, resumeId: null, typed: new Map() });
 
@@ -55,6 +60,10 @@ export interface WordFormCardProps {
   withPdf: WithPdf;
   /** Keeps what was typed into empty boxes, for the next form. False when it could not be saved. */
   keep: (rows: readonly TypedRow[], resumeId: string) => Promise<boolean>;
+  /** Keeps what the family sent, in the resume with this id. False when it could not be saved. */
+  onFamily?: (answers: readonly FamilyAnswer[], resumeId: string) => Promise<boolean>;
+  /** Where a form half filled in can stay after the page is closed. */
+  keeper?: FormKeeper;
   /** Where the answers can be kept with an application. */
   copies?: FormCopies;
   /** Where there is a mouse: a place to drop the file on, shown until there is one. */
@@ -89,7 +98,7 @@ function resumeFor(profile: Profile, resumeId: string | null, chinese: boolean):
   return fits(pair) ? pair : (profile.resumes.find(fits) ?? used);
 }
 
-export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, keep, copies, dropZone, classes: c, onSay }: WordFormCardProps) {
+export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, keep, onFamily, keeper, copies, dropZone, classes: c, onSay }: WordFormCardProps) {
   const t = useT();
   const ids = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -113,6 +122,100 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
   useEffect(() => {
     draft.current = file;
   }, [draft, file]);
+
+  /** One left from before. There is room for one. */
+  const [waiting, setWaiting] = useState<KeptForm | null>(null);
+  useEffect(() => {
+    if (!keeper || draft.current?.stay) return;
+    let gone = false;
+    keeper.load().then(
+      (kept) => (gone ? undefined : setWaiting(kept)),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+    // Once, when the card appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const written = useRef<{ open: OpenForm; bytes: Uint8Array } | null>(null);
+  const latest = useRef(file);
+  latest.current = file;
+  const store = async (one: WordFormDraft): Promise<boolean> => {
+    if (!keeper) return false;
+    const same = written.current?.open === one.open ? written.current : null;
+    const kept = await keptFrom(one, Date.now(), same?.bytes);
+    // Saved, thrown away or switched off while this was being made: it must not come back.
+    if (!latest.current?.stay || !draft.current) return true;
+    if (!kept || !(await keeper.save(kept, same !== null))) return false;
+    written.current = { open: one.open, bytes: kept.bytes };
+    if (!latest.current?.stay) await keeper.clear();
+    return true;
+  };
+  const storing = useRef(store);
+  storing.current = store;
+  useEffect(() => {
+    if (!file?.stay) return;
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      void storing.current(file).catch(() => false).then((ok) => {
+        if (ok || !latest.current?.stay) return;
+        setFile((now) => (now ? { ...now, stay: false } : now));
+        void keeper?.clear().catch(() => undefined);
+        onSay(t('wordForm.stayFailed'));
+      });
+    };
+    const timer = setTimeout(run, 600);
+    // Closing the page or turning to another one in the middle of a word.
+    const hide = () => (document.visibilityState === 'hidden' ? run() : undefined);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', hide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
+  // Put away in the middle of a word. Not after everything was deleted, which takes the draft first.
+  useEffect(
+    () => () => {
+      if (latest.current?.stay && draft.current) void storing.current(latest.current).catch(() => undefined);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const forget = () => {
+    written.current = null;
+    void keeper?.clear().catch(() => undefined);
+  };
+  const setStay = (stay: boolean) => {
+    if (!file) return;
+    if (!stay) {
+      latest.current = { ...file, stay: false };
+      forget();
+    } else if (waiting) {
+      onSay(t('wordForm.stayOne', { name: waiting.name }));
+      setWaiting(null);
+    }
+    setFile((now) => (now ? { ...now, stay } : now));
+  };
+  const goOn = async () => {
+    if (!waiting) return;
+    const mine = ++turn.current;
+    setBusy(true);
+    const again = await reopen(waiting, withPdf).catch(() => null);
+    if (turn.current !== mine) return;
+    setBusy(false);
+    setWaiting(null);
+    if (!again) {
+      forget();
+      return onSay(t('wordForm.stayGone'));
+    }
+    written.current = { open: again.open, bytes: waiting.bytes };
+    setProblem(null);
+    setFile({ ...again, stay: true });
+  };
 
   const resume = useMemo(() => {
     const found = profile.resumes.find((r) => r.id === picked) ?? (opened ? resumeFor(profile, resumeId, asksInChinese(opened)) : undefined);
@@ -154,6 +257,12 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
       setProblem(got.problem);
     } else {
       setProblem(null);
+      // The one before stays where it is kept, until this one is to be kept as well.
+      if (file?.stay) {
+        await store(file).catch(() => false);
+        written.current = null;
+        setWaiting((await keeper?.load().catch(() => null)) ?? null);
+      }
       setFile(newDraft(chosen.name, got));
     }
   };
@@ -188,6 +297,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
         setSkip(new Set());
         setSent(formRows(answers, valueOf, (n, label) => t('wordForm.row', { n, label })));
         setSaves((n) => n + 1);
+        if (file.stay) setStay(false);
       }
     } catch {
       onSay(t('wordForm.failed'));
@@ -229,7 +339,7 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
             if (chosen) void take(chosen);
           }}
         />
-        <button type="button" className={file ? c.button : c.primary} disabled={busy} onClick={() => input.current?.click()}>
+        <button type="button" className={file || waiting ? c.button : c.primary} disabled={busy} onClick={() => input.current?.click()}>
           {t(file ? 'wordForm.pickOther' : 'wordForm.pick')}
         </button>
       </div>
@@ -238,6 +348,27 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
         <p role="alert" className={c.note}>
           {t(`wordForm.problem.${problem}`)}
         </p>
+      ) : null}
+      {waiting && !file ? (
+        <section className={c.box} aria-label={t('wordForm.waiting')}>
+          <p className={c.note}>{t('wordForm.waitingFor', { name: waiting.name, day: new Date(waiting.at).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-AU'), n: waiting.typed.filter(([, v]) => v.trim()).length })}</p>
+          <div className={c.row}>
+            <button type="button" className={c.primary} disabled={busy} onClick={() => void goOn()}>
+              {t('paused.go')}
+            </button>
+            <button
+              type="button"
+              className={c.button}
+              disabled={busy}
+              onClick={() => {
+                setWaiting(null);
+                forget();
+              }}
+            >
+              {t('wordForm.stayDelete')}
+            </button>
+          </div>
+        </section>
       ) : null}
       {file && resume ? (
         <>
@@ -264,6 +395,11 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
           <label className={c.check}>
             <input type="checkbox" className={c.tick} checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} /> {t('wordForm.onlyEmpty')}
           </label>
+          {keeper ? (
+            <label className={c.check}>
+              <input type="checkbox" className={c.tick} checked={file.stay === true} onChange={(e) => setStay(e.target.checked)} /> {t('wordForm.stay')}
+            </label>
+          ) : null}
           {wantsPhoto ? (
             photoId ? (
               <label className={c.check}>
@@ -327,6 +463,17 @@ export function WordFormCard({ draft, profile, resumeId, read, save, withPdf, ke
             })}
           </div>
           {shown.length === 0 ? <p className={c.note}>{t('wordForm.noneEmpty')}</p> : null}
+          {onFamily && resume ? (
+            <FamilyAsk
+              key={resume.id}
+              keys={answers.filter((a) => !valueOf(a).trim()).map((a) => a.fieldKey)}
+              resume={resumeToKeep(profile, resume.id)}
+              onSave={(got) => onFamily(got, resumeToKeep(profile, resume.id)?.id ?? resume.id)}
+              after="filled"
+              classes={{ box: c.box, title: c.heading, note: c.note, row: c.row, button: c.button, primary: c.button, area: c.area, label: c.label, list: c.note, check: c.check, tick: c.tick }}
+              onSay={onSay}
+            />
+          ) : null}
           <p className={c.note}>{t('wordForm.check')}</p>
           {opened?.pdf?.flat ? <p className={c.note}>{t('wordForm.flat')}</p> : null}
           {nowhere.length > 0 ? <p className={c.note}>{t('wordForm.nowhere', { labels: named(nowhere, 12) })}</p> : null}

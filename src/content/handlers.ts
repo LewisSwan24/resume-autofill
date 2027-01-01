@@ -1,5 +1,7 @@
 // Frame-side command handlers: fill, focus, apply. Keeps the controls of the last run.
 import { isNeverFill } from '../dictionary/fields';
+import { normalizeLabel } from '../dictionary/normalize';
+import { isPlaceholderOption } from '../dictionary/options';
 import { registerAllDrivers } from '../drivers';
 import { getDriver } from '../drivers/registry';
 import { isSensitiveFieldKey } from '../schema/sensitive';
@@ -15,7 +17,7 @@ import type { AnswerTemplates, Resume, SensitiveFieldMode, SiteRecipe, SiteRecip
 import type { MappingPresetId } from '../templates/presets';
 import type { FrameNeeds } from '../engine/fieldDeps';
 import { createFieldInspector, type InspectorTargetInfo } from './inspector';
-import { buildApplyIntent } from './intent';
+import { buildApplyIntent, intentForBox } from './intent';
 import { computeFrameNeeds } from './needs';
 
 export interface FrameHandlerDeps {
@@ -52,6 +54,28 @@ export interface ApplyRequest {
   undo?: boolean;
 }
 
+/** What a box takes: a line, more than that, a day, or one of a list. `other` is best answered on the page. */
+export type BoxTakes = 'line' | 'long' | 'day' | 'month' | 'list' | 'other';
+export interface BoxRead {
+  fieldId: string;
+  value: string;
+  takes?: BoxTakes;
+  options?: string[];
+}
+const MAX_CHOICES = 60;
+
+function takes(control: Control): Pick<BoxRead, 'takes' | 'options'> {
+  if (control.kind === 'text') return { takes: 'line' };
+  if (control.kind === 'textarea') return { takes: 'long' };
+  if (control.kind === 'date' && !control.dateRange && control.dateGranularity !== 'year') return { takes: control.dateGranularity === 'month' ? 'month' : 'day' };
+  if ((control.kind === 'select' || control.kind === 'radio') && !control.multiple) {
+    const options = (control.options ?? []).filter((o) => !o.disabled).map((o) => o.label.replace(/\s+/g, ' ').trim()).filter((o) => o && o.length <= 120 && !isPlaceholderOption({ label: o }));
+    // Two that read the same cannot be told apart here.
+    if (options.length > 0 && options.length <= MAX_CHOICES && new Set(options.map(normalizeLabel)).size === options.length) return { takes: 'list', options };
+  }
+  return { takes: 'other' };
+}
+
 /** What a text box holds now: its value, or the text of an editable element. */
 const textIn = (el: HTMLElement): string =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '');
@@ -74,7 +98,7 @@ export interface FrameHandlers {
   /** Take the last fill back, box by box. Null when this frame has filled nothing since it loaded. */
   undoFill?(): FrameUndo | null;
   /** What these boxes of the last fill hold now. A password, a file and a consent are never read. */
-  read?(fieldIds: readonly string[]): { fieldId: string; value: string }[];
+  read?(fieldIds: readonly string[], blank?: boolean): BoxRead[];
   captureFingerprint?(fieldId: string): SiteRecipeFingerprint | null;
   inspectorStart?(): void;
   inspectorStop?(): void;
@@ -202,10 +226,7 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
           confidence: previous?.confidence ?? 0,
         };
         const control = controls.get(fieldId);
-        const intent = buildApplyIntent({
-          ...(text !== undefined ? { text } : {}),
-          ...(optionLabel !== undefined ? { optionLabel } : {}),
-        });
+        const intent = control && text !== undefined && optionLabel === undefined ? intentForBox(control, text) : buildApplyIntent({ ...(text !== undefined ? { text } : {}), ...(optionLabel !== undefined ? { optionLabel } : {}) });
         if (!control || !control.el.isConnected) return base;
         if (!intent) return { ...base, outcome: 'action_failed' };
 
@@ -214,7 +235,8 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
           fieldId,
           fieldKey: previous?.fieldKey ?? '',
           intent,
-          confidence: previous?.confidence ?? 1,
+          // The person's own answer to a box nothing was known for.
+          confidence: previous?.confidence || 1,
           label: base.label,
           section: base.section,
         };
@@ -289,7 +311,7 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
       return { restored: [...restored], manual: [...manual].filter((id) => !restored.has(id)), addedCards: added };
     },
 
-    read(fieldIds) {
+    read(fieldIds, blank = false) {
       registerAllDrivers();
       return fieldIds.slice(0, 200).flatMap((fieldId) => {
         const control = controls.get(fieldId);
@@ -298,7 +320,8 @@ export function createFrameHandlers(deps: FrameHandlerDeps): FrameHandlers {
         if (/^(?:cc-|current-password|new-password|one-time-code)/.test(control.el.getAttribute('autocomplete') ?? '') || isNeverFill(report.label) || isSensitiveFieldKey(report.fieldKey)) return [];
         try {
           const value = getDriver(control)?.read(control)?.trim();
-          return value ? [{ fieldId, value: value.slice(0, 8000) }] : [];
+          if (!value && !blank) return [];
+          return [{ fieldId, value: value?.slice(0, 8000) ?? '', ...(blank ? takes(control) : {}) }];
         } catch {
           return [];
         }

@@ -146,6 +146,12 @@ export async function addLines(open: OpenForm, id: string, count: number): Promi
   return grown ? { open: { ...open, xml: xmlOf(doc, open.xml), form: grown.form }, moved: grown.moved } : null;
 }
 
+/** The form as it stands, with the lines added to it and no answers. */
+export async function formBytes(open: OpenForm): Promise<Uint8Array> {
+  if (open.pdf) return open.pdf.bytes;
+  return closeZip(open.parts, open.xml === null ? [] : [await makePart(DOCUMENT, open.xml)]);
+}
+
 /** The file again, with an answer in every box that has one, and the photo where the form wants it. */
 export async function writeForm(open: OpenForm, values: ReadonlyMap<string, string>, photo?: FormPhoto | null): Promise<Uint8Array> {
   const flat = open.pdf?.flat;

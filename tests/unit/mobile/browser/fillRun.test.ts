@@ -721,6 +721,25 @@ describe('drafts', () => {
     }
   });
 
+  it('writes over a filled box only when the person chose another answer for it', async () => {
+    const r = await rig();
+    const applies: string[] = [];
+    r.checkIn(0);
+    r.pages.set(0, draftPage(applies));
+    await r.session.fill();
+    await flush();
+    const plain = r.session.writeDraft('0:c1', '别的');
+    await flush();
+    expect(await plain).toBe('gone');
+    expect(kinds(r, 'apply')).toHaveLength(0);
+    const chosen = r.session.writeDraft('0:c1', '上次的', true);
+    await flush();
+    await chosen;
+    const sent = kinds(r, 'apply').map((c) => c.cmd as Extract<AppCommand, { kind: 'apply' }>);
+    expect(sent.map((c) => [c.fieldId, c.text])).toEqual([['c1', '上次的']]);
+    expect(sent[0]).not.toHaveProperty('over');
+  });
+
   it('writes the draft the person edited into its box, then takes it back; the row follows each time', async () => {
     const r = await rig();
     const applies: string[] = [];

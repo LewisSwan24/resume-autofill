@@ -1,6 +1,7 @@
 // What the applicant typed into a page by hand, and where it could be kept: an empty place in the resume, or the answer
 // library. Nothing is kept until they say so, and nothing written in the resume is ever changed by it. Pure.
 import { isNeverFill, resolveCode } from '../dictionary';
+import type { BoxTakes } from '../content/handlers';
 import type { FieldReport } from '../engine/types';
 import { isWrittenQuestion } from '../library/openQuestions';
 import { matchAnswers } from '../library/match';
@@ -19,6 +20,9 @@ export interface TypedValue {
   fieldId: string;
   frameId: number;
   value: string;
+  /** When asked for: what the box takes, and its list. */
+  takes?: BoxTakes;
+  options?: string[];
 }
 
 export type Destination =
@@ -133,7 +137,7 @@ export interface TypedRow {
 }
 
 /** The resume facts are written to: the one a version was made from, else the active one itself. */
-function resumeToKeep(profile: Profile, resumeId: string | null): Resume | undefined {
+export function resumeToKeep(profile: Profile, resumeId: string | null): Resume | undefined {
   const active = profile.resumes.find((r) => r.id === resumeId);
   return profile.resumes.find((r) => r.id === active?.variantOf) ?? active;
 }

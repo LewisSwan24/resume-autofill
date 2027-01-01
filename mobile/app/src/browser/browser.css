@@ -778,6 +778,21 @@ button.m-br-row:active {
   }
 }
 
+.m-br-rows {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.m-br-rows .m-br-cta {
+  margin-top: 8px;
+}
+.m-br-rows .m-check > span {
+  display: grid;
+  min-width: 0;
+}
 .m-br-job__earlier {
   margin: 4px 0 0;
   padding-left: 20px;

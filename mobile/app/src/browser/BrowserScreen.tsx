@@ -2,8 +2,18 @@
 // native page WebView sits exactly over the empty .m-br__viewport, whose top and bottom insets are measured and sent
 // to the session whenever they move by a pixel or more. Nothing drawn inside that rect is visible while the page
 // shows, so sheets dock below it and toasts sit above the toolbar. The FAB is native (useNativeFab).
-import type { SentRow } from '../../../../src/tracker/schema';
+import type { Paused, SentRow } from '../../../../src/tracker/schema';
 import { SendCheck } from '../../../../src/ui/SendCheck';
+import type { FieldReport } from '../../../../src/engine/types';
+import { AskOnce } from '../../../../src/ui/AskOnce';
+import { OtherLanguage } from '../../../../src/ui/OtherLanguage';
+import { PauseFill } from '../../../../src/ui/PauseFill';
+import { resumeToKeep } from '../../../../src/editor/typed';
+import type { FamilyAnswer } from '../../../../src/editor/askFamily';
+import { jobOfForm } from '../../../../src/tailor/answersVsJob';
+import { FamilyAsk } from '../../../../src/ui/FamilyAsk';
+import { rowKey } from './model/fillRun';
+import { CompareSent } from '../../../../src/ui/CompareSent';
 import { KeepSent } from './KeepSent';
 import './browser.css';
 import {
@@ -75,6 +85,9 @@ export interface BrowserScreenProps {
   onKeepTyped?: ((rows: readonly TypedRow[], resumeId: string, company: string) => void) | undefined;
   /** Keeps the answers of this page with the application it belongs to. */
   onKeepSent?: ((rows: readonly SentRow[]) => Promise<boolean>) | undefined;
+  onFamily?: ((answers: readonly FamilyAnswer[], resumeId: string) => void) | undefined;
+  /** Keeps where the form was left; absent once the application was sent. */
+  onPause?: ((paused: Paused) => Promise<boolean>) | undefined;
   handleRef?: Ref<BrowserScreenHandle | null>;
   onClose: () => void;
   /** 「去填简历」: hide the page and show the 简历 tab. */
@@ -124,6 +137,8 @@ export function BrowserScreen({
   onAnswerLibrary,
   onKeepTyped,
   onKeepSent,
+  onPause,
+  onFamily,
   advanceSites = [],
   onAdvanceSite,
   sensitiveFields = 'remind',
@@ -436,6 +451,13 @@ export function BrowserScreen({
     [session, say, t],
   );
 
+  /** True when the box took it. */
+  const writeAnswer = async (field: FieldReport, text: string, over?: true): Promise<boolean> => {
+    if ((await session.writeDraft(rowKey(field.frameId ?? 0, field.fieldId), text, over)) !== 'ok') return false;
+    const now = session.getState().run;
+    return now.phase === 'done' && now.report.fields.some((f) => (f.frameId ?? 0) === (field.frameId ?? 0) && f.fieldId === field.fieldId && f.outcome === 'filled');
+  };
+
   const pageCompany = guessCompany(state.title ?? undefined, state.url);
   const savedAnswers = profile?.answerLibrary;
   const reportLibrary = useMemo(
@@ -473,7 +495,7 @@ export function BrowserScreen({
       : null;
 
   const locate = useCallback(
-    async (row: ReportRow) => {
+    async (row: Pick<ReportRow, 'key'>) => {
       const result = await session.focus(row.key);
       if (result === 'gone') say({ text: t('m.br.report.gone') });
     },
@@ -617,6 +639,26 @@ export function BrowserScreen({
             onWriteDraft={(row, text) => writeDraft(row, text)}
             onTakeBackDraft={(row) => void writeDraft(row, null)}
             library={fillResume.sample ? undefined : reportLibrary}
+            askOnce={
+              onKeepTyped && profile && run.phase === 'done' && !run.undo && fillResume.pick?.kind === 'profile' ? (
+                <AskOnce
+                  key={`ask:${run.runId}`}
+                  fields={run.report.fields}
+                  read={(fields) => session.readTyped(fields, true)}
+                  fill={(field, text) => writeAnswer(field, text)}
+                  show={(field) => void locate({ key: rowKey(field.frameId ?? 0, field.fieldId) })}
+                  profile={() => Promise.resolve(profile)}
+                  resumeId={fillResume.pick.resumeId}
+                  url={state.url}
+                  keep={(rows) => {
+                    onKeepTyped(rows, fillResume.pick?.kind === 'profile' ? fillResume.pick.resumeId : '', pageCompany);
+                    return Promise.resolve(true);
+                  }}
+                  classes={{ box: 'm-card m-card--padded m-sheet-stack', note: 'm-help', row: 'm-br-cta', button: 'm-button m-button--wide', primary: 'm-button m-button--primary m-button--wide', field: 'm-field', label: 'm-label', input: 'm-input', area: 'm-input m-textarea', link: 'm-button m-button--text', list: 'm-br-rows', check: 'm-check' }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
             keepTyped={
               onKeepTyped && profile && run.phase === 'done' && !run.undo && fillResume.pick?.kind === 'profile' ? (
                 <KeepTyped
@@ -630,6 +672,69 @@ export function BrowserScreen({
                     onKeepTyped(rows, fillResume.pick?.kind === 'profile' ? fillResume.pick.resumeId : '', pageCompany);
                     say({ text: t('typed.saved', { n: rows.length }) });
                   }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
+            familyAsk={
+              onFamily && profile && run.phase === 'done' && !run.undo && fillResume.pick?.kind === 'profile' ? (
+                <FamilyAsk
+                  key={`family:${run.runId}`}
+                  keys={run.report.fields.filter((f) => f.outcome === 'no_data' || f.outcome === 'unmatched').map((f) => f.fieldKey)}
+                  resume={resumeToKeep(profile, fillResume.pick.resumeId)}
+                  onSave={(answers) => {
+                    const base = fillResume.pick?.kind === 'profile' ? resumeToKeep(profile, fillResume.pick.resumeId) : undefined;
+                    if (base) onFamily(answers, base.id);
+                    return Promise.resolve(base !== undefined);
+                  }}
+                  after="refill"
+                  classes={{ box: 'm-card m-card--padded m-sheet-stack', note: 'm-help', row: 'm-br-cta', button: 'm-button m-button--wide', primary: 'm-button m-button--primary m-button--wide', area: 'm-input m-textarea', label: 'm-label', list: 'm-br-rows', check: 'm-check' }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
+            otherLanguage={
+              profile && run.phase === 'done' && !run.undo && !run.sample ? (
+                <OtherLanguage
+                  key={`lang:${run.runId}`}
+                  fields={run.report.fields}
+                  resume={fillResume.sample ? null : fillResume.resume}
+                  all={profile.resumes}
+                  read={(fields) => session.readTyped(fields, true)}
+                  fill={(field, text) => writeAnswer(field, text, true)}
+                  show={(field) => void locate({ key: rowKey(field.frameId ?? 0, field.fieldId) })}
+                  classes={{ box: 'm-card m-card--padded m-sheet-stack', note: 'm-help', row: 'm-br-cta', button: 'm-button m-button--wide', list: 'm-br-rows', link: 'm-button m-button--text' }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
+            compareSent={
+              jobActions && run.phase === 'done' && !run.undo && !run.sample ? (
+                <CompareSent
+                  key={`diff:${run.runId}`}
+                  fields={run.report.fields}
+                  url={state.url}
+                  company={pageCompany}
+                  titles={profile?.resumes.flatMap((r) => r.work.map((w) => w.position)) ?? []}
+                  records={jobActions.records}
+                  read={(fields, blank) => session.readTyped(fields, blank)}
+                  fill={(field, text) => writeAnswer(field, text, true)}
+                  show={(field) => void locate({ key: rowKey(field.frameId ?? 0, field.fieldId) })}
+                  classes={{ box: 'm-card m-card--padded m-sheet-stack', note: 'm-help', row: 'm-br-cta', button: 'm-button m-button--wide', list: 'm-br-rows', link: 'm-button m-button--text' }}
+                  onSay={(text) => say({ text })}
+                />
+              ) : undefined
+            }
+            pauseFill={
+              onPause && run.phase === 'done' && !run.undo && !run.sample ? (
+                <PauseFill
+                  key={`pause:${run.runId}`}
+                  fields={run.report.fields}
+                  url={state.url}
+                  page={Math.max(1, wizardSteps.length)}
+                  read={(fields) => session.readTyped(fields, true)}
+                  onKeep={onPause}
+                  classes={{ box: 'm-card m-card--padded m-sheet-stack', note: 'm-help', row: 'm-br-cta', button: 'm-button m-button--wide' }}
                   onSay={(text) => say({ text })}
                 />
               ) : undefined
@@ -655,6 +760,10 @@ export function BrowserScreen({
                     const text = got ? await readFileText(new File([got.bytes.slice().buffer], got.info.name, { type: got.info.type })) : null;
                     return text?.ok ? text.text : null;
                   }}
+                  job={jobOfForm(jobActions.records, state.url, pageCompany)}
+                  fields={run.report.fields}
+                  read={(fields) => session.readTyped(fields)}
+                  show={(field) => void locate({ key: rowKey(field.frameId ?? 0, field.fieldId) })}
                   company={pageCompany}
                   records={jobActions.records}
                   classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-job__earlier', link: 'm-button m-button--text', button: 'm-button m-button--wide', row: 'm-br-cta' }}

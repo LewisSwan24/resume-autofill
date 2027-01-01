@@ -33,6 +33,7 @@ import {
   saveJobApplication,
   statusWith,
   takeSharedApplication,
+  leftUndone,
   updateApplication,
   updateApplications,
   wallClock,
@@ -63,6 +64,7 @@ import { AfterAccept } from '../../src/ui/AfterAccept';
 import { OldContactCard } from '../../src/ui/OldContactCard';
 import { TableImport } from '../../src/ui/TableImport';
 import { WatchList } from '../../src/ui/WatchList';
+import { LeftForms } from '../../src/ui/LeftForms';
 import { ToApplyCard } from '../../src/ui/ToApplyCard';
 import { PeopleBook } from '../../src/ui/PeopleBook';
 import { AdPay } from '../../src/ui/AdPay';
@@ -322,6 +324,12 @@ export function TrackerPanel({ profile, onLibrary, onAnswer, onGoal, onWatch }: 
           </span>
         </div>
       ) : null}
+      <LeftForms
+        forms={leftUndone(records)}
+        onOpen={(form) => window.open(form.paused.url, '_blank', 'noreferrer')}
+        onForget={(form) => void patch(form.id, { paused: undefined })}
+        classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn', open: 'raf-btn' }}
+      />
       {profile ? (
         <ToApplyCard records={records} profile={profile} classes={{ box: 'raf-tracker-job', note: 'raf-caption', list: 'raf-answers', item: 'raf-answer', button: 'raf-linklike' }} onOpen={showRecord} />
       ) : null}

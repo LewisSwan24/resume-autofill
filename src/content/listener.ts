@@ -154,9 +154,9 @@ export function createContentListener(handlers: FrameHandlers, steps?: StepHandl
         return false;
       }
       case 'frame:readFields': {
-        const { fieldIds } = message;
+        const { fieldIds, blank } = message;
         if (!Array.isArray(fieldIds) || !fieldIds.every((id) => typeof id === 'string')) return false;
-        sendResponse(handlers.read?.(fieldIds) ?? []);
+        sendResponse(handlers.read?.(fieldIds, blank === true) ?? []);
         return false;
       }
       case 'frame:undoFill': {

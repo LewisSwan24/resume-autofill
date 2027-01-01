@@ -17,7 +17,7 @@ interface Props {
 /** A step of a form often has an address of its own. */
 const RECENT_MS = 4 * 3_600_000;
 
-function recordFor(url: string, records: readonly ApplicationRecord[]): ApplicationRecord | undefined {
+export function recordFor(url: string, records: readonly ApplicationRecord[]): ApplicationRecord | undefined {
   const own = recordOfPage(records, url);
   if (own) return own;
   if (!URL.canParse(url)) return undefined;

@@ -84,8 +84,18 @@ export interface ReportSheetProps {
   library?: ReportLibrary | undefined;
   /** 「去简历里补上」 under the skipped rows. */
   onGoToResume?: () => void;
+  /** Above every group, so that it stays while its answers move from one group to another. */
+  askOnce?: ReactNode;
   /** Under the rows left to the person: keep what they typed by hand. */
   keepTyped?: ReactNode;
+  /** What the family has to be asked. */
+  familyAsk?: ReactNode;
+  /** Boxes left holding the other language. */
+  otherLanguage?: ReactNode;
+  /** This page beside what the same company was told before. */
+  compareSent?: ReactNode;
+  /** Leaving the form for later. */
+  pauseFill?: ReactNode;
   /** The button that keeps a copy of the answers with the application. */
   keepSent?: ReactNode;
   /** A look over the form before the person sends it. */
@@ -186,6 +196,7 @@ function ReportBody(p: BodyProps) {
         <UndoneView model={model} onLocate={(r) => p.onLocate(r, 'attention')} />
       ) : (
         <>
+          {p.askOnce}
           <div className="m-br-tabs" role="tablist" aria-label={t('m.br.report.groups')}>
             {GROUPS.map((g) => (
               <button
@@ -230,8 +241,12 @@ function ReportBody(p: BodyProps) {
                 );
               })
             )}
+            {p.familyAsk}
+            {p.otherLanguage}
             {group !== 'filled' ? p.keepTyped : null}
             {p.sendCheck}
+            {p.compareSent}
+            {p.pauseFill}
             {p.keepSent}
             {group === 'skipped' && model.rows.skipped.some((r) => r.outcome === 'no_data') && p.onGoToResume ? (
               <div className="m-br-cta">

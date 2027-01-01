@@ -1,6 +1,7 @@
 // One application: open the page, status, company, position, deadline, reminder, notes, fill history,
 // pin and delete. Text fields autosave 500 ms after the last keystroke, on blur, when the screen goes (back, tab
 // change) and when the app is paused. History shows counts only, never what was filled in.
+import { batchOf } from '../../../../src/tracker/batch';
 import { hasEnded } from '../../../../src/tracker/ending';
 import { EndingFields } from '../../../../src/ui/EndingFields';
 import { ViaFields } from '../../../../src/ui/ViaFields';
@@ -12,6 +13,8 @@ import { withTask } from '../../../../src/tracker/tasks';
 import { SentCopyView } from '../../../../src/ui/SentCopyView';
 import { EmailApply } from '../../../../src/ui/EmailApply';
 import { CriteriaCard, hasCriteria } from '../../../../src/ui/CriteriaCard';
+import { SentVersion } from '../../../../src/ui/SentVersion';
+import type { ResumeVersion } from '../../../../src/storage/versions';
 import { PackCard } from '../../../../src/ui/PackCard';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { resumeOfRecord } from '../../../../src/letters/recordResume';
@@ -68,6 +71,8 @@ export interface ApplicationDetailProps {
   onAnswer?: ((resumeId: string, path: string, value: AnswerValue) => void) | undefined;
   /** profile.answerLibrary changed: an answer to a common question was written here. */
   onAnswerLibrary?: ((list: SavedAnswer[]) => void) | undefined;
+  /** The earlier versions of the resumes kept on this phone. */
+  loadVersions?: (() => Promise<readonly ResumeVersion[]>) | undefined;
   now?: () => number;
   timeZone?: string;
 }
@@ -105,6 +110,7 @@ function DetailBody({
   readFile,
   onAnswerLibrary,
   onAnswer,
+  loadVersions,
   now = Date.now,
   timeZone,
   onDeleted,
@@ -118,6 +124,7 @@ function DetailBody({
   const permission = useNotificationPermission(reminders);
   const [draft, setDraft] = useState<Draft>({ company: record.company, position: record.position, notes: record.notes });
   const [codeOpen, setCodeOpen] = useState(false);
+  const [versionOpen, setVersionOpen] = useState(false);
   const [deadlineOpen, setDeadlineOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
@@ -541,12 +548,32 @@ function DetailBody({
         />
       </div>
 
+      {profile && loadVersions && record.history.length > 0 ? (
+        <details className="rt-section" onToggle={(e) => setVersionOpen(e.currentTarget.open)}>
+          <summary className="rt-section__title">{t('usedver.title')}</summary>
+          {versionOpen ? (
+            <SentVersion
+              record={record}
+              resumes={profile.resumes}
+              load={loadVersions}
+              read={async (id) => {
+                const file = await readFile?.(id);
+                return file ? { type: file.info.type, bytes: file.bytes } : null;
+              }}
+              save={async (bytes, name) => (await saveDocument?.({ name, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes })) === 'saved'}
+              classes={{ box: 'm-sheet-stack', note: 'm-help', list: 'm-br-job__earlier', button: 'm-button m-button--small', row: 'm-row-actions' }}
+              onSay={(text) => showToast({ text })}
+            />
+          ) : null}
+        </details>
+      ) : null}
       {record.sent ? (
         <details className="rt-section">
           <summary className="rt-section__title">{t('sentCopy.title')}</summary>
           <SentCopyView
             copy={record.sent}
-            classes={{ box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
+            others={batchOf(appState.applications, record.company, record.sent.updatedAt, record.id)}
+            classes={{ check: 'm-check', box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
             onSay={(text) => showToast({ text })}
             onForget={() => {
               const before = record.sent ?? null;

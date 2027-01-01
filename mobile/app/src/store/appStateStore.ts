@@ -3,7 +3,7 @@
 // the device it is encrypted like the profile (files/state.enc through the ProfileVault plugin). One contract, three backends: vault,
 // localStorage (desktop browser preview) and memory (tests). Older versions are migrated on load (appStateMigrate).
 import { z } from 'zod';
-import { ApplicationEventSchema, EVENTS_MAX, EndingSchema, JobInfoSchema, LetterSchema, OfferSchema, PRACTICE_MAX, PeopleSchema, PracticeSchema, STATUS_LOG_MAX, SentCopySchema, StatusLogSchema, TAGS_MAX, TASKS_MAX, TagSchema, TaskSchema, ViaSchema } from '../../../../src/tracker/schema';
+import { ApplicationEventSchema, EVENTS_MAX, EndingSchema, JobInfoSchema, LetterSchema, OfferSchema, PRACTICE_MAX, PausedSchema, PeopleSchema, PracticeSchema, STATUS_LOG_MAX, SentCopySchema, StatusLogSchema, TAGS_MAX, TASKS_MAX, TagSchema, TaskSchema, ViaSchema, withoutOldPause } from '../../../../src/tracker/schema';
 import { MetGapsSchema } from '../../../../src/editor/gaps';
 import { OPEN_QUESTIONS_MAX, OpenQuestionSchema } from '../../../../src/library/openQuestions';
 import { KEYBOARD_GROUP_IDS } from '../keyboard/keyboardData';
@@ -80,6 +80,7 @@ export const ApplicationRecordSchema = z.object({
   letter: LetterSchema.optional(),
   offer: OfferSchema.optional(),
   sent: SentCopySchema.optional(),
+  paused: PausedSchema.optional(),
   via: ViaSchema.optional(),
   ending: EndingSchema.optional(),
   tasks: z.array(TaskSchema).max(TASKS_MAX).optional(),
@@ -173,7 +174,14 @@ function createSerializedAppStateStore(
     load: () =>
       exclusive(async () => {
         const data = await read();
-        return data === null ? null : migrateAppState(JSON.parse(data));
+        if (data === null) return null;
+        const state = migrateAppState(JSON.parse(data));
+        const applications = state.applications.map((r) => withoutOldPause(r, Date.now()));
+        if (applications.every((r, i) => r === state.applications[i])) return state;
+        // Where a form was left more than thirty days ago: off the disk too, not only out of sight.
+        const next = { ...state, applications };
+        await write(JSON.stringify(next)).catch(() => undefined);
+        return next;
       }),
     save: (state) =>
       exclusive(async () => {

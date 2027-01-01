@@ -69,6 +69,8 @@ function applicationTexts(r: ApplicationRecord): string[] {
     r.host,
     r.job?.text ?? '',
     r.letter?.text ?? '',
+    // What this employer was told, where a copy was kept.
+    ...(r.sent?.rows ?? []).map((x) => `${x.label}：${x.value}`),
     ...(r.tags ?? []),
     ...(r.tasks ?? []).map((x) => x.text),
     ...(r.people?.contacts ?? []).flatMap((p) => [p.name, p.role]),

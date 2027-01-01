@@ -308,7 +308,7 @@ export async function executeFillOne(ctx: RunContext, rowKeyOf: string, resume: 
  * A draft row of the last run: write the text the person read (and maybe edited) in the report sheet into its box, or
  * take the last such write back. The row becomes what the page says it is now, in the same report.
  */
-export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { text: string } | { undo: true }): Promise<'ok' | 'gone' | 'failed'> {
+export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { text: string; over?: true } | { undo: true }): Promise<'ok' | 'gone' | 'failed'> {
   const run = ctx.getRun();
   if (run.phase !== 'done' || run.undo) return 'gone';
   const colon = rowKeyOf.indexOf(':');
@@ -319,10 +319,12 @@ export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { 
   // The draft holds resume text: it goes only to the document of the site the fill went to.
   const origin = run.origins[frame];
   // Besides a draft, a saved answer may go into a box the fill had nothing for. Only a draft can be taken back alone.
-  const open = row?.note === 'draft' || ('text' in change && !row?.note && (row?.outcome === 'unmatched' || row?.outcome === 'no_data'));
+  // `over`: the person chose another answer for this box, whatever is in it.
+  const { over, ...write } = change as { text?: string; undo?: true; over?: true };
+  const open = over || row?.note === 'draft' || ('text' in change && !row?.note && (row?.outcome === 'unmatched' || row?.outcome === 'no_data'));
   if (colon < 0 || !row || !open || !live || !origin || live.origin !== origin) return 'gone';
   const generation = ctx.generation();
-  const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, origin, ...change }), ctx.timeouts.undo);
+  const answer = await askFrame(ctx, frame, generation, 'apply', (reqId) => ({ v, kind: 'apply', reqId, fieldId, origin, ...write }), ctx.timeouts.undo);
   const now = ctx.getRun();
   if (ctx.generation() !== generation || now.phase !== 'done' || now.runId !== run.runId) return 'gone';
   if (answer?.kind === 'error' && answer.code === 'wrong_origin') return 'gone';
@@ -334,7 +336,7 @@ export async function executeDraft(ctx: RunContext, rowKeyOf: string, change: { 
 }
 
 /** What these boxes hold now, asked of the frames the fill went to, while their documents are still the same. */
-export async function executeRead(ctx: RunContext, fields: readonly { frameId: number; fieldId: string }[]): Promise<TypedValue[] | null> {
+export async function executeRead(ctx: RunContext, fields: readonly { frameId: number; fieldId: string }[], blank = false): Promise<TypedValue[] | null> {
   const run = ctx.getRun();
   if (run.phase !== 'done') return null;
   const generation = ctx.generation();
@@ -344,9 +346,9 @@ export async function executeRead(ctx: RunContext, fields: readonly { frameId: n
     [...frames].map(async ([frame, fieldIds]) => {
       const origin = run.origins[frame];
       if (!origin || ctx.frames().find((f) => f.frame === frame)?.origin !== origin) return null;
-      const answer = await askFrame(ctx, frame, generation, 'read', (reqId) => ({ v, kind: 'read', reqId, origin, fieldIds }), ctx.timeouts.needs);
+      const answer = await askFrame(ctx, frame, generation, 'read', (reqId) => ({ v, kind: 'read', reqId, origin, fieldIds, ...(blank ? { blank: true as const } : {}) }), ctx.timeouts.needs);
       if (answer?.kind !== 'values') return null;
-      return answer.values.flatMap((x) => (fieldIds.includes(x.fieldId) ? [{ frameId: frame, fieldId: x.fieldId, value: x.value }] : []));
+      return answer.values.flatMap((x) => (fieldIds.includes(x.fieldId) ? [{ frameId: frame, fieldId: x.fieldId, value: x.value, ...(x.takes ? { takes: x.takes } : {}), ...(x.options ? { options: x.options } : {}) }] : []));
     }),
   );
   if (ctx.generation() !== generation || answers.every((a) => a === null)) return null;

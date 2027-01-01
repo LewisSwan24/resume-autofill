@@ -25,6 +25,7 @@ import {
   type ProfileTarget,
   keepTyped,
 } from '../../src/editor';
+import { withFamily } from '../../src/editor/askFamily';
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
 import { inheritedSection, isSample, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
 import { withAnswer } from '../../src/tailor/answerAsked';
@@ -35,7 +36,7 @@ import type { ExtractFailure, TextLine } from '../../src/import/extract/types';
 import { parseResume, type Draft } from '../../src/import/parse';
 import { cleanLines } from '../../src/import/parse/clean';
 import { readResumeFile, withPdf } from '../../src/import/read';
-import { deleteFile, getFile, listFiles, putFile, type ResumeVersion } from '../../src/storage';
+import { deleteFile, formDraftKeeper, getFile, listFiles, putFile, type ResumeVersion } from '../../src/storage';
 import { Icon } from '../../src/ui/Icon';
 import { Attachments, MAX_ATTACHMENT_MB, acceptsFile, slotTypeKey } from './Attachments';
 import { ModuleForm } from './ModuleForm';
@@ -875,6 +876,11 @@ function Options({ autosaveDelayMs }: AppProps) {
                 await commit(keepTyped(profile, rows, id, ''), { immediate: true });
                 return true;
               }}
+              onFamily={async (answers, id) => {
+                await commit(updateResume(profile, id, (r) => withFamily(r, answers)), { immediate: true });
+                return true;
+              }}
+              keeper={formDraftKeeper}
               copies={formCopies}
               dropZone={(take, busy) => <FileUpload id="raf-form-file" title={t('options.attach.dropTitle')} help={t('wordForm.dropHelp')} accept={FORM_ACCEPT} label={t('wordForm.pick')} disabled={busy} onFile={take} />}
               onSay={(text) => toast.push({ text })}

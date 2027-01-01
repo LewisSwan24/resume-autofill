@@ -13,6 +13,7 @@ import {
   ApplicationRecordSchema,
   HISTORY_MAX,
   JOB_TEXT_MAX,
+  PAUSED_DAYS,
   isHttpUrl,
   readRecord,
   type ApplicationRecord,
@@ -50,6 +51,11 @@ function exclusive<T>(task: () => Promise<T>): Promise<T> {
 
 type Dek = Uint8Array<ArrayBuffer>;
 
+function isPastPause(raw: unknown): boolean {
+  const at = (raw as { paused?: { at?: unknown } } | null)?.paused?.at;
+  return typeof at === 'number' && Date.now() - at >= PAUSED_DAYS * 86_400_000;
+}
+
 function parseRecords(raw: unknown): ApplicationRecord[] {
   // One record at a time: a single bad one must not empty the list, which the next save would then make final.
   return Array.isArray(raw)
@@ -64,6 +70,8 @@ interface Opened {
   records: ApplicationRecord[];
   /** The private parts: not kept apart, kept apart and read, or kept apart and out of reach because the vault is locked. */
   own: 'none' | 'read' | 'locked';
+  /** Somewhere a sealed place where a form was left is no longer wanted. */
+  past?: boolean;
 }
 
 async function open(rawDek?: Dek): Promise<Opened> {
@@ -74,7 +82,8 @@ async function open(rawDek?: Dek): Promise<Opened> {
   try {
     const own = (await decryptProfileWithVault(sealed, { touchSession: false, ...(rawDek ? { rawDekOverride: rawDek } : {}) })) as PrivateParts;
     // Checked again once whole: what was sealed may be from an older version.
-    return { records: records.map((r) => readRecord(joinRecord(r, own[r.id])) ?? r), own: 'read' };
+    const whole = records.map((r) => readRecord(joinRecord(r, own[r.id])) ?? r);
+    return { records: whole, own: 'read', past: whole.some((r) => own[r.id]?.paused && !r.paused) };
   } catch (error) {
     if (error instanceof VaultLockedError) return { records, own: 'locked' };
     throw error;
@@ -83,7 +92,12 @@ async function open(rawDek?: Dek): Promise<Opened> {
 
 /** The records. While the vault is locked they come without the letters and notes, which it keeps. */
 export async function loadApplications(): Promise<ApplicationRecord[]> {
-  return (await open()).records;
+  const stored = (await browser.storage.local.get(TRACKER_STORAGE_KEY))[TRACKER_STORAGE_KEY];
+  // Reading leaves out where a form was left more than thirty days ago; writing the list again takes it off the disk as well.
+  if (Array.isArray(stored) && stored.some((r: unknown) => isPastPause(r))) await exclusive(async () => write(await openToChange())).catch(() => undefined);
+  const got = await open();
+  if (got.past) await exclusive(async () => write(await openToChange())).catch(() => undefined);
+  return got.records;
 }
 
 /**
@@ -341,7 +355,7 @@ export function saveJobApplication(input: JobInput): Promise<{ record: Applicati
   });
 }
 
-export type ApplicationPatch = Partial<Pick<ApplicationRecord, 'company' | 'position' | 'notes' | 'status' | 'outcome' | 'deadline' | 'events' | 'job' | 'letter' | 'offer' | 'sent' | 'via' | 'ending' | 'tasks' | 'people' | 'practice' | 'tags' | 'distinct' | 'variantId' | 'variantTitle'>> & { star?: boolean };
+export type ApplicationPatch = Partial<Pick<ApplicationRecord, 'company' | 'position' | 'notes' | 'status' | 'outcome' | 'deadline' | 'events' | 'job' | 'letter' | 'offer' | 'sent' | 'paused' | 'via' | 'ending' | 'tasks' | 'people' | 'practice' | 'tags' | 'distinct' | 'variantId' | 'variantTitle'>> & { star?: boolean };
 
 /** Change several records at once: the whole selection of a list, or a board column. */
 export function updateApplications(ids: readonly string[], patch: Pick<ApplicationPatch, 'status' | 'outcome'>, now = Date.now()): Promise<ApplicationRecord[]> {
@@ -469,6 +483,10 @@ export function updateApplication(
       if ('sent' in patch) {
         if (patch.sent) updated.sent = patch.sent;
         else delete updated.sent;
+      }
+      if ('paused' in patch) {
+        if (patch.paused) updated.paused = patch.paused;
+        else delete updated.paused;
       }
       if ('via' in patch) {
         if (patch.via) updated.via = patch.via;

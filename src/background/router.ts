@@ -223,10 +223,10 @@ export function createRouter(deps: RouterDeps = defaultRouterDeps) {
       }
 
       case 'fields:read': {
-        const { tabId, fields } = message;
+        const { tabId, fields, blank } = message;
         if (!fromPage || !isIndex(tabId) || !Array.isArray(fields)) return false;
         if (!fields.every((f) => typeof f === 'object' && f !== null && isIndex(f.frameId) && typeof f.fieldId === 'string')) return false;
-        relayRead(tabId, fields).then(sendResponse, () => sendResponse([]));
+        relayRead(tabId, fields, {}, blank === true).then(sendResponse, () => sendResponse([]));
         return true;
       }
 

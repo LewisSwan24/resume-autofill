@@ -1,6 +1,6 @@
 // Application records (网申记录): the pure reducers. `applications` stays ordered by openedAt, newest
 // first. Status is the person's: the only automatic move is 想投 → 填写中 on the first fill.
-import type { Ending, SentCopy, Via } from '../../../../../src/tracker/schema';
+import { withoutOldPause, type Ending, type Paused, type SentCopy, type Via } from '../../../../../src/tracker/schema';
 import { DEMO_ORIGIN } from '../../browser/model/constants';
 import { cleanTitle, sameSite } from '../../browser/model/recentTitle';
 import {
@@ -168,7 +168,7 @@ function patchRecord(state: AppState, id: string, change: (r: ApplicationRecord)
   const after = change(before);
   if (after === before) return state;
   const applications = state.applications.slice();
-  applications[index] = after;
+  applications[index] = withoutOldPause(after, after.updatedAt);
   return { ...state, applications };
 }
 
@@ -250,6 +250,10 @@ export function setSent(state: AppState, id: string, change: (before: SentCopy |
     const sent = change(before);
     return { ...r, ...(sent ? { sent } : {}), updatedAt: now };
   });
+}
+
+export function setPaused(state: AppState, id: string, paused: Paused | undefined, now: number): AppState {
+  return patchRecord(state, id, ({ paused: _was, ...r }) => ({ ...r, ...(paused ? { paused, status: 'filling' as const } : {}), updatedAt: now }));
 }
 
 export function setVia(state: AppState, id: string, via: Via | undefined, now: number): AppState {

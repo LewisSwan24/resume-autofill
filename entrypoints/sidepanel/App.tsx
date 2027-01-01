@@ -19,7 +19,7 @@ import { JobCard } from './JobCard';
 import { JobLinksCard } from './JobLinksCard';
 import { PickCard } from './PickCard';
 import { ReportList } from './ReportList';
-import { KeepSentCard } from './KeepSentCard';
+import { KeepSentCard, recordFor } from './KeepSentCard';
 import { KeepTypedCard } from './KeepTypedCard';
 import { NextCard } from './NextCard';
 import { SentCard } from './SentCard';
@@ -37,7 +37,16 @@ import { FIELD_KEYS, isSample, materializeResume, type SiteRecipe, type SiteReci
 import { wizardKey, type WizardSessionState } from '../../src/background/wizardSession';
 import { isFromExtension, isValidMessage, sendToBackground, type UndoFillResult } from '../../src/messaging';
 import { keepAnswer, questionsLeft, usedAnswer } from '../../src/library';
-import { guessCompany, isHttpUrl, recordFillApplication, saveJobApplication } from '../../src/tracker';
+import { guessCompany, isHttpUrl, leftHere, recordFillApplication, saveJobApplication, updateApplication } from '../../src/tracker';
+import { keepTyped, resumeToKeep, updateResume } from '../../src/editor';
+import { withFamily } from '../../src/editor/askFamily';
+import { jobOfForm } from '../../src/tailor/answersVsJob';
+import { FamilyAsk } from '../../src/ui/FamilyAsk';
+import { AskOnce } from '../../src/ui/AskOnce';
+import { LeftForms } from '../../src/ui/LeftForms';
+import { PauseFill } from '../../src/ui/PauseFill';
+import { CompareSent } from '../../src/ui/CompareSent';
+import { OtherLanguage } from '../../src/ui/OtherLanguage';
 import { SendCheck } from '../../src/ui/SendCheck';
 import '../../src/ui/fonts.css';
 import '../../src/ui/theme.css';
@@ -361,10 +370,10 @@ export default function App() {
     void addOpenQuestions(questionsLeft(fields, profile.answerLibrary ?? []), host).catch(() => undefined);
   }, [report, profile, preview, fields]);
 
-  const saveReportToTracker = useCallback(async () => {
-    if (!report || !isHttpUrl(report.url)) return;
+  const saveReport = useCallback(async () => {
+    if (!report || !isHttpUrl(report.url)) return null;
     const activeResume = profile?.resumes.find((r) => r.id === profile.activeResumeId);
-    await recordFillApplication({
+    const record = await recordFillApplication({
       url: report.url,
       filled: counts.filled,
       attention: counts.review + counts.failed,
@@ -375,8 +384,14 @@ export default function App() {
       ...(jobPage?.url === report.url ? { title: jobPage.title } : {}),
     });
     if (jobPage?.job && jobPage.url === report.url) await saveJobApplication({ url: jobPage.url, title: jobPage.title, ...jobPage.job });
-    setToast({ id: Date.now(), text: t('panel.savedTracker') });
-  }, [report, counts, fields.length, profile, jobPage, t]);
+    return record;
+  }, [report, counts, fields.length, profile, jobPage]);
+  const saveReportToTracker = useCallback(async () => {
+    if (await saveReport()) setToast({ id: Date.now(), text: t('panel.savedTracker') });
+  }, [saveReport, t]);
+  /** The application this form belongs to, also when it was opened days ago. */
+  const pageRecord = jobPage ? (leftHere(applications, jobPage.url) ?? recordFor(jobPage.url, applications)) : undefined;
+  const formLeft = jobPage && fields.length === 0 ? leftHere(applications, jobPage.url) : null;
 
   return (
     <div className="raf-panel-app">
@@ -560,6 +575,15 @@ export default function App() {
         {jobPage ? (
           <SentCard key={`sent:${jobPage.url}`} page={jobPage} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} />
         ) : null}
+        {formLeft && tabId !== null && jobPage ? (
+          <LeftForms
+            forms={[formLeft]}
+            title={false}
+            onOpen={formLeft.paused.url === jobPage.url ? undefined : (form) => void browser.tabs.update(tabId, { url: form.paused.url })}
+            onForget={(form) => void updateApplication(form.id, { paused: undefined }).catch(() => setToast({ id: Date.now(), text: t('job.failed') }))}
+            classes={{ box: 'raf-overview', title: 'raf-summary', note: 'raf-help', list: 'raf-typed', row: 'raf-job-actions', button: 'raf-btn raf-btn-small', open: 'raf-btn raf-btn-primary raf-btn-small' }}
+          />
+        ) : null}
         {jobPage && tabId !== null ? <NextCard key={`next:${jobPage.url}`} tabId={tabId} url={jobPage.url} records={applications} /> : null}
         {jobPage && tabId !== null ? (
           <TypedDraftsCard key={`drafts:${jobPage.url}`} tabId={tabId} url={jobPage.url} show="drafts" filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
@@ -658,9 +682,71 @@ export default function App() {
                   const got = rec ? await readFileText(new File([rec.blob], rec.name, { type: rec.type })) : null;
                   return got?.ok ? got.text : null;
                 }}
+                job={jobOfForm(applications, report?.url ?? '', pageCompany) ?? (jobPage?.job && jobPage.job.text ? { name: [jobPage.job.company, jobPage.job.position].filter(Boolean).join(' · ') || new URL(jobPage.url).host, job: jobPage.job } : null)}
+                fields={fields}
+                read={async (asked) => {
+                  const values = await sendToBackground({ type: 'fields:read', tabId, fields: [...asked] });
+                  return Array.isArray(values) ? values : null;
+                }}
+                show={focus}
                 company={pageCompany}
                 records={applications}
                 classes={{ box: 'raf-overview', title: 'raf-summary', note: 'raf-help', list: 'raf-typed', link: 'raf-link', button: 'raf-btn raf-btn-small', row: 'raf-job-actions' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
+            ) : null}
+            {tabId !== null && profile && profile.resumes.length > 0 ? (
+              <AskOnce
+                key={`ask:${tabId}:${report?.finishedAt ?? 0}`}
+                fields={fields}
+                read={async (asked) => {
+                  const values = await sendToBackground({ type: 'fields:read', tabId, fields: [...asked], blank: true });
+                  return Array.isArray(values) ? values : null;
+                }}
+                fill={async (field, text) => (await apply(field, { text })).ok}
+                show={focus}
+                profile={loadProfile}
+                resumeId={profile.activeResumeId}
+                url={report?.url ?? ''}
+                keep={async (kept) => {
+                  const now = await loadProfile();
+                  await saveProfile(keepTyped(now, kept, now.activeResumeId, pageCompany));
+                  return true;
+                }}
+                classes={{ box: 'raf-overview', note: 'raf-help', row: 'raf-job-actions', button: 'raf-btn raf-btn-small', primary: 'raf-btn raf-btn-primary raf-btn-small', field: 'raf-field raf-ask-field', label: 'raf-field-label', input: 'raf-input raf-ask-input', area: 'raf-input raf-textarea', link: 'raf-link raf-ask-show', list: 'raf-typed', check: '' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
+            ) : null}
+            {tabId !== null && profile ? (
+              <FamilyAsk
+                key={`family:${tabId}:${report?.finishedAt ?? 0}`}
+                keys={fields.filter((f) => f.outcome === 'no_data' || f.outcome === 'unmatched').map((f) => f.fieldKey)}
+                resume={resumeToKeep(profile, profile.activeResumeId)}
+                onSave={async (answers) => {
+                  const now = await loadProfile();
+                  const base = resumeToKeep(now, now.activeResumeId);
+                  if (!base) return false;
+                  await saveProfile(updateResume(now, base.id, (r) => withFamily(r, answers)));
+                  return true;
+                }}
+                after="refill"
+                classes={{ box: 'raf-overview', note: 'raf-help', row: 'raf-job-actions', button: 'raf-btn raf-btn-small', primary: 'raf-btn raf-btn-primary raf-btn-small', area: 'raf-input raf-textarea', label: 'raf-field-label', list: 'raf-typed', check: 'raf-family-who' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
+            ) : null}
+            {tabId !== null && profile ? (
+              <OtherLanguage
+                key={`lang:${tabId}:${report?.finishedAt ?? 0}`}
+                fields={fields}
+                resume={activeResume ?? null}
+                all={profile.resumes}
+                read={async (asked) => {
+                  const values = await sendToBackground({ type: 'fields:read', tabId, fields: [...asked], blank: true });
+                  return Array.isArray(values) ? values : null;
+                }}
+                fill={async (field, text) => (await apply(field, { text })).ok}
+                show={focus}
+                classes={{ box: 'raf-overview', note: 'raf-help', row: 'raf-job-actions', button: 'raf-btn raf-btn-small', list: 'raf-typed raf-diff', link: 'raf-link' }}
                 onSay={(text) => setToast({ id: Date.now(), text })}
               />
             ) : null}
@@ -669,6 +755,46 @@ export default function App() {
             ) : null}
             {tabId !== null && jobPage ? (
               <TypedDraftsCard key={`drafts-offer:${jobPage.url}`} tabId={tabId} url={jobPage.url} show="offer" filled={fields.length > 0} onToast={(text) => setToast({ id: Date.now(), text })} />
+            ) : null}
+            {tabId !== null && jobPage ? (
+              <CompareSent
+                key={`diff:${tabId}:${report?.finishedAt ?? 0}`}
+                fields={fields}
+                url={jobPage.url}
+                company={pageCompany}
+                position={jobPage.job?.position}
+                titles={profile?.resumes.flatMap((r) => r.work.map((w) => w.position)) ?? []}
+                records={applications}
+                read={async (asked, blank) => {
+                  const values = await sendToBackground({ type: 'fields:read', tabId, fields: [...asked], ...(blank ? { blank } : {}) });
+                  return Array.isArray(values) ? values : null;
+                }}
+                fill={async (field, text) => (await apply(field, { text })).ok}
+                show={focus}
+                classes={{ box: 'raf-overview', note: 'raf-help', row: 'raf-job-actions', button: 'raf-btn raf-btn-small', list: 'raf-typed raf-diff', link: 'raf-link' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
+            ) : null}
+            {tabId !== null && report && isHttpUrl(report.url) && (!pageRecord || pageRecord.status === 'wish' || pageRecord.status === 'filling') ? (
+              <PauseFill
+                key={`pause:${tabId}:${report.finishedAt}`}
+                fields={fields}
+                url={jobPage?.url ?? report.url}
+                // Counted in this visit; on the page they had come back to, the earlier count still stands.
+                page={Math.max(wizard?.stepCount ?? 1, pageRecord?.paused?.url === report.url ? pageRecord.paused.page : 1)}
+                read={async (asked) => {
+                  const values = await sendToBackground({ type: 'fields:read', tabId, fields: [...asked], blank: true });
+                  return Array.isArray(values) ? values : null;
+                }}
+                onKeep={async (paused) => {
+                  const record = pageRecord ?? (await saveReport());
+                  if (!record) return false;
+                  await updateApplication(record.id, { status: 'filling', paused });
+                  return true;
+                }}
+                classes={{ box: 'raf-overview', note: 'raf-help', row: 'raf-job-actions', button: 'raf-btn raf-btn-small' }}
+                onSay={(text) => setToast({ id: Date.now(), text })}
+              />
             ) : null}
             {tabId !== null && jobPage ? (
               <KeepSentCard key={`copy:${report?.finishedAt ?? 0}`} tabId={tabId} url={jobPage.url} fields={fields} records={applications} onToast={(text) => setToast({ id: Date.now(), text })} />

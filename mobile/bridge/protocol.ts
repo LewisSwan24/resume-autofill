@@ -163,7 +163,7 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('error'), reqId, code: z.enum(['fill_failed', 'undo_failed', 'apply_failed', 'bad_payload', 'wrong_origin']) }),
   z.strictObject({ ...base, kind: z.literal('bye') }),
   /** What the asked boxes hold now, for the person to keep; empty ones are left out. */
-  z.strictObject({ ...base, kind: z.literal('values'), reqId, values: z.array(z.strictObject({ fieldId: z.string().max(64), value: z.string().max(MAX_DRAFT) })).max(MAX_REPORT_ROWS) }),
+  z.strictObject({ ...base, kind: z.literal('values'), reqId, values: z.array(z.strictObject({ fieldId: z.string().max(64), value: z.string().max(MAX_DRAFT), takes: z.enum(['line', 'long', 'day', 'month', 'list', 'other']).optional(), options: z.array(z.string().max(120)).max(60).optional() })).max(MAX_REPORT_ROWS) }),
   /** The form as it stands, for the check before sending; long answers and contact details with what they hold. */
   z.strictObject({
     ...base,
@@ -221,7 +221,7 @@ export const AppCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('undo'), reqId, runId: reqId }),
   z.strictObject({ ...base, kind: z.literal('clear') }),
   /** What these boxes of the last fill hold now. Sent only when the person asks to keep what they typed. */
-  z.strictObject({ ...base, kind: z.literal('read'), reqId, origin: z.string().max(2048), fieldIds: z.array(fieldId).min(1).max(MAX_REPORT_ROWS) }),
+  z.strictObject({ ...base, kind: z.literal('read'), reqId, origin: z.string().max(2048), fieldIds: z.array(fieldId).min(1).max(MAX_REPORT_ROWS), blank: z.literal(true).optional() }),
   /** Every frame: look the form over. Sent only when the person asks; changes nothing on the page. */
   z.strictObject({ ...base, kind: z.literal('check'), reqId }),
   z.strictObject({ ...base, kind: z.literal('checkFocus'), reqId, id: fieldId }),

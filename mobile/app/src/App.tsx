@@ -5,7 +5,8 @@
 // holds what must outlive a wipe (toast, back stack); AppContent, keyed by a generation counter, holds the profile
 // editor, the app state, the navigation and the browser session, so deleting everything remounts it on empty storage.
 import type { WithPdf } from '../../../src/wordForm';
-import type { SentRow } from '../../../src/tracker/schema';
+import type { FormKeeper } from '../../../src/wordForm/kept';
+import type { Paused, SentRow } from '../../../src/tracker/schema';
 import { canWatch, seenWatch, watchOf, withWatch } from '../../../src/watch/pages';
 import { viaOfPage } from '../../../src/tracker/via';
 import { addSent } from '../../../src/tracker/sent';
@@ -14,6 +15,7 @@ import { referencedFileIds, setActive, updateResume, type ModuleMeta } from '../
 import { resolveLanguage, setLanguage, useLanguage, type Language } from '../../../src/i18n';
 import { materializeResume, type Locale } from '../../../src/schema';
 import type { SavedAnswer } from '../../../src/library';
+import { withFamily, type FamilyAnswer } from '../../../src/editor/askFamily';
 import { keepTyped, type TypedRow } from '../../../src/editor/typed';
 import type { AnswerTemplates } from '../../../src/schema/resume';
 import type { SensitiveFieldMode } from '../../../src/schema/sensitive';
@@ -43,7 +45,7 @@ import { useShortcutSync } from './shortcuts/useShortcutSync';
 import { ApplicationDetail } from './tracker/ApplicationDetail';
 import { ApplicationsScreen } from './tracker/ApplicationsScreen';
 import { HomeApplications } from './tracker/HomeApplications';
-import { keepJob, recordKey, setSent, setVariant, updateRecordTitle, upsertOnOpen, type JobInput } from './tracker/model/records';
+import { keepJob, recordKey, setPaused, setSent, setVariant, updateRecordTitle, upsertOnOpen, type JobInput } from './tracker/model/records';
 import type { JobActions } from './browser/JobSheet';
 import { createJobVariant, withAnswer } from '../../../src/tailor';
 import { useAgendaWidget } from './tracker/useAgendaWidget';
@@ -172,6 +174,7 @@ interface Props {
   wiper: Wiper;
   /** Earlier versions of the resumes; the store given above already keeps them. */
   history?: HistoryStore;
+  formKeeper?: FormKeeper;
   platform?: Platform;
   autosaveDelayMs?: number;
   sweepDelayMs?: number;
@@ -220,6 +223,7 @@ const shellReduce = (state: NavState, action: ShellAction): NavState => (action.
 function AppContent({
   store,
   history,
+  formKeeper,
   files,
   appState: appStateStore,
   wiper,
@@ -535,6 +539,7 @@ function AppContent({
     (rows: readonly TypedRow[], resumeId: string, company: string) => edit((p) => keepTyped(p, rows, resumeId, company), { immediate: true }),
     [edit],
   );
+  const saveFamily = useCallback((answers: readonly FamilyAnswer[], resumeId: string) => edit((p) => updateResume(p, resumeId, (r) => withFamily(r, answers)), { immediate: true }), [edit]);
   const rememberAdvanceSite = useCallback(
     (origin: string) => void updateAppState((s) => ({ ...s, advanceSites: rememberSite(s.advanceSites, origin) })),
     [updateAppState],
@@ -679,6 +684,14 @@ function AppContent({
   );
 
   const kept = appState?.applications;
+  const sentStatus = kept?.find((r) => r.id === sentId)?.status;
+  const pauseFill = useCallback(
+    async (paused: Paused) => {
+      if (!sentId) return false;
+      return updateAppState((s) => setPaused(s, sentId, paused, nowRef.current()));
+    },
+    [sentId, updateAppState],
+  );
   const formCopies = useMemo<FormCopies>(
     () => ({
       load: async () => kept ?? [],
@@ -1029,7 +1042,9 @@ function AppContent({
         onSensitiveFields={profile ? chooseSensitive : undefined}
         onAnswerLibrary={profile ? saveLibrary : undefined}
         onKeepTyped={profile ? saveTyped : undefined}
+        onFamily={profile ? saveFamily : undefined}
         onKeepSent={nav.browser.target.recentId && !nav.browser.target.demo ? keepSent : undefined}
+        onPause={!nav.browser.target.demo && (sentStatus === 'wish' || sentStatus === 'filling') ? pauseFill : undefined}
         jobActions={jobActions}
       />
     ) : null;
@@ -1152,6 +1167,7 @@ function AppContent({
         <ApplicationDetail
           key={nav.tracker.applicationId}
           id={nav.tracker.applicationId}
+          loadVersions={history ? () => history.load() : undefined}
           appState={appState}
           updateAppState={updateAppState}
           profile={profile}
@@ -1200,6 +1216,7 @@ function AppContent({
           watchPages={profile?.watchPages}
           onWatchPages={profile ? (watchPages) => edit((p) => ({ ...p, watchPages }), { immediate: true }) : undefined}
           onOpenUrl={(url) => openBrowser({ url, demo: false, source: 'tracker' })}
+          onOpenLeft={(form) => openBrowser({ url: form.paused.url, demo: false, recentId: form.id, source: 'tracker' })}
           weeklyGoal={profile?.settings.weeklyGoal}
           onWeeklyGoal={profile ? (weeklyGoal) => edit((p) => ({ ...p, settings: { ...p.settings, weeklyGoal } })) : undefined}
           saveDocument={saveDocument}
@@ -1291,7 +1308,7 @@ function AppContent({
       {resumeImport.element}
       {browserElement}
       {replaceSheet}
-      <WordFormSheet open={filling} onClose={() => setFilling(false)} profile={profile} draft={wordForm} withPdf={withPdf} files={files} onKeep={(rows, id) => saveTyped(rows, id, '')} copies={formCopies} saveDocument={saveDocument} showToast={showToast} />
+      <WordFormSheet open={filling} onClose={() => setFilling(false)} profile={profile} draft={wordForm} withPdf={withPdf} files={files} onKeep={(rows, id) => saveTyped(rows, id, '')} onFamily={saveFamily} keeper={formKeeper} copies={formCopies} saveDocument={saveDocument} showToast={showToast} />
       <ExportSheet
         open={backingUp}
         onClose={() => setBackingUp(false)}

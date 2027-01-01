@@ -1,4 +1,5 @@
 // Polling / observing helpers. No fixed sleeps: callers wait for a condition, not for time.
+import { createPace } from '../engine/pace';
 
 export interface WaitOptions {
   /** Give up after this many ms and resolve null. Default 2500. */
@@ -23,7 +24,8 @@ const isMiss = (v: unknown): boolean => v === null || v === undefined || v === f
  * Resolve with the first truthy-ish probe result (anything but null / undefined / false),
  * or null on timeout. The probe runs immediately, on every DOM mutation under `root`
  * (subtree, attributes, childList, characterData) and on a 50 ms interval.
- * A throwing probe counts as "not ready yet".
+ * A throwing probe counts as "not ready yet". A probe that takes long is run less often, so that the page can go on;
+ * the last look, at the timeout, always happens.
  */
 export function waitFor<T>(probe: () => T | null | false | undefined, opts: WaitOptions = {}): Promise<T | null> {
   const timeout = opts.timeout ?? 2500;
@@ -35,6 +37,8 @@ export function waitFor<T>(probe: () => T | null | false | undefined, opts: Wait
     let observer: MutationObserver | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const pace = createPace({ freeMs: 10, rest: 3, mostMs: 500 });
     const signal = opts.signal;
     const onAbort = (): void => finish(null);
 
@@ -45,6 +49,7 @@ export function waitFor<T>(probe: () => T | null | false | undefined, opts: Wait
       observer?.disconnect();
       if (timer !== undefined) clearInterval(timer);
       if (deadline !== undefined) clearTimeout(deadline);
+      if (later !== undefined) clearTimeout(later);
       resolve(value);
     };
 
@@ -52,11 +57,21 @@ export function waitFor<T>(probe: () => T | null | false | undefined, opts: Wait
       if (finished) return;
       let value: T | null | false | undefined;
       try {
-        value = probe();
+        value = pace.run(probe);
       } catch {
         value = null;
       }
       if (!isMiss(value)) finish(value as T);
+    };
+    /** Look now, or as soon as the page has had its turn. */
+    const look = (): void => {
+      const rest = pace.wait();
+      if (rest === 0) check();
+      else
+        later ??= setTimeout(() => {
+          later = undefined;
+          check();
+        }, rest);
     };
 
     if (signal?.aborted) {
@@ -69,10 +84,10 @@ export function waitFor<T>(probe: () => T | null | false | undefined, opts: Wait
 
     const win = windowOf(root);
     if (typeof win.MutationObserver === 'function') {
-      observer = new win.MutationObserver(check);
+      observer = new win.MutationObserver(look);
       observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
     }
-    timer = setInterval(check, interval);
+    timer = setInterval(look, interval);
     deadline = setTimeout(() => {
       check();
       finish(null);

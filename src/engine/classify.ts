@@ -25,6 +25,7 @@ import {
   isResumeParser,
   matchSection,
   normalizeLabel,
+  createNeighbours,
   normalizedSimilarity,
 } from '../dictionary';
 import { ABOUT_SOMEONE_ELSE } from '../dictionary/sections';
@@ -128,6 +129,9 @@ const TURNED_ROUND_CAP = 0.6;
 /** 父母最高学历, "Highest qualification of your parents": theirs, and nothing of the applicant's answers it. */
 const OF_A_RELATIVE = /父母|父亲|母亲|双亲|家长|监护人|配偶|爱人|子女|兄弟|姐妹|\b(?:parents?|guardians?|carers?|mother|father|spouse|husband|wife|siblings?|brothers?|sisters?|child(?:ren)?|dependants?|dependents?|household earner)\b/i;
 
+let neighbourIndex: ((text: string) => ReadonlySet<string>) | null = null;
+const neighbours = () => (neighbourIndex ??= createNeighbours(entries().flatMap(({ synonyms }) => synonyms.map((s) => s.norm)), MIN_SIMILARITY));
+
 const simCache = new Map<string, SimHit[]>();
 const MAX_SIM_CACHE = 4000;
 
@@ -147,6 +151,8 @@ function similarityHits(text: string): SimHit[] {
   const cached = simCache.get(cacheKey);
   if (cached) return cached;
   const hits: SimHit[] = [];
+  const near = neighbours()(norm);
+  const nearAsked = viaAsk ? neighbours()(askedNorm) : near;
   // "Telephone (day)", 毕业时间（年月）: what is in the brackets is no kind of its own.
   const bare = normalizeLabel(text.replace(/[(（][^()（）]*[)）]/g, ' ')) || norm;
   const theirs = OF_A_RELATIVE.test(text);
@@ -159,9 +165,9 @@ function similarityHits(text: string): SimHit[] {
       let sim: number;
       let against = norm;
       if (s.exactOnly) sim = s.norm === norm ? 1 : 0;
-      else sim = normalizedSimilarity(norm, s.norm);
+      else sim = near.has(s.norm) ? normalizedSimilarity(norm, s.norm, MIN_SIMILARITY) : 0;
       if (viaAsk) {
-        const askedSim = ASKED_FACTOR * (s.exactOnly ? (s.norm === askedNorm ? 1 : 0) : normalizedSimilarity(askedNorm, s.norm));
+        const askedSim = ASKED_FACTOR * (s.exactOnly ? (s.norm === askedNorm ? 1 : 0) : nearAsked.has(s.norm) ? normalizedSimilarity(askedNorm, s.norm, MIN_SIMILARITY) : 0);
         if (askedSim > sim) {
           sim = askedSim;
           against = askedNorm;

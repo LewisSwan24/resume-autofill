@@ -1,6 +1,8 @@
 // DOM watcher: debounced rescans on mutations. Our own highlight writes are discarded
 // (`discardOwnWrites`), and nothing is scanned while a fill / apply is running.
 
+import { createPace } from '../engine/pace';
+
 export interface ScanWatcherOptions {
   doc: Document;
   /** Runs one scan (and reports it). Must not throw. */
@@ -39,6 +41,9 @@ export function createScanWatcher(opts: ScanWatcherOptions): ScanWatcher {
   let observer: MutationObserver | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let firstPendingAt = 0;
+  // A long form takes a while to read. On a page that never keeps still it is read less often, or nobody could type in it.
+  const scans = createPace({ freeMs: 50, rest: 9, mostMs: 20_000 });
+  const steps = createPace({ freeMs: 10, rest: 9, mostMs: 1000 });
 
   const clear = () => {
     if (timer !== undefined) clearTimeout(timer);
@@ -50,14 +55,16 @@ export function createScanWatcher(opts: ScanWatcherOptions): ScanWatcher {
     clear();
     if (isBusy()) return; // the end of the fill reschedules via `schedule()`
     if (readStep) lastStep = readStep();
-    opts.scan();
+    scans.run(opts.scan);
   };
 
   const schedule = (immediate = false) => {
     const now = Date.now();
     if (!firstPendingAt) firstPendingAt = now;
     if (timer !== undefined) clearTimeout(timer);
-    const wait = immediate ? 0 : Math.max(0, Math.min(debounceMs, firstPendingAt + maxWaitMs - now));
+    const rest = scans.wait();
+    // A new step is worth reading sooner, though never back to back.
+    const wait = immediate ? rest / 9 : Math.max(rest, 0, Math.min(debounceMs, firstPendingAt + maxWaitMs - now));
     timer = setTimeout(fire, wait);
   };
 
@@ -67,8 +74,8 @@ export function createScanWatcher(opts: ScanWatcherOptions): ScanWatcher {
       const Ctor = opts.doc.defaultView?.MutationObserver ?? globalThis.MutationObserver;
       observer = new Ctor(() => {
         if (isBusy()) return;
-        const step = readStep ? readStep() : null;
-        const stepChanged = readStep !== undefined && step !== lastStep;
+        const step = readStep && steps.wait() === 0 ? steps.run(readStep) : lastStep;
+        const stepChanged = step !== lastStep;
         if (stepChanged) lastStep = step;
         schedule(stepChanged);
       });

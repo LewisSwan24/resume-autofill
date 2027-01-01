@@ -23,6 +23,49 @@ describe('waitFor', () => {
     expect(out).toBe(3);
   });
 
+  it('does not hold the page up when a look takes long and another script changes the page all the time', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let looks = 0;
+    const waiting = waitFor(
+      () => {
+        looks++;
+        const until = performance.now() + 10;
+        while (performance.now() < until);
+        return host.querySelector('b');
+      },
+      { root: host, timeout: 3000 },
+    );
+    const started = performance.now();
+    // One task of the page's own: 200 changes, each finished before the next begins. Nothing can come between them.
+    for (let i = 0; i < 200; i++) {
+      host.classList.toggle('x');
+      await Promise.resolve();
+    }
+    expect(performance.now() - started).toBeLessThan(400);
+    expect(looks).toBeLessThan(15);
+    host.append(document.createElement('b'));
+    const added = performance.now();
+    expect(await waiting).not.toBeNull();
+    expect(performance.now() - added).toBeLessThan(400);
+    host.remove();
+  });
+
+  it('still looks at once after every change when looking is quick', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const seen: string[] = [];
+    const waiting = waitFor(() => void seen.push(host.className), { root: host, timeout: 40, interval: 1000 });
+    for (const c of ['a', 'b', 'c']) {
+      host.className = c;
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(seen).toEqual(['', 'a', 'b', 'c']);
+    await waiting;
+    host.remove();
+  });
+
   it('resolves null on timeout', async () => {
     expect(await waitFor(() => false, { timeout: 60, interval: 10 })).toBeNull();
   });

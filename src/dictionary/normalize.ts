@@ -148,7 +148,9 @@ const LATIN_PHRASE = /^[a-z0-9 .'\-/&+#]+$/;
  */
 export function containsPhrase(text: string, phrase: string, mode: 'word' | 'prefix' = 'word'): boolean {
   if (!phrase) return false;
-  if (!LATIN_PHRASE.test(phrase)) return text.includes(phrase);
+  // Most are not in there at all, and a pattern takes far longer to make than this.
+  if (!text.includes(phrase)) return false;
+  if (!LATIN_PHRASE.test(phrase)) return true;
   const tail = mode === 'word' ? '(?![a-z0-9])' : '';
   return new RegExp(`(?<![a-z0-9])${escapeRe(phrase)}${tail}`).test(text);
 }

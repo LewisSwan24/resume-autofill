@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dice, jaroWinkler, labelSimilarity } from '../../../src/dictionary/similarity';
+import { FIELD_SYNONYMS, normalizeLabel } from '../../../src/dictionary';
+import { createNeighbours, dice, jaroWinkler, labelSimilarity, normalizedSimilarity } from '../../../src/dictionary/similarity';
 
 describe('dice', () => {
   it('identical strings → 1', () => expect(dice('night', 'night')).toBe(1));
@@ -142,5 +143,26 @@ describe('a unit written after a measure, as 实习时长（月）', () => {
     ['公司规模', '公司'],
   ])('"%s" is still about something other than "%s"', (label, synonym) => {
     expect(labelSimilarity(label, synonym)).toBeLessThan(0.75);
+  });
+});
+
+// Every question of a page is compared with thousands of known wordings. What is skipped to save time must be exactly what
+// could not have counted.
+describe('only the wordings that could match', () => {
+  const known = [...new Set(Object.values(FIELD_SYNONYMS).flatMap((s) => [...s.zh, ...s.en]).map(normalizeLabel))].filter(Boolean);
+  const asked = [...known.filter((_, i) => i % 97 === 0), ...['您的手机号码是多少', '补充说明第3项', '年', 'a', '😀 name', 'do you have the right to work in australia', 'current pay', 'emial adress', '是否有海外经历']].map(normalizeLabel);
+  it('skips none that reaches the floor, and gives those the same number', () => {
+    const floor = 0.45;
+    const near = createNeighbours(known, floor);
+    const wrong: string[] = [];
+    for (const a of asked) {
+      const candidates = near(a);
+      for (const b of known) {
+        const whole = normalizedSimilarity(a, b);
+        const quick = candidates.has(b) ? normalizedSimilarity(a, b, floor) : 0;
+        if (whole >= floor ? quick !== whole : quick >= floor) wrong.push(`${a} / ${b}: ${whole} ${quick}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

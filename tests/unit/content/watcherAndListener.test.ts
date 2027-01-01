@@ -137,6 +137,25 @@ describe('scan watcher', () => {
     document.body.innerHTML = '';
   });
 
+  it('reads a page that never keeps still less often, the longer one reading takes', async () => {
+    vi.useRealTimers();
+    scan.mockImplementation(() => {
+      const until = performance.now() + 70;
+      while (performance.now() < until);
+    });
+    const w = make({ debounceMs: 20, maxWaitMs: 60 });
+    w.start();
+    const until = performance.now() + 1600;
+    while (performance.now() < until) {
+      document.getElementById('a')!.classList.toggle('x');
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    w.stop();
+    // At 60 ms apart there would be a dozen; each is now followed by nine times its own length.
+    expect(scan.mock.calls.length).toBeGreaterThan(1);
+    expect(scan.mock.calls.length).toBeLessThan(5);
+  });
+
   it('debounces bursts of mutations into one scan after 800 ms of quiet', async () => {
     const w = make();
     w.start();

@@ -597,8 +597,11 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
     if (fieldKey === 'languages.score' && section !== 'languages' && !/英语|外语|语言|[日德法韩俄]语|[四六八46]级|专[四八]|雅思|托福|language|english|\b(?:CET|TEM|IELTS|TOEFL|PTE|TOEIC|overall|band|test)\b/i.test(`${ctx.evidence[0]?.text ?? ''} ${ctx.sectionTitle ?? ''}`)) continue;
     // "Post title" is no Mr or Ms, and "Post reference" names nobody.
     if (fieldKey === 'basics.salutation' && !/^\W*(?:(?:your|preferred|courtesy|personal|name|social)\s)?(?:title|salutation|prefix|honorific)\b|称呼|称谓|稱謂|稱呼|尊称|\bMrs?\b/i.test(ctx.evidence[0]?.text ?? '')) continue;
-    // "Referee 1 (current employer)": which of the referees that is, the resume does not say.
-    if (fieldKey.startsWith('referees.') && /\b(?:current|present|previous|former|last|recent)\b.{0,24}\b(?:employer|supervisor|manager)s?\b|\b(?:accommodation|clients?|customers?|landlord|rental|tenancy|credit|bank(?:er)?'?s?)\b|(?:现|原|前)(?:工作)?(?:单位|公司|雇主)/i.test(ctx.sectionTitle ?? '')) continue;
+    // A landlord or a bank is no referee the resume has.
+    if (fieldKey.startsWith('referees.') && /\b(?:accommodation|clients?|customers?|landlord|rental|tenancy|credit|bank(?:er)?'?s?)\b/i.test(ctx.sectionTitle ?? '')) continue;
+    // "Employer referee name" is the referee's name, not the employer's.
+    if (fieldKey === 'referees.name' && /\bemployers?\b/i.test(ctx.evidence[0]?.text ?? '') && !/\bemployer(?:'s)? (?:referee|reference)(?:'s)? (?:full )?name\b/i.test(ctx.evidence[0]?.text ?? '')) continue;
+    if (fieldKey === 'referees.company' && /\b(?:employer|company|work|employment)(?:'s)? (?:referee|reference)(?:'s)? (?!company|employer|organi[sz]ation|institution)\w/i.test(ctx.evidence[0]?.text ?? '')) continue;
     if (fieldKey.startsWith('referees.') && /\b(?:job|post|position|vacancy|role|advert(?:isement)?|application|requisition|posting)\.? (?:ref|reference)\b/i.test(ctx.evidence[0]?.text ?? '')) continue;
     // 保育员证书编号: the number of that paper, and not of the first one on the list.
     if (/^certificates\.(?:number|date|issuer|expiryDate)$/.test(fieldKey) && NAMED_PAPER.test(ctx.evidence[0]?.text ?? '')) continue;
@@ -633,7 +636,7 @@ export function scoreField(ctx: FieldContext, section: SectionKey | null): Field
     // 论文题目 beside 期刊名称 is a paper that came out, and not the thesis of a degree.
     if (fieldKey === 'education.thesis' && (section === 'papers' || AMONG_PAPERS.test(ctx.sectionTitle ?? '')) && !/毕业|学位|thesis|dissertation/i.test(ctx.evidence[0]?.text ?? '')) continue;
     // Phone in a box about a former employer is the employer's, and no referee's.
-    if (/^referees\.(?:phone|email|address)/.test(fieldKey) && (section === 'work' || section === 'internship' || FORMER_JOB.test(ctx.sectionTitle ?? '')) && !SOMEONE_ELSES_NAMED.test(ctx.evidence[0]?.text ?? '')) continue;
+    if (/^referees\.(?:phone|email|address)/.test(fieldKey) && (section === 'work' || section === 'internship' || (section !== 'referees' && FORMER_JOB.test(ctx.sectionTitle ?? ''))) && !SOMEONE_ELSES_NAMED.test(ctx.evidence[0]?.text ?? '')) continue;
     // 名次 of a contest is no place in a class.
     // 排名 beside a paper or a prize is the place there: which author, which team.
     if ((section === 'awards' || section === 'papers' || section === 'projects' || AMONG_PAPERS.test(ctx.sectionTitle ?? '')) && (fieldKey === 'education.ranking' || fieldKey === 'education.rankTotal')) continue;
@@ -867,6 +870,9 @@ function settleBesides(contexts: FieldContext[], scores: FieldScores[], sections
   contexts.forEach((c, i) => {
     if (c.sectionTitle && here.has(c.sectionRoot) && top(i)?.startsWith('work.')) scores[i]!.candidates = [];
   });
+  // 员工入职登记表, "New starter form": 部门 and 入职日期 are those of the job about to begin, though 上一家单位 is asked for further down.
+  const pageTitle = contexts[0]?.control.el.ownerDocument.title ?? '';
+  const firstDay = [pageTitle, ...contexts.map((c) => c.sectionTitle ?? '')].some((said) => /入职(?:登记|信息|申请|手续|资料|人员)|新员工|\bon-?boarding\b|\bnew (?:starter|hire|employee|joiner)\b/i.test(said));
   const ofAChild = contexts.some((c) => FOR_A_CHILD.test(c.evidence[0]?.text ?? '')) && !contexts.some((_, i) => /^basics\.(?:fullName|givenName)$/.test(top(i) ?? ''));
   const asked = contexts.findIndex((_, i) => /^basics\.(?:fullName|givenName|familyName)$/.test(top(i) ?? ''));
   contexts.forEach((c, i) => {
@@ -895,7 +901,7 @@ function settleBesides(contexts: FieldContext[], scores: FieldScores[], sections
     // 起止时间 beside 学习工作单位: schools and jobs in one table, so the jobs' dates alone are not the answer.
     if (/^(?:work|education)\.(?:period|startDate|endDate)$/.test(top(i) ?? '') && beside((k) => /学习.{0,3}工作|工作.{0,3}学习/.test(contexts[k]!.evidence[0]?.text ?? '')) && !beside((k) => /^(?:work\.company|education\.school)$/.test(top(k) ?? ''))) scores[i]!.candidates = [];
     // 部门, 入职日期 on the sheet for a first day: of the new job, unless a job of before is asked for beside them.
-    if (/^work\.(?:department|startDate|endDate)$/.test(top(i) ?? '') && !/任职|就职|现|目前|当前|原|上一|current|present|last|previous/i.test(c.evidence[0]?.text ?? '') && !c.group && (sections[i]!.section !== 'work' || sections[i]!.inferred) && !beside((k) => /^work\.(?:company|position|companyAndPosition)$/.test(top(k) ?? ''))) scores[i]!.candidates = [];
+    if (/^work\.(?:department|startDate|endDate)$/.test(top(i) ?? '') && !/任职|就职|现|目前|当前|原|上一|current|present|last|previous/i.test(c.evidence[0]?.text ?? '') && !c.group && (sections[i]!.section !== 'work' || sections[i]!.inferred) && !beside((k) => (/^work\.(?:company|companyAndPosition)$/.test(top(k) ?? '') && (!firstDay || (k < i && k >= i - 3))) || (!firstDay && top(k) === 'work.position'))) scores[i]!.candidates = [];
     // 学习工作经历 with 单位 for a column: the same as 学习工作单位.
     if (top(i)?.startsWith('work.') && /学习.{0,2}工作|工作.{0,2}学习/.test(c.sectionTitle ?? '') && !beside((k) => top(k) === 'education.school')) scores[i]!.candidates = [];
     // Phone and Zip among the jobs or schools, on a form that has asked for the applicant's own: the employer's or the school's.
@@ -905,6 +911,10 @@ function settleBesides(contexts: FieldContext[], scores: FieldScores[], sections
     ) scores[i]!.candidates = [];
     // "Company name", then "Company number" or 注册号: a company that the form is about, not where somebody works.
     if (top(i) === 'work.company' && /compan|business|企业|公司/i.test(c.evidence[0]?.text ?? '') && !beside((k) => /^work\./.test(top(k) ?? '')) && beside((k) => Math.abs(k - i) <= 2 && /^\W*(?:(?:company|business) (?:registration )?(?:number|no\.?)|registration number|ABN|ACN|CRN|EIN)\W*$|统一社会信用代码|注册号|营业执照/i.test(contexts[k]!.evidence[0]?.text ?? ''))) scores[i]!.candidates = [];
+    // "Company name", then "ABN": the firm a contractor bills from, or one that the form is about.
+    if (top(i) === 'work.company' && !c.group && beside((k) => Math.abs(k - i) <= 2 && /^\W*(?:ABN|ACN|VAT(?: (?:number|no\.?))?|EIN|GSTIN?)\W*$|统一社会信用代码|纳税人识别号|营业执照|注册资本|法定代表人/i.test(contexts[k]!.evidence[0]?.text ?? ''))) scores[i]!.candidates = [];
+    // 实习起止时间 on a 实习申请表: the internship asked for, not the last one.
+    if (/^work\.(?:period|startDate|endDate)$/.test(top(i) ?? '') && !c.group && [c.sectionTitle ?? '', sections[i]!.section === 'work' || sections[i]!.section === 'internship' ? '' : pageTitle].some((said) => /实习.{0,3}(?:申请|报名|备案|审批|协议)/.test(said))) scores[i]!.candidates = [];
     // The father and mother on a child's form are the child's.
     if (top(i)?.startsWith('family.') && ofAChild) scores[i]!.candidates = [];
     // "Title" straight after "Employer": the post there, and not Mr or Ms.
@@ -970,6 +980,45 @@ function settleRelationship(contexts: FieldContext[], scores: FieldScores[]): vo
   });
 }
 
+const SOMEBODY = /^[\s*＊]*(?:紧急联[系络]人(?:姓名)?|(?:name of )?(?:emergency contact|next of kin)(?: \(?(?:full )?name\)?)?)[\s*＊:：]*$/i;
+const THEIRS = /^[\s*＊]*(?:(?:与(?:本人|您|你|员工|应聘者)的?)?关系|(?:联系)?(?:电话|手机|方式|地址)|手机号码?|电话号码|联系人?(?:电话|手机)|住址|(?:contact )?(?:phone|mobile|telephone|tel)(?: (?:number|no\.?))?|(?:contact )?number|e-?mail(?: address)?|(?:home |residential )?address|relationship(?: to (?:you|applicant|employee))?)[\s*＊:：]*$/i;
+
+/**
+ * 紧急联系人, 与本人关系, 联系电话, or "Next of kin", "Phone", "Address": boxes that say nothing of their own go on about the
+ * person just named, and never get the applicant's number or address.
+ */
+function settleContact(contexts: FieldContext[], scores: FieldScores[]): void {
+  const said = (i: number): string => toSimplified(contexts[i]?.evidence[0]?.text ?? '');
+  const top = (i: number): string => scores[i]?.candidates[0]?.fieldKey ?? '';
+  const ownPhone = (i: number): boolean => contexts.some((_, k) => k !== i && top(k) === 'contact.phone' && !theirs(k));
+  const theirs = (i: number): boolean => {
+    let k = i;
+    while (k >= 0 && contexts[k]!.sectionRoot === contexts[i]!.sectionRoot && THEIRS.test(said(k))) k -= 1;
+    return k >= 0 && k < i && contexts[k]!.sectionRoot === contexts[i]!.sectionRoot && SOMEBODY.test(said(k));
+  };
+  contexts.forEach((ctx, i) => {
+    const before = contexts[i - 1];
+    if (!before || before.sectionRoot !== ctx.sectionRoot) return;
+    // 实习单位联系人, then 联系人电话: the host's. "Contact person", then "Contact phone": of whoever that is.
+    if (/^(?:contact|emergencyContact)\.phone$/.test(top(i)) && /^[\s*＊]*(?:联系人(?:的)?(?:联系)?(?:电话|手机|方式)|联系(?:电话|方式)|contact (?:phone|number|mobile)|phone(?: number)?)[\s*＊:：]*$/i.test(said(i)) && ([1, 2, 3].some((back) => contexts[i - back]?.sectionRoot === ctx.sectionRoot && /(?:单位|公司|企业|学校|项目|业务|客户|对方|基地|机构)(?:的)?联系人(?:姓名)?[\s*＊:：]*$/.test(said(i - back))) || /^[\s*＊]*(?:company |business |site |client |host )?contact person[\s*＊:：]*$/i.test(said(i - 1))) && !/紧急|应急|emergency|kin\b/i.test(ctx.sectionTitle ?? '')) scores[i]!.candidates = [];
+  });
+  // 毕业生姓名 or 姓名, and later 联系人 with 联系电话 after it: the form knows the applicant by then, and this is the other side.
+  const knows = contexts.findIndex((_, i) => /^basics\.(?:fullName|givenName)$/.test(top(i)) || /^[\s*＊]*(?:本人|学生|毕业生|员工|应聘者|申请人)?姓\s*名[\s*＊:：]*$/.test(said(i)));
+  contexts.forEach((ctx, i) => {
+    if (knows < 0 || i <= knows + 1 || top(i) !== 'contact.phone' || !/^[\s*＊]*联系(?:人)?(?:电话|手机|方式)[\s*＊:：]*$/.test(said(i))) return;
+    if (contexts[i - 1]!.sectionRoot === ctx.sectionRoot && /^[\s*＊]*联系人(?:姓名)?[\s*＊:：]*$/.test(said(i - 1)) && !top(i - 1).startsWith('basics.')) scores[i]!.candidates = [];
+  });
+  const about = contexts.map((_, i) => /^contact\./.test(top(i)) && theirs(i));
+  contexts.forEach((_, i) => {
+    if (!about[i]) return;
+    const related = /关系|relationship/i.test(said(i - 1));
+    const candidate = scores[i]!.candidates[0]!;
+    // Right after the name and with the applicant's own asked for elsewhere, or after the relationship: that person's number.
+    const isNumber = top(i) === 'contact.phone' && (related || (SOMEBODY.test(said(i - 1)) && ownPhone(i)));
+    scores[i]!.candidates = isNumber ? [{ ...candidate, fieldKey: 'emergencyContact.phone', confidence: Math.max(candidate.confidence, FILL_THRESHOLD + 0.05) }] : [];
+  });
+}
+
 /** The widget always takes the number with its code, and any other box that says so by example or in words. */
 function takesDialCode(el: HTMLElement): boolean {
   if (el.closest('.PhoneInput')) return true;
@@ -989,6 +1038,7 @@ export function classifyAll(contexts: FieldContext[]): Classification[] {
   settleBesides(contexts, scores, sections);
   settleRanks(contexts, scores, sections);
   settleRelationship(contexts, scores);
+  settleContact(contexts, scores);
   settleDatesByNeighbours(contexts, scores, sections);
   settlePlacesByNeighbours(contexts, scores, sections);
   const assigned = assign(

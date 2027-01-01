@@ -75,7 +75,7 @@ type Extra = Partial<Pick<BrowserScreenProps, 'advanceSites' | 'onAdvanceSite' |
 function Harness({ session, native, profile, onClose, onGoToResume, shown = true, extra = {} }: { session: BrowserSession; native: FakeFillBrowser; profile: Profile; onClose: () => void; onGoToResume: () => void; shown?: boolean; extra?: Extra }) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const backStack = useMemo(() => createBackStack(), []);
-  const files = useMemo(() => ({ info: async (id: string) => FILES[id]?.info ?? null }), []);
+  const files = useMemo(() => ({ read: async () => null, info: async (id: string) => FILES[id]?.info ?? null }), []);
   return (
     <BackStackContext.Provider value={backStack}>
       {shown ? (

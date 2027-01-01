@@ -1,6 +1,6 @@
 // Files that other apps hand to this one ("open with" and "share"): the native IncomingFile plugin's payload checked
 // again on this side, and a source the import flow subscribes to. Nothing here logs or stores what arrives.
-import { DOCX_MIME, IMPORT_MAX_BYTES, PDF_MIME, type ImportFile } from './types';
+import { DOCX_MIME, IMPORT_MAX_BYTES, PDF_MIME, XLSX_MIME, type ImportFile } from './types';
 
 export type IncomingEvent =
   | { kind: 'reading'; name: string }
@@ -33,15 +33,16 @@ export function cleanFileName(name: unknown): string {
   return Array.from(visible).slice(0, MAX_NAME).join('').trim();
 }
 
-/** The type the file is taken as: PDF or .docx by what the sender said, or by its name when it said nothing useful. */
+/** The type the file is taken as: PDF, .docx or .xlsx by what the sender said, or by its name when it said nothing useful. */
 function typeOf(mimeType: unknown, name: string): string | null {
   if (mimeType !== undefined && typeof mimeType !== 'string') return null;
   const type = (mimeType ?? '').split(';')[0]!.trim().toLowerCase();
-  if (type === PDF_MIME || type === DOCX_MIME) return type;
+  if (type === PDF_MIME || type === DOCX_MIME || type === XLSX_MIME) return type;
   if (type !== '' && type !== 'application/octet-stream') return null;
   const lower = name.toLowerCase();
   if (lower.endsWith('.pdf')) return PDF_MIME;
   if (lower.endsWith('.docx')) return DOCX_MIME;
+  if (lower.endsWith('.xlsx')) return XLSX_MIME;
   return null;
 }
 

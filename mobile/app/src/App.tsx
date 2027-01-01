@@ -4,6 +4,7 @@
 // goes through openLink, which records the page as an application and opens it. App
 // holds what must outlive a wipe (toast, back stack); AppContent, keyed by a generation counter, holds the profile
 // editor, the app state, the navigation and the browser session, so deleting everything remounts it on empty storage.
+import type { WithPdf } from '../../../src/wordForm';
 import type { SentRow } from '../../../src/tracker/schema';
 import { canWatch, seenWatch, watchOf, withWatch } from '../../../src/watch/pages';
 import { viaOfPage } from '../../../src/tracker/via';
@@ -70,6 +71,9 @@ import { PROFILE_MODULES as RESUME_TAB_MODULES, ResumeTab } from './ResumeTab';
 import { startResume } from './ResumeSwitcher';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { ExportSheet } from './settings/ExportSheet';
+import { WordFormSheet } from './settings/WordFormSheet';
+import type { FormCopies } from '../../../src/ui/FormCopy';
+import { newDraft, type WordFormDraft } from '../../../src/ui/WordFormCard';
 import { useImportFlow } from './settings/useImportFlow';
 import type { IncomingFileSource } from './resumeImport/incoming';
 import type { ResumeReader } from './resumeImport/types';
@@ -146,6 +150,7 @@ export function withSiteDataClear(wiper: Wiper, fillBrowser: Pick<FillBrowserNat
 }
 
 /** The real reader, loaded on first use so pdf.js stays out of the start-up bundle. */
+const lazyWithPdf: WithPdf = (data, use) => import('./resumeImport/reader').then((m) => m.withPdf(data, use));
 const lazyReadResume: ResumeReader = (file, options) => import('./resumeImport/reader').then((m) => m.readResume(file, options));
 
 /** The modules the 简历 tab edits: all of the extension editor's, in its order (attachments last). */
@@ -174,6 +179,8 @@ interface Props {
   now?: () => number;
   /** Reads a PDF or Word resume; tests pass a fake. */
   resumeReader?: ResumeReader;
+  /** Opens a PDF form; the real pdf.js unless a test brings its own. */
+  withPdf?: WithPdf;
 }
 
 type ShowToast = (toast: Omit<ToastMessage, 'id'>) => void;
@@ -220,7 +227,7 @@ function AppContent({
   autosaveDelayMs,
   sweepDelayMs = SWEEP_DELAY_MS,
   now,
-  resumeReader = lazyReadResume,
+  resumeReader = lazyReadResume, withPdf = lazyWithPdf,
   showToast: appToast,
   toast,
   onWiped,
@@ -598,6 +605,11 @@ function AppContent({
       newResume(locale);
     },
     incoming: platform?.incoming,
+    withPdf,
+    onForm: (name, form) => {
+      wordForm.current = newDraft(name, form);
+      setFilling(true);
+    },
   });
   resumeImportBack.current = resumeImport.back;
   overlayOpenRef.current = resumeImport.open;
@@ -664,6 +676,18 @@ function AppContent({
       return updateAppState((s) => setSent(s, sentId, (before) => addSent(before, rows, at), at));
     },
     [sentId, updateAppState],
+  );
+
+  const kept = appState?.applications;
+  const formCopies = useMemo<FormCopies>(
+    () => ({
+      load: async () => kept ?? [],
+      add: async (id, rows) => {
+        const at = nowRef.current();
+        return updateAppState((s) => setSent(s, id, (before) => addSent(before, rows, at), at));
+      },
+    }),
+    [kept, updateAppState],
   );
 
   /** Another page while one is open replaces it, asking first when a fill ran there. */
@@ -917,6 +941,8 @@ function AppContent({
     appToast({ text: tRef.current('m.state.tooNew') });
   }, [readOnly, appToast]);
 
+  const wordForm = useRef<WordFormDraft | null>(null);
+  const [filling, setFilling] = useState(false);
   const wipeAll = useCallback(async (): Promise<boolean> => {
     keyboardWipingRef.current = true;
     setKeyboardWiping(true);
@@ -925,6 +951,8 @@ function AppContent({
     } catch {
       // Being deleted anyway.
     }
+    wordForm.current = null;
+    setFilling(false);
     // Deleting everything is no moment to ask 「提交了吗？」 about the page that closes now.
     suppressAskRef.current();
     // The page goes first, so clearing site data afterwards finds no live WebView writing cookies back.
@@ -1225,6 +1253,7 @@ function AppContent({
           saveDocument={saveDocument}
           appInfo={appInfo}
           onImport={importFlow.start}
+          onWordForm={() => setFilling(true)}
           onApplySyncedProfile={async (synced) => {
             // Store first and let a failure surface: sync deletes old files only after this resolves.
             await store.save(synced);
@@ -1262,6 +1291,7 @@ function AppContent({
       {resumeImport.element}
       {browserElement}
       {replaceSheet}
+      <WordFormSheet open={filling} onClose={() => setFilling(false)} profile={profile} draft={wordForm} withPdf={withPdf} files={files} onKeep={(rows, id) => saveTyped(rows, id, '')} copies={formCopies} saveDocument={saveDocument} showToast={showToast} />
       <ExportSheet
         open={backingUp}
         onClose={() => setBackingUp(false)}

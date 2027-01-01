@@ -137,3 +137,17 @@ export function checkFile(text: string, resume: Resume): FileReading {
   );
   return { slips, read };
 }
+
+const OF_ANOTHER_VERSION: ReadonlySet<FileSlipKind> = new Set(['phone', 'email', 'name', 'start', 'end', 'stillThere', 'position', 'major', 'gpa']);
+
+/**
+ * What shows that the file is not the resume the form was filled from: something they both say differently, or a latest
+ * job or school that is not in the file. Older ones left out of a short resume are the applicant's choice.
+ */
+export function otherVersion(text: string, resume: Resume): FileSlip[] {
+  const latest = [
+    [...resume.work].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?.company,
+    [...resume.education].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?.school,
+  ].filter((n): n is string => !!n?.trim());
+  return checkFile(text, resume).slips.filter((s) => OF_ANOTHER_VERSION.has(s.kind) || (s.kind === 'notInFile' && latest.some((n) => s.about.includes(n))));
+}

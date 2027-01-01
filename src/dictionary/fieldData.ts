@@ -181,7 +181,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
 
   // ------------------------------------------------------------ contact
   'contact.email': s(
-    '邮箱|电子邮箱|电子邮件|邮件|常用邮箱|个人邮箱|确认邮箱|再次输入邮箱|邮箱确认|邮箱地址|电子邮件地址',
+    '邮箱|电子信箱|电邮|电邮地址|电子邮箱|电子邮件|邮件|常用邮箱|个人邮箱|确认邮箱|再次输入邮箱|邮箱确认|邮箱地址|电子邮件地址',
     'Contact email|Contact email address|Applicant email|Applicant\'s email|Candidate email|Preferred email|Preferred email address|Best email|Email|E-mail|Email address|Confirm email|Confirm email address|Re-enter email|Retype email|Personal email|Email (confirm)',
     `备用|第二|其他|学校|校园|校内|单位|公司|工作|办公|university|student|school|college|work|office|推荐人|证明人|验证|紧急|alternat|secondary|backup|other|additional|referee|reference|verif|emergency|code|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
   ),
@@ -192,7 +192,7 @@ export const PERSONAL_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'contact.phone': s(
     '電話番号|携帯電話|携帯番号|联系方式|手机|手机号|手机号码|联系电话|电话|联系手机|移动电话|电话号码|常用电话|联系电话(手机)|本人手机',
-    'Phone|Phone number|Mobile|Mobile number|Mobile phone|Contact number|Telephone|Cell phone|Contact phone|Contact phone number|Mobile/phone|Primary phone|Primary phone number|Primary contact number|Preferred phone|Preferred contact number|Best contact number|Cell|Daytime phone',
+    'Phone|Phone number|Mobile|Mobile number|Mobile phone|Contact number|Telephone|Telephone number|Telephone no|Tel|Tel no|Tel. no|Tel. no.|Tel no.|Phone no.|Mobile no.|Contact no.|Phone no|Mobile no|Contact no|Cell phone|Contact phone|Contact phone number|Mobile/phone|Primary phone|Primary phone number|Primary contact number|Preferred phone|Preferred contact number|Best contact number|Cell|Daytime phone',
     `备用|第二|其他|单位|公司|办公|学校|宿舍|传真|住宅|住家|office|fax|home|work|alternat|secondary|backup|additional|紧急|应急|家庭|推荐人|证明人|区号|验证|emergency|referee|reference|country code|verif|code|family|next of kin|同事|上级|领导|主管|经理|老板|colleague|coworker|co-worker|supervisor|manager|${OTHER_PEOPLE}`,
   ),
   'contact.altPhone': s(

@@ -1,5 +1,7 @@
 // Plan: turn contexts + classifications + resume into fill steps, reports for everything that will not
 // be filled, and the number of cards each repeated section needs.
+import { relativeOfLine } from './relativeAsked';
+import { refereeAsked, refereesFor, type RefereeCard } from './refereeKind';
 import { askKey } from '../library/askKey';
 import { rightsAskedNear } from './rightsCountry';
 import { ASKED_OF_RESUME, answerFromResume, askedOfResume } from './askedOfResume';
@@ -117,6 +119,11 @@ export function planFill(
   const asking = contexts.map((c, i) => ({ key: classifications[i]?.fieldKey ?? null, // An answer such as "Australian citizen" says the country as well as the question would.
     label: [c.evidence[0]?.text ?? '', ...(c.control.options ?? []).slice(0, 20).map((o) => o.label)].join(' ') }));
   const highestCard = aboutTheHighest(contexts, classifications);
+  const refereeCard = (ctx: FieldContext): RefereeCard => {
+    const asked = refereeAsked(ctx.evidence[0]?.text ?? '') ?? refereeAsked(ctx.sectionTitle ?? '');
+    return { key: `${asked ?? ''}|${ctx.sectionTitle ?? ''}|${ctx.group?.index ?? 0}`, asked };
+  };
+  const refereeOf = refereesFor(contexts.flatMap((c, i) => (classifications[i]?.fieldKey?.startsWith('referees.') ? [refereeCard(c)] : [])), resume, localDay(opts.now ?? new Date()));
   const jobCards = classifications.some((c, i) => c.fieldKey?.startsWith('work.') && contexts[i]!.group);
   /** "Previous jobs" after "Current or most recent job". */
   const priorJob = (ctx: FieldContext): boolean =>
@@ -256,6 +263,8 @@ export function planFill(
             ...(ctx.sectionTitle ? { sectionTitle: ctx.sectionTitle } : {}),
             ...(opts.now ? { now: opts.now } : {}),
             ...(ctx.group ? { oneOfMany: true } : {}),
+            ...(cls.fieldKey.startsWith('family.') ? { relativeOfLine: relativeOfLine(ctx.control.el) } : {}),
+            ...(cls.fieldKey.startsWith('referees.') && refereeOf.has(refereeCard(ctx).key) ? { referee: refereeOf.get(refereeCard(ctx).key)! } : {}),
             ...(cls.fieldKey.startsWith('work.') ? { oneJob: !ctx.group && (!jobCards || /current|most recent|present|现|目前|当前|最近/i.test(ctx.sectionTitle ?? '')), priorJob: priorJob(ctx) || (ctx.jobBefore ?? false) } : {}),
             ...(cls.fieldKey === 'languages.proficiency' && !ctx.group && (ctx.control.kind === 'textarea' || ctx.control.kind === 'text') && !/英语|english/i.test(report.label) && !classifications.some((c) => c.fieldKey === 'languages.language') ? { wholeAnswer: true } : {}),
             ...(cls.fieldKey === 'contact.addressStreet' && contexts.some((c) => c.sectionRoot === ctx.sectionRoot && isStreetNumber(c.evidence[0]?.text)) ? { streetNumberApart: true } : {}),

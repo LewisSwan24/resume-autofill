@@ -7,6 +7,8 @@ import type { Locale } from '../../../../src/schema';
 export const IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const PDF_MIME = 'application/pdf';
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+/** Never a resume, but a form to fill may come as one. */
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** What the picker offers. */
 export const IMPORT_ACCEPT = `.pdf,.docx,${PDF_MIME},${DOCX_MIME}`;
 

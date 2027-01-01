@@ -2,6 +2,7 @@
 // explain a failure or review what was read, then save it as a new resume or merge it into one, with undo. The
 // review lives in memory only; nothing reaches the profile store or the file store before 导入 / 确认合并. Each run
 // carries a token, so a late result from a cancelled or replaced run counts for nothing.
+import { isFormToFill, mayHaveBoxes, openForm, type OpenForm, type WithPdf } from '../../../../src/wordForm';
 import { useCallback, useContext, useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react';
 import { newResumeId } from '../../../../src/editor';
 import { useLanguage } from '../../../../src/i18n';
@@ -24,6 +25,7 @@ import {
   IMPORT_ACCEPT,
   IMPORT_MAX_BYTES,
   PDF_MIME,
+  XLSX_MIME,
   type ImportFailure,
   type ImportFile,
   type ImportKind,
@@ -48,6 +50,10 @@ export interface ResumeImportDeps {
   /** 新建空白简历 on the explanation screen. */
   onStartBlank: (locale: Locale) => void;
   incoming?: IncomingFileSource;
+  /** The person wants a Word form filled that came where a resume was expected. */
+  onForm?: (name: string, form: OpenForm) => void;
+  /** Opens a PDF form. Without it a PDF is always a resume. */
+  withPdf?: WithPdf;
 }
 
 export interface ResumeImport {
@@ -73,6 +79,7 @@ type Step =
   | { kind: 'reading'; name: string; size: number | null; fileKind: ImportKind; phase: ReadPhase; startedAt: number }
   | { kind: 'failed'; reason: ImportFailure; fileName: string; locale?: Locale }
   | { kind: 'blocked' }
+  | { kind: 'form'; file: ImportFile; form: OpenForm }
   | { kind: 'review' }
   | { kind: 'confirmMerge'; plan: MergePlan }
   | { kind: 'applying' };
@@ -153,7 +160,7 @@ export function useResumeImport(deps: ResumeImportDeps): ResumeImport {
   }, []);
 
   const startRead = useCallback(
-    async (file: ImportFile) => {
+    async (file: ImportFile, asResume = false) => {
       if (depsRef.current.loadError || !depsRef.current.profile) return block();
       abortRef.current?.abort();
       const token = ++run.current;
@@ -167,6 +174,16 @@ export function useResumeImport(deps: ResumeImportDeps): ResumeImport {
       setReplacing(null);
       setTargetGone(false);
       setStep({ kind: 'reading', name: file.name, size: file.bytes.length, fileKind: kindOf(file.name, file.mimeType), phase: 'reading', startedAt: Date.now() });
+      const isExcel = file.mimeType === XLSX_MIME || /\.xlsx$/i.test(file.name);
+      // An application form somebody sent is a Word file too, and reading it as a resume would find nothing in it.
+      if (!asResume && depsRef.current.onForm && depsRef.current.profile.resumes.length > 0 && (isExcel || kindOf(file.name, file.mimeType) === 'docx' || (depsRef.current.withPdf && mayHaveBoxes(file.bytes)))) {
+        const form = await openForm(file.bytes, depsRef.current.withPdf).catch(() => null);
+        if (!live()) return;
+        if (form && !('problem' in form) && (isExcel || isFormToFill(form))) {
+          bytesRef.current = null;
+          return setStep({ kind: 'form', file, form });
+        }
+      }
       let outcome: ReadOutcome;
       try {
         outcome = await depsRef.current.reader(file, {
@@ -526,6 +543,29 @@ export function useResumeImport(deps: ResumeImportDeps): ResumeImport {
         }}
         onClose={() => setReplacing(null)}
       />
+      <Sheet open={step.kind === 'form'} title={t('wordForm.found')} onClose={close}>
+        {step.kind === 'form' ? (
+          <div className="m-sheet-stack">
+            <p className="m-sheet-text">{t('wordForm.foundText', { file: step.file.name })}</p>
+            <button
+              type="button"
+              className="m-button m-button--primary m-button--wide"
+              onClick={() => {
+                const { file, form } = step;
+                close();
+                depsRef.current.onForm?.(file.name, form);
+              }}
+            >
+              {t('wordForm.fillIt')}
+            </button>
+            {step.form.xml === null ? null : (
+              <button type="button" className="m-button m-button--wide" onClick={() => void startRead(step.file, true)}>
+                {t('wordForm.itIsResume')}
+              </button>
+            )}
+          </div>
+        ) : null}
+      </Sheet>
       <Sheet open={step.kind === 'blocked'} title={t('m.import.blockedTitle')} onClose={close}>
         <div className="m-sheet-stack">
           <Notice tone="danger">{t('m.import.blocked')}</Notice>

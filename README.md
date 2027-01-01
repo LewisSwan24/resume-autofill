@@ -53,6 +53,7 @@ To check it, real application pages are recorded once, replayed offline and fill
 
 - **Applications.** A list of what you applied for, with deadlines, tests and interviews, reminders, and a calendar or table export. A list you keep in Excel can be brought in, and so can a group message with several jobs. Paste a recruitment e-mail and its time and link become a date, or a rejection or offer updates the record. Jobs can be added from a careers page that lists them, or from a job message pasted whole.
 - **Writing.** Cover letters, interview sheets and e-mails start from what your resume and the application say. You change them and send them yourself. Written answers are kept for the next similar question, and so is what you filled in by hand, if you say so.
+- **Forms sent as a file.** Choose a Word or Excel application form, or a PDF you can type in, and your resume goes into its boxes. You look over each one and save a new copy; the signature stays yours.
 - **Your resume on paper.** Six templates, with your own order, size, colour and photo, saved as Word or PDF. A proofreader points out dates, wording and gaps, and the Chinese and English versions can be checked against each other. JSON Resume files can be read and written, and the data LinkedIn lets you download can be read in.
 - **The job beside your resume.** What a job asks for, such as a degree, a major, days a week or work rights, is set next to what your resume says. Where the resume is silent, one press answers it. A resume can be tailored to a job as a version that keeps only what differs, and any two versions can be compared.
 - **Between devices.** Resumes and applications sync over your own network or through an encrypted file. A single application can go to the phone as a QR code or a short text.
@@ -118,6 +119,7 @@ pnpm fixtures:preview   # practice forms at http://localhost:4173/native/, /antd
 | `src/drivers/`, `src/adapters/` | How each kind of control works, and what each site needs |
 | `src/dictionary/` | Labels, options, sections and places in Chinese and English |
 | `src/schema/`, `src/editor/` | What a resume holds (21 modules), and how it is edited |
+| `src/wordForm/` | Filling Word, Excel and PDF application forms |
 | `src/import/` | Reading PDF and Word files |
 | `src/storage/`, `src/sync/` | Storage, the vault, and sync over your own network |
 | `src/ai/`, `src/tailor/`, `src/audit/`, `src/templates/`, `src/recipes/`, `src/tracker/` | Optional helpers |

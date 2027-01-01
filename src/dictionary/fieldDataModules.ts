@@ -3,7 +3,7 @@
 // ("姓名", "Name", "开始时间") may appear under several modules; the section context chooses between them.
 import { s, type FieldSynonym } from './fieldData';
 
-const SPAN_ZH = '起止时间|起止日期|起止年月|时间段';
+const SPAN_ZH = '起止时间|起讫年月|起讫时间|起讫日期|起迄年月|起迄时间|起迄日期|起止日期|起止年月|时间段';
 const NOT_A_SPAN = '参加|首次|开始|结束|截止|要求|到岗|入职|离职|毕业|入学';
 const START_ZH = '起始|开始|开始时间|开始日期|起始时间|起始年月|起始日期|开始年月|开始年份|开始月份|起始年份|起始月份';
 const START_EN = 'Start date|Start|From|From date|Date from|Date started|Start month and year|Start year|Start month|Start date year|Start date month';
@@ -73,7 +73,7 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
     'Study mode|Mode of study|Study type|Study load|Education type|Attendance|Attendance mode|Enrolment type|Full-time/part-time study',
   ),
   'education.major': s(
-    '专业|专业名称|所学专业|就读专业|主修专业|专业方向|学习专业|毕业专业|本科专业|硕士专业|研究生专业|博士专业|大专专业|第一学历专业|最高学历专业',
+    '专业|科系|科系名称|就读科系|毕业科系|专业名称|所学专业|就读专业|主修专业|专业方向|学习专业|毕业专业|本科专业|硕士专业|研究生专业|博士专业|大专专业|第一学历专业|最高学历专业',
     'Major|Field of study|Area of study|Course|Course name|Course title|Degree name|Name of degree|Name of course|Program|Programme|Program name|Specialisation|Specialization|Degree program|Study area|Discipline|Subject|Main subject|Course of study|Field of study/major',
     '报考|拟报|排名|辅修|课程|绩点|成绩|ranking|rank|minor|courses|coursework|gpa|score|second|start|end date|commence|mm/|yyyy|length|duration|failed|failures|repeated',
   ),
@@ -643,8 +643,8 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   // ------------------------------------------------------------ referees
   'referees.name': s(
     '推荐人|推荐人姓名|证明人|证明人姓名|担保人|推荐人名称|姓名',
-    'Referee|Referee name|Reference name|Name of referee|Reference|Referee full name|Name',
-    'company|organisation|organization|employer|title|position|occupation|relationship|公司|单位|职位|职务|关系|工号|编号|内推|referral|job reference|vacancy|reference number|ref no|employee id|staff id|number|two|three|2|3|两名|两位|details|letter|推荐信',
+    'Referee|Referee name|Reference name|Name of referee|Reference|Referee full name|Employer referee name|Work referee name|Name',
+    'company|organisation|organization|title|position|occupation|relationship|公司|单位|职位|职务|关系|工号|编号|内推|referral|job reference|vacancy|reference number|ref no|employee id|staff id|number|two|three|2|3|两名|两位|details|letter|推荐信',
   ),
   'referees.title': s(
     '推荐人职位|推荐人职务|证明人职位|证明人职务|职位|职务',
@@ -656,12 +656,12 @@ export const MODULE_FIELD_SYNONYMS: Record<string, FieldSynonym> = {
   ),
   'referees.email': s(
     '推荐人邮箱|推荐人邮件|证明人邮箱|邮箱|电子邮箱',
-    'Contact email|Contact email address|Referee email|Referee email address|Reference email|Reference email address|Email|Email address',
+    'Contact email|Contact email address|Employer referee email|Work referee email|Referee email|Referee email address|Reference email|Reference email address|Email|Email address',
     '导师|辅导员|supervisor|advisor',
   ),
   'referees.phone': s(
     '推荐人电话|推荐人手机|证明人电话|证明人手机|联系电话|电话',
-    'Referee phone|Referee phone number|Referee mobile|Reference phone|Reference phone number|Phone|Phone number|Mobile|Contact number|Contact phone|Telephone|Daytime phone',
+    'Referee phone|Employer referee phone|Work referee phone|Referee phone number|Referee mobile|Reference phone|Reference phone number|Phone|Phone number|Mobile|Contact number|Contact phone|Telephone|Daytime phone',
   ),
   'referees.relationship': s(
     '与推荐人关系|与推荐人的关系|与证明人关系|关系|推荐人关系|认识方式',

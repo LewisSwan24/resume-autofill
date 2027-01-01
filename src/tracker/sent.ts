@@ -7,9 +7,11 @@ import { SENT_LABEL_MAX, SENT_ROWS_MAX, SENT_TOTAL_MAX, SENT_VALUE_MAX, type Sen
 
 const NOT_KEPT = /^(?:diversity|attachments)\./;
 
+/** Whether the answer to a question may be kept at all. */
+export const isKept = (label: string, key: FieldReport['fieldKey'] | undefined): boolean => /\p{L}/u.test(label) && !isNeverFill(label) && !isSensitiveFieldKey(key) && !(key && NOT_KEPT.test(key));
+
 /** The rows whose boxes are worth reading back, filled or not. */
-export const rowsToKeep = (fields: readonly FieldReport[]): FieldReport[] =>
-  fields.filter((f) => !f.fieldId.startsWith('section:') && /\p{L}/u.test(f.label) && !isNeverFill(f.label) && !isSensitiveFieldKey(f.fieldKey) && !(f.fieldKey && NOT_KEPT.test(f.fieldKey)));
+export const rowsToKeep = (fields: readonly FieldReport[]): FieldReport[] => fields.filter((f) => !f.fieldId.startsWith('section:') && isKept(f.label, f.fieldKey));
 
 export function sentRows(fields: readonly FieldReport[], values: readonly { frameId: number; fieldId: string; value: string }[]): SentRow[] {
   const read = new Map(values.map((v) => [`${v.frameId}:${v.fieldId}`, v.value]));

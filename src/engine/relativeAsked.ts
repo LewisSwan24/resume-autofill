@@ -55,3 +55,43 @@ export function relativeAsked(label: string, title?: string | null): { who: Rela
   const bare = under && WHAT.find(([words]) => words.test(text.toLowerCase()))?.[1];
   return under && bare ? { who: under, key: bare } : null;
 }
+
+const PRINTED: readonly (readonly [Relative, RegExp])[] = [
+  ['father', /^(?:父亲?|爸爸|father|dad)$/i],
+  ['mother', /^(?:母亲?|妈妈|mother|mum|mom)$/i],
+  ['spouse', /^(?:配偶|爱人|丈夫|妻子|spouse|husband|wife|partner)$/i],
+  ['sibling', /^(?:兄弟姐妹|siblings?)$/i],
+];
+/** 哥哥, 祖父, 父亲或母亲: somebody, and the resume does not say who of the family that is. */
+const SOMEONE = /^(?:[大二三长次小])?(?:兄长?|弟弟?|姐姐?|妹妹?|哥哥?|兄弟|姐妹|兄弟\/姐妹|外?祖[父母]|外?祖父母|爷爷|奶奶|外[公婆]|姥姥|姥爷|岳[父母]|公公|婆婆|儿子?|女儿?|子女|孩子|父母|父亲?(?:或|\/|、)母亲?|其他(?:亲属|成员)?|亲属|(?:elder |younger )?(?:brother|sister)|son|daughter|child(?:ren)?|parents?|grand(?:father|mother|parents?)|(?:father|mother)-in-law|other)$/i;
+
+/** Who a printed 父亲 or "Mother" stands for: one of the family, somebody the resume cannot tell, or nobody at all. */
+export function relativePrinted(text: string): Relative | 'unsure' | null {
+  const said = text.normalize('NFKC').replace(/^\s*\d{1,2}[.、)]\s*/, '').replace(/[\s*:]+$/, '').trim();
+  const word = /[\u3400-\u9fff]/.test(said) ? said.replace(/\s+/g, '').replace(/\d$/, '') : said;
+  return PRINTED.find(([, re]) => re.test(word))?.[0] ?? (SOMEONE.test(word) ? 'unsure' : null);
+}
+
+const RELATION = /^\s*(?:与?(?:本人|申请人|应聘者)?的?关系|称谓|称呼|relation(?:ship)?(?: to (?:you|applicant))?)\s*[*＊]?\s*$/i;
+/** What stands over a cell, when the table has a line of headings and the cells of both lines pair up. */
+function headOf(cell: Element): string {
+  const line = cell.parentElement;
+  const heads = cell.closest('table')?.querySelector('tr');
+  if (!line || !heads || heads === line || heads.children.length !== line.children.length) return '';
+  return heads.children[[...line.children].indexOf(cell)]?.textContent ?? '';
+}
+
+/** The same for the line of a table a box stands in, from the cells that hold words and no box. */
+export function relativeOfLine(el: Element): Relative | 'unsure' | null {
+  const line = el.closest('tr, [role="row"]');
+  if (!line) return null;
+  for (const cell of line.querySelectorAll('td, th, [role="cell"], [role="gridcell"], [role="rowheader"]')) {
+    const text = cell.textContent ?? '';
+    if (text.length > 24 || cell.contains(el) || cell.querySelector('input, select, textarea, [contenteditable], [role="combobox"]')) continue;
+    const who = relativePrinted(text);
+    if (who) return who;
+    // 舅舅, "Godmother" under 关系: whatever the word, it is somebody, and nobody the resume tells of.
+    if (/\p{L}/u.test(text) && !/\p{L}/u.test(headOf(cell).replace(RELATION, '')) && RELATION.test(headOf(cell))) return 'unsure';
+  }
+  return null;
+}

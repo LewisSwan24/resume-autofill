@@ -652,6 +652,12 @@ export default function App() {
                 check={() => sendToBackground({ type: 'page:check', tabId })}
                 focus={async (frameId, id) => (await sendToBackground({ type: 'page:checkFocus', tabId, frameId, id })) === true}
                 resume={activeResume}
+                fileText={async (id) => {
+                  const [{ getFile }, { readFileText }] = await Promise.all([import('../../src/storage'), import('../../src/import/read')]);
+                  const rec = await getFile(id);
+                  const got = rec ? await readFileText(new File([rec.blob], rec.name, { type: rec.type })) : null;
+                  return got?.ok ? got.text : null;
+                }}
                 company={pageCompany}
                 records={applications}
                 classes={{ box: 'raf-overview', title: 'raf-summary', note: 'raf-help', list: 'raf-typed', link: 'raf-link', button: 'raf-btn raf-btn-small', row: 'raf-job-actions' }}

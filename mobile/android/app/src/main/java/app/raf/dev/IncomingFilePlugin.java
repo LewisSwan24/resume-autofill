@@ -38,6 +38,7 @@ public class IncomingFilePlugin extends Plugin {
     private static final String EVENT = "incomingFile";
     private static final String MIME_PDF = "application/pdf";
     private static final String MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    private static final String MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String MIME_OCTET = "application/octet-stream";
 
     private enum State { NONE, READING, READY, ERROR }
@@ -214,15 +215,16 @@ public class IncomingFilePlugin extends Plugin {
         }
     }
 
-    /** What the sender says, then the intent's type; a name ending .pdf / .docx decides only when neither is useful. */
+    /** What the sender says, then the intent's type; a name ending .pdf / .docx / .xlsx decides only when neither is useful. */
     private static String typeOf(String resolverType, String intentType, String displayName) {
         String type = normaliseType(resolverType);
         if (type == null) type = normaliseType(intentType);
-        if (MIME_PDF.equals(type) || MIME_DOCX.equals(type)) return type;
+        if (MIME_PDF.equals(type) || MIME_DOCX.equals(type) || MIME_XLSX.equals(type)) return type;
         if (type != null && !MIME_OCTET.equals(type)) return null;
         String lower = displayName.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".pdf")) return MIME_PDF;
         if (lower.endsWith(".docx")) return MIME_DOCX;
+        if (lower.endsWith(".xlsx")) return MIME_XLSX;
         return null;
     }
 

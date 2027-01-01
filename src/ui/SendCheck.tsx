@@ -2,7 +2,9 @@
 // employer. Run when asked, again as often as wanted; each line leads to its box. Shared by the side panel and the phone.
 import { useState } from 'react';
 import { problemsOf, type CheckedBox, type FoundProblem } from '../answers/pageCheck';
+import { otherVersion, type FileSlip } from '../editor/fileCheck';
 import { useT } from '../i18n';
+import { slipText } from './FileCheck';
 import type { Resume } from '../schema';
 import type { ApplicationRecord } from '../tracker/schema';
 
@@ -12,22 +14,27 @@ interface Props {
   /** False when the box is gone. */
   focus: (frameId: number, id: string) => Promise<boolean>;
   resume: Resume | null;
+  /** The words of the resume file that goes with it. Null when there is none, or it cannot be read. */
+  fileText?: (fileId: string) => Promise<string | null>;
   company: string;
   records: readonly ApplicationRecord[];
   classes: { box: string; title: string; note: string; list: string; link: string; button: string; row: string };
   onSay: (text: string) => void;
 }
 
-export function SendCheck({ check, focus, resume, company, records, classes: c, onSay }: Props) {
+export function SendCheck({ check, focus, resume, fileText, company, records, classes: c, onSay }: Props) {
   const t = useT();
   const [found, setFound] = useState<FoundProblem[] | null>(null);
+  const [slips, setSlips] = useState<FileSlip[]>([]);
   const [busy, setBusy] = useState(false);
 
   const look = async () => {
     setBusy(true);
-    const boxes = await check().catch(() => null);
+    const fileId = resume?.attachments.resumeFileId;
+    const [boxes, text] = await Promise.all([check().catch(() => null), fileId && fileText ? fileText(fileId).catch(() => null) : null]);
     setBusy(false);
     if (!Array.isArray(boxes)) return onSay(t('sendcheck.failed'));
+    setSlips(text && resume ? otherVersion(text, resume) : []);
     setFound(problemsOf({ boxes, resume, company, companies: records.map((r) => r.company).filter(Boolean) }));
   };
   const go = (f: FoundProblem) =>
@@ -75,6 +82,20 @@ export function SendCheck({ check, focus, resume, company, records, classes: c, 
                   {f.label || t('sendcheck.unnamed')}
                 </button>
                 <span className={c.note}> {say(f)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {found && slips.length > 0 ? (
+        <>
+          <p className={c.title} role="status">
+            {t('sendcheck.file')}
+          </p>
+          <ul className={c.list}>
+            {slips.map((s, i) => (
+              <li key={`${s.kind}-${i}`}>
+                <span className={c.note}>{slipText(s, t)}</span>
               </li>
             ))}
           </ul>

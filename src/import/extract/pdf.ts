@@ -11,17 +11,20 @@ export const MAX_PDF_ITEMS = 100_000;
 /** A resume takes a second or two. Whatever a file is doing by now, it is not being read. */
 export const MAX_PDF_MS = 30_000;
 
-interface PdfTextItem {
+export interface PdfTextItem {
   str?: string;
   transform?: number[];
   width?: number;
   height?: number;
   fontName?: string;
 }
-interface PdfPage {
-  getViewport(params: { scale: number }): { width: number };
+/** What reading the text of a page takes. */
+export interface PdfTextPage {
   getTextContent(): Promise<{ items: PdfTextItem[] }>;
   streamTextContent?(): { getReader(): PdfTextReader };
+}
+interface PdfPage extends PdfTextPage {
+  getViewport(params: { scale: number }): { width: number };
   cleanup?(): void;
 }
 interface PdfTextReader {
@@ -47,7 +50,7 @@ export interface PdfLoadParams {
 export type PdfLoader = (params: PdfLoadParams) => { promise: Promise<PdfDocument>; destroy?(): Promise<void> };
 
 /** The text of a page, taken in pieces where the library can, so that a page holding millions stops at the limit. */
-async function itemsOfPage(page: PdfPage, room: number): Promise<PdfTextItem[]> {
+export async function itemsOfPage(page: PdfTextPage, room: number): Promise<PdfTextItem[]> {
   if (!page.streamTextContent) return (await page.getTextContent()).items.slice(0, room);
   const reader = page.streamTextContent().getReader();
   const items: PdfTextItem[] = [];

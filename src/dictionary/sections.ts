@@ -37,7 +37,7 @@ export const SECTION_SYNONYMS: Record<SectionKey, string[]> = {
     'Career history', 'Career background', 'Work background', 'Employment background', 'Job history', 'Last two jobs', 'Last three jobs', 'Last two employers', 'Last three employers', 'Two most recent jobs', 'Three most recent jobs', 'Most recent jobs', 'Recent jobs', '最近两份工作', '最近三份工作', '近两份工作', 'Work record', 'Positions held', 'Occupational history', 'Current or most recent job', 'Current or most recent employment', 'Current or most recent employer', 'Present or most recent employer', 'Current employer', 'Present employer', 'Present post', 'Current post', 'Previous posts', 'Previous employers', 'Current job', 'Most recent job', 'Current employment', 'Previous jobs', 'Previous employment', 'Previous work experience', 'Past employment', '以往工作经历', '最近一份工作', '目前工作',
     // Jobs and internships in one list: every entry belongs there, not the internships alone.
     '工作/实习经历', '实习/工作经历', '工作实习经历', '实习工作经历', '工作及实习经历', '实习及工作经历', '工作与实习经历', '实习与工作经历', '工作和实习经历',
-    'Work and internship experience', 'Work/internship experience', 'Internship and work experience', 'Employment details', 'Relevant experience', 'Relevant work experience', 'Professional background',
+    'Working experience', 'Working experiences', 'Work and internship experience', 'Work/internship experience', 'Internship and work experience', 'Employment details', 'Relevant experience', 'Relevant work experience', 'Professional background',
   ],
   internship: [
     '实习经历', '实习经验', '实习情况', '实习信息', '实践实习', '实习实践', '实习实践经历', '实习与实践', '实习及实践经历',

@@ -2,7 +2,7 @@
 // Each app hands in its own reader and the stored file. Shared by the extension and the phone app.
 import { useRef, useState } from 'react';
 import { useT } from '../i18n';
-import { checkFile, type FileReading } from '../editor/fileCheck';
+import { checkFile, type FileReading, type FileSlip } from '../editor/fileCheck';
 import type { FileText } from '../import/fileText';
 import type { Resume } from '../schema';
 
@@ -14,6 +14,9 @@ interface Props {
   read: (file: File) => Promise<FileText>;
   classes: { box: string; button: string; note: string; list: string };
 }
+
+/** One difference in words. */
+export const slipText = (s: FileSlip, t: ReturnType<typeof useT>): string => t(s.kind === 'stillThere' && !s.resume ? 'fileCheck.leftInFile' : `fileCheck.${s.kind}`, { about: s.about, file: s.file, resume: s.resume });
 
 export function FileCheck({ resume, stored, read, classes: c }: Props) {
   const t = useT();
@@ -46,7 +49,7 @@ export function FileCheck({ resume, stored, read, classes: c }: Props) {
           {found.slips.length > 0 ? (
             <ul className={c.list}>
               {found.slips.map((s, i) => (
-                <li key={`${s.kind}-${i}`}>{t(s.kind === 'stillThere' && !s.resume ? 'fileCheck.leftInFile' : `fileCheck.${s.kind}`, { about: s.about, file: s.file, resume: s.resume })}</li>
+                <li key={`${s.kind}-${i}`}>{slipText(s, t)}</li>
               ))}
             </ul>
           ) : null}

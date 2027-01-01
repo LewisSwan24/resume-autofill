@@ -14,7 +14,7 @@ import { degreeClassMatcher, degreeClassOf } from './degreeClass';
 import { awardsText, englishText, familyText, otherLanguages, putonghuaLevel, timelineText } from './summaries';
 import { formatWithPreset, type InterpolationContext, type MappingPresetId } from '../templates/presets';
 import { studiedIn, studiedWhereAsked, degreeMatcher, rankMatcher, schoolMatcher, studyModeMatcher, type Schooling } from './schoolingOptions';
-import { relativeAsked, whoseSection } from './relativeAsked';
+import { relativeAsked, whoseSection, type Relative } from './relativeAsked';
 import { decodeStudyYear, encodeStudyYear, studiedAt, studyYearMatcher, studyYearOf, studyYearText, type StudyRow } from './studyYear';
 import { weekText } from '../editor/week';
 import { askedOfOtherCountry } from './rightsCountry';
@@ -55,6 +55,10 @@ export interface ResolveOptions {
   streetNumberApart?: boolean;
   /** The box is in one of several cards or rows. */
   oneOfMany?: boolean;
+  /** Which referee this card is about, by the place in the resume, on a page that says what kind it wants; null for none. */
+  referee?: number | null;
+  /** The relative printed at the start of the line a box is in. */
+  relativeOfLine?: Relative | 'unsure' | null;
   /** The question as the page words it: one about English, or about one test, picks its language entry. */
   askedAs?: string;
   /** A box to write in about languages at large, on a page that never asks which. */
@@ -925,8 +929,13 @@ export function resolveValue(
         ? highestSchooling(rows)
         : module === 'languages'
           ? languageRow<LanguageRow>(asksAboutTests(field, opts) ? withTestRows(rows) : rows, entryIndex, opts.askedAs, opts.sectionNote)
+          // 母亲 printed at the start of the line: hers, whichever comes first in the resume.
+          : module === 'family' && opts.relativeOfLine
+            ? (opts.relativeOfLine === 'unsure' ? undefined : onlyRelative(rows, opts.relativeOfLine))
           : relative
             ? onlyRelative(rows, relative)
+          : module === 'referees' && opts.referee !== undefined
+            ? rows.find((r) => r.index === opts.referee)
             : rows[entryIndex];
     if (!row) return null;
     const entry = row.entry as Record<string, unknown>;

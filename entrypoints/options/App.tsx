@@ -23,6 +23,7 @@ import {
   type AttachmentSlot,
   type ModuleName,
   type ProfileTarget,
+  keepTyped,
 } from '../../src/editor';
 import { resolveLanguage, setLanguage, useT, type MessageKey } from '../../src/i18n';
 import { inheritedSection, isSample, materializeResume, type Locale, type Profile, type Resume } from '../../src/schema';
@@ -33,7 +34,7 @@ import { updateFromFile } from '../../src/import/updateFromFile';
 import type { ExtractFailure, TextLine } from '../../src/import/extract/types';
 import { parseResume, type Draft } from '../../src/import/parse';
 import { cleanLines } from '../../src/import/parse/clean';
-import { readResumeFile } from '../../src/import/read';
+import { readResumeFile, withPdf } from '../../src/import/read';
 import { deleteFile, getFile, listFiles, putFile, type ResumeVersion } from '../../src/storage';
 import { Icon } from '../../src/ui/Icon';
 import { Attachments, MAX_ATTACHMENT_MB, acceptsFile, slotTypeKey } from './Attachments';
@@ -66,6 +67,11 @@ import { Accordion, AccordionItem } from './ui/Accordion';
 import { Badge, Button, EmptyState, Field, Input, Notice, SelectInput } from './ui/controls';
 import { Dialog } from './ui/Dialog';
 import { Tabs, panelId, tabId, type TabItem } from './ui/Tabs';
+import { addSent, loadApplications, updateApplication } from '../../src/tracker';
+import { FileUpload } from './ui/FileUpload';
+import type { FormCopies } from '../../src/ui/FormCopy';
+import { FORM_ACCEPT, WordFormCard, type WordFormDraft } from '../../src/ui/WordFormCard';
+import { saveBytes } from './output';
 import { ToastProvider, useToast } from './ui/Toast';
 import { LanguageToggle } from '../../src/ui/LanguageToggle';
 import { HELP_PAGE, openExtensionPage } from '../../src/ui/pages';
@@ -79,12 +85,22 @@ export interface AppProps {
   autosaveDelayMs?: number;
 }
 
-type TabKey = 'editor' | 'attachments' | 'tailor' | 'settings' | 'data' | 'tracker' | 'templates' | 'library';
+type TabKey = 'editor' | 'attachments' | 'tailor' | 'settings' | 'data' | 'tracker' | 'templates' | 'library' | 'wordForm';
 
 /** Sections that start expanded; the rest stay folded until asked for. */
 const OPEN_BY_DEFAULT: readonly ModuleName[] = ['basics', 'contact', 'education', 'work'];
 const EDITOR_MODULES = MODULES.filter((m) => m.container !== 'attachments');
 const PREFIX = 'raf-options';
+
+const formCopies: FormCopies = {
+  load: loadApplications,
+  add: async (id, rows) => {
+    const record = (await loadApplications()).find((r) => r.id === id);
+    if (!record) return false;
+    await updateApplication(id, { sent: addSent(record.sent, rows, Date.now()) });
+    return true;
+  },
+};
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -143,6 +159,12 @@ function Options({ autosaveDelayMs }: AppProps) {
   const [comparing, setComparing] = useState<{ id: string; start: 'history' | 'resumes' } | null>(null);
   /** An answer the search found, shown in the library. */
   const [found, setFound] = useState<{ query: string; turn: number } | null>(null);
+  const wordForm = useRef<WordFormDraft | null>(null);
+  // A form half filled in holds what the resume holds, so it goes when the resume is locked away or deleted.
+  const closed = !profile || vaultLocked;
+  useEffect(() => {
+    if (closed) wordForm.current = null;
+  }, [closed]);
   const versions = useHistory(profile !== null && !vaultLocked);
   const deletedVersions = useMemo(() => versions.filter((v) => v.deleted && !profile?.resumes.some((r) => r.id === v.resumeId)), [versions, profile]);
   const [imported, setImported] = useState<ImportState | null>(null);
@@ -552,6 +574,7 @@ function Options({ autosaveDelayMs }: AppProps) {
     { id: 'data', label: t('options.data.title'), icon: 'download' },
     { id: 'tracker', label: t('options.tab.tracker'), icon: 'check-circle' },
     { id: 'templates', label: t('options.tab.templates'), icon: 'file-earmark-check' },
+    { id: 'wordForm', label: t('options.tab.wordForm'), icon: 'file-earmark-text' },
   ];
   const linkedTitle = resume?.linkedResumeId ? profile.resumes.find((r) => r.id === resume.linkedResumeId)?.title : undefined;
   const pairWith = resume ? pairOf(resume, profile.resumes) : undefined;
@@ -830,6 +853,32 @@ function Options({ autosaveDelayMs }: AppProps) {
           <section className="raf-card" aria-label={t('options.templates.title')}>
             <h2 className="raf-heading">{t('options.templates.title')}</h2>
             <TemplatesPanel resume={resume} allResumes={profile.resumes} onLayout={(layout) => resume && editResumeById(resume.id, (r) => ({ ...r, layout }))} />
+          </section>
+        ) : tab === 'wordForm' ? (
+          <section className="raf-card" aria-label={t('wordForm.title')}>
+            <h2 className="raf-heading">{t('wordForm.title')}</h2>
+            <WordFormCard
+              draft={wordForm}
+              withPdf={withPdf}
+              profile={profile}
+              resumeId={resume?.id ?? null}
+              read={async (id) => {
+                const file = await getFile(id);
+                return file ? { name: file.name, type: file.type, bytes: new Uint8Array(await file.blob.arrayBuffer()) } : null;
+              }}
+              save={async (bytes, name, type) => {
+                saveBytes(bytes, name, type);
+                return true;
+              }}
+              classes={{ box: 'raf-form-stack', button: 'raf-btn', primary: 'raf-btn raf-btn--primary', note: 'raf-field__help', row: 'raf-row', label: 'raf-field__label', input: 'raf-input', select: 'raf-input', area: 'raf-input raf-textarea', heading: 'raf-word-heading', field: 'raf-field', check: 'raf-choice', tick: 'raf-checkbox', empty: 'is-empty', grid: 'raf-word-grid', wide: 'is-wide', pick: 'raf-select' }}
+              keep={async (rows, id) => {
+                await commit(keepTyped(profile, rows, id, ''), { immediate: true });
+                return true;
+              }}
+              copies={formCopies}
+              dropZone={(take, busy) => <FileUpload id="raf-form-file" title={t('options.attach.dropTitle')} help={t('wordForm.dropHelp')} accept={FORM_ACCEPT} label={t('wordForm.pick')} disabled={busy} onFile={take} />}
+              onSay={(text) => toast.push({ text })}
+            />
           </section>
         ) : (
           <section className="raf-card" aria-label={t('options.data.title')}>

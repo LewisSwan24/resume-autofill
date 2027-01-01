@@ -1395,3 +1395,30 @@ body {
 .raf-find__results button:focus-visible {
   background: var(--raf-color-surface-hover, var(--raf-color-bg));
 }
+
+/* A Word form filled from the resume */
+.raf-word-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--raf-space-3) var(--raf-space-4);
+  align-items: start;
+}
+.raf-word-grid > .raf-word-heading,
+.raf-word-grid > .is-wide {
+  grid-column: 1 / -1;
+}
+.raf-word-heading {
+  margin: 0;
+  padding-top: var(--raf-space-4);
+  border-top: var(--raf-border-width) solid var(--raf-color-border);
+  font-size: var(--raf-font-size-lg);
+  line-height: 1.4;
+}
+/* Each line of a list starts a line here too. */
+.raf-word-grid > .is-first {
+  grid-column-start: 1;
+}
+/* Still for the applicant to answer. */
+.raf-word-grid .is-empty {
+  border-style: dashed;
+}

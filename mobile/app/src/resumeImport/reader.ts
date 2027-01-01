@@ -2,6 +2,7 @@
 // on the main thread; Word is read on the main thread because the extractor needs DOMParser. Nothing is logged, and the
 // bytes are held only for the length of a call.
 /// <reference path="./vendor.d.ts" />
+import { usePdf, type PdfFormLoader, type WithPdf } from '../../../../src/wordForm';
 import { extractDocx, type DocxToHtml } from '../../../../src/import/extract/docx';
 import { extractPdf, type PdfLoader } from '../../../../src/import/extract/pdf';
 import type { ExtractFailure, ExtractResult } from '../../../../src/import/extract/types';
@@ -87,7 +88,7 @@ type TextReader = (file: ImportFile) => Promise<FileText>;
 
 export const createResumeReader = (deps: ReaderDeps = {}): ResumeReader => createReaders(deps).resume;
 
-function createReaders(deps: ReaderDeps): { resume: ResumeReader; text: TextReader } {
+function createReaders(deps: ReaderDeps): { resume: ResumeReader; text: TextReader; withPdf: WithPdf } {
   const idleMs = deps.workerIdleMs ?? 60_000;
   let pdfjsLoading: Promise<Pdfjs> | null = null;
   let docxLoading: Promise<DocxToHtml> | null = null;
@@ -206,11 +207,26 @@ function createReaders(deps: ReaderDeps): { resume: ResumeReader; text: TextRead
       return { ok: false, reason: 'failed' };
     }
   };
-  return { resume, text };
+  const withPdf: WithPdf = async (data, use) => {
+    const pdfjs = await (pdfjsLoading ??= (deps.loadPdfjs ?? defaultLoadPdfjs)());
+    const urls = pdfAssetUrls(deps.assetBase ?? document.baseURI);
+    clearTimeout(idleTimer);
+    pdfReads++;
+    try {
+      if (!workerFor(pdfjs, urls.worker) && !deps.allowInProcess) throw new Error('no worker');
+      return await usePdf(pdfjs.getDocument as PdfFormLoader, data, use, urls.cMaps);
+    } finally {
+      pdfReads--;
+      if (pdfReads === 0 && worker) idleTimer = setTimeout(() => retire(pdfjs), idleMs);
+    }
+  };
+  return { resume, text, withPdf };
 }
 
 /** The app's readers, with the default deps: one worker between them. */
 const own = createReaders({});
 export const readResume: ResumeReader = own.resume;
+/** A PDF form, opened to be read or filled. */
+export const withPdf: WithPdf = own.withPdf;
 /** The words of a file that is no resume, such as a job description. */
 export const readText: TextReader = own.text;

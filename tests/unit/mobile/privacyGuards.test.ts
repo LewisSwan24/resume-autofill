@@ -209,7 +209,7 @@ describe('privacy guards', () => {
 
   it('file filters stay content-only without BROWSABLE; the one BROWSABLE filter is VIEW with only http and https, no host, path or mimeType', () => {
     const filters = activityFilters();
-    const allowed = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+    const allowed = ['application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
     const has = (f: string, action: string) => f.includes(`android:name="android.intent.action.${action}"`);
     const browsable = filters.filter((f) => f.includes('android.intent.category.BROWSABLE'));
     expect(browsable).toHaveLength(1);

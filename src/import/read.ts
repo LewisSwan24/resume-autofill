@@ -5,16 +5,28 @@ import { extractDocx, type DocxToHtml } from './extract/docx';
 import { extractPdf, type PdfLoader } from './extract/pdf';
 import { fileTextOf, isPlainFile, readPlainFile, type FileText } from './fileText';
 import { MAX_FILE_BYTES, type ExtractResult } from './extract/types';
+import { usePdf, type PdfFormLoader, type WithPdf } from '../wordForm';
 import './pdfCompat';
 
 /** Inside the extension package, written there at build time (see wxt.config.ts). */
 export const PDF_ASSET_DIR = 'pdfjs';
 
-async function readPdf(data: Uint8Array): Promise<ExtractResult> {
+async function loadPdfjs(): Promise<{ getDocument: unknown; cMapUrl: string }> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = browser.runtime.getURL(`/${PDF_ASSET_DIR}/pdf.worker.min.mjs` as '/');
-  return extractPdf(data, pdfjs.getDocument as unknown as PdfLoader, browser.runtime.getURL(`/${PDF_ASSET_DIR}/cmaps/` as '/'));
+  return { getDocument: pdfjs.getDocument, cMapUrl: browser.runtime.getURL(`/${PDF_ASSET_DIR}/cmaps/` as '/') };
 }
+
+async function readPdf(data: Uint8Array): Promise<ExtractResult> {
+  const { getDocument, cMapUrl } = await loadPdfjs();
+  return extractPdf(data, getDocument as PdfLoader, cMapUrl);
+}
+
+/** A PDF form, opened to be read or filled. */
+export const withPdf: WithPdf = async (data, use) => {
+  const { getDocument, cMapUrl } = await loadPdfjs();
+  return usePdf(getDocument as PdfFormLoader, data, use, cMapUrl);
+};
 
 async function readDocx(data: Uint8Array): Promise<ExtractResult> {
   const { default: mammoth } = await import('mammoth/mammoth.browser.min.js');

@@ -66,7 +66,7 @@ export interface BrowserScreenHandle {
 export interface BrowserScreenProps {
   open: OpenSession;
   profile: Profile | null;
-  files: Pick<FileStore, 'info'>;
+  files: Pick<FileStore, 'info' | 'read'>;
   /** The default fill language (设置), for the resume chip and the fallback note. */
   fillLanguage?: FillLanguage;
   /** profile.answerLibrary changed from the report: an answer kept or used. */
@@ -650,6 +650,11 @@ export function BrowserScreen({
                     return ok;
                   }}
                   resume={fillResume.sample ? null : fillResume.resume}
+                  fileText={async (id) => {
+                    const [got, { readFileText }] = await Promise.all([files.read(id), import('../resumeImport/readFileText')]);
+                    const text = got ? await readFileText(new File([got.bytes.slice().buffer], got.info.name, { type: got.info.type })) : null;
+                    return text?.ok ? text.text : null;
+                  }}
                   company={pageCompany}
                   records={jobActions.records}
                   classes={{ box: 'm-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-job__earlier', link: 'm-button m-button--text', button: 'm-button m-button--wide', row: 'm-br-cta' }}

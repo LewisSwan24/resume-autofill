@@ -148,6 +148,8 @@ const PRINTED_KEYS = [
   'certificates.name', 'certificates.issuer', 'certificates.date', 'awards.name', 'awards.level', 'awards.issuer', 'awards.date',
 ];
 
+const REFEREE_KIND: FieldKey[] = ['referees.title', 'referees.company', 'referees.relationship', 'work.company', 'work.current', 'work.endDate', 'education.school', 'education.schoolEn'];
+
 /**
  * Field key → the other keys whose leaves its value is computed from (beyond its own leaf).
  *  - derived keys: see `derived()` in values.ts;
@@ -275,6 +277,14 @@ export const FIELD_DEPS: Readonly<Record<FieldKey, readonly FieldKey[]>> = {
   'work.department': ['work.current', 'work.endDate'],
   'projects.endDate': ['projects.current'],
   'training.endDate': ['training.current'],
+  // "Academic referee", "Your current manager": which of them that is shows in who they are and where the applicant was.
+  'referees.name': REFEREE_KIND,
+  'referees.title': REFEREE_KIND,
+  'referees.company': REFEREE_KIND,
+  'referees.email': REFEREE_KIND,
+  'referees.phone': REFEREE_KIND,
+  'referees.relationship': REFEREE_KIND,
+  'referees.yearsKnown': REFEREE_KIND,
   // Without a reference of its own, a job takes the referee who works there.
   'work.referenceName': ['work.company', 'referees.name', 'referees.company'],
   'work.referencePhone': ['work.company', 'referees.phone', 'referees.company'],

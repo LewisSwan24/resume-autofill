@@ -36,6 +36,7 @@ import { SyncSheet } from './SyncSheet';
 import { TemplateExportSheet } from './TemplateExportSheet';
 
 export interface SettingsScreenProps {
+  onWordForm?: () => void;
   profile: Profile | null;
   /** Set when the stored profile cannot be read; delete-all then says that unreadable data goes too. */
   loadError?: string | null;
@@ -293,6 +294,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         <Row icon="upload" label={t('m.settings.import')} onClick={props.onImport} />
         <Row icon="arrow-repeat" label={t('m.sync.row')} value={t('m.sync.rowHint')} onClick={() => setSheet('sync')} />
         <Row icon="file-earmark-pdf" label={t('m.tpl.row')} value={t('m.tpl.rowHint')} onClick={() => setSheet('templates')} />
+        {props.onWordForm ? <Row icon="file-earmark-text" label={t('wordForm.title')} value={t('m.word.rowHint')} onClick={props.onWordForm} /> : null}
         {props.clearSiteData ? (
           <Row icon="trash" label={t('m.settings.siteData')} value={t('m.settings.siteDataHint')} onClick={() => setSheet('siteData')} />
         ) : null}

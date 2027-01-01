@@ -2077,3 +2077,15 @@ label.m-settings-row .m-check {
 .m-photo-copy > :not(summary) {
   margin-top: 8px;
 }
+
+/* A Word form filled from the resume: the parts of the form */
+.m-word-heading {
+  margin: 8px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--raf-color-border);
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+.m-sheet-stack .m-input.is-empty {
+  border-style: dashed;
+}

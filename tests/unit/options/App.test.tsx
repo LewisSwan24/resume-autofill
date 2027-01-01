@@ -97,6 +97,7 @@ describe('Options page – shell', () => {
       'Import / Export',
       'Applications',
       'Templates',
+      'Fill a form file',
     ]);
     // The word is in the DOM of every tab (CSS shows it from 768px up), not only on the selected one.
     for (const tab of screen.getAllByRole('tab')) expect(tab.textContent!.trim()).toBe(tab.getAttribute('aria-label'));

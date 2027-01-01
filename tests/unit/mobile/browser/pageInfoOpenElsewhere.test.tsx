@@ -30,7 +30,7 @@ async function renderBrowser(url: string, demo: boolean, role: FakeBrowserRole) 
   function Harness() {
     const state = useSyncExternalStore(session.subscribe, session.getState);
     const backStack = useMemo(() => createBackStack(), []);
-    const files = useMemo(() => ({ info: async () => null }), []);
+    const files = useMemo(() => ({ read: async () => null, info: async () => null }), []);
     return (
       <BackStackContext.Provider value={backStack}>
         <BrowserScreen

@@ -41,7 +41,7 @@ const STATUS_TEXT: Record<Outcome, MessageKey> = {
 
 /** The manifest's permissions, each with what it is for (the stores ask the same). */
 const PERMISSIONS = ['help.privacy.perm.storage', 'help.privacy.perm.sidePanel', 'help.privacy.perm.webNavigation', 'help.privacy.perm.alarms', 'help.privacy.perm.notifications', 'help.privacy.perm.allSites'] as const;
-const MORE = ['help.more.import', 'help.more.keep', 'help.more.tracker', 'help.more.jobs', 'help.more.asks', 'help.more.via', 'help.more.mail', 'help.more.write', 'help.more.library', 'help.more.stories', 'help.more.offers', 'help.more.templates', 'help.more.check', 'help.more.drafts', 'help.more.times', 'help.more.pack', 'help.more.pick'] as const satisfies readonly MessageKey[];
+const MORE = ['help.more.import', 'help.more.keep', 'help.more.tracker', 'help.more.jobs', 'help.more.asks', 'help.more.via', 'help.more.mail', 'help.more.form', 'help.more.write', 'help.more.library', 'help.more.stories', 'help.more.offers', 'help.more.templates', 'help.more.check', 'help.more.drafts', 'help.more.times', 'help.more.pack', 'help.more.pick'] as const satisfies readonly MessageKey[];
 const FAQ = ['button', 'missed', 'wrong', 'file', 'stale', 'language'] as const;
 
 const SITE_GROUPS: readonly { status: SystemStatus; title: MessageKey }[] = [

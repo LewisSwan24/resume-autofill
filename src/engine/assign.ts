@@ -7,6 +7,7 @@ import { datePartOf } from './datePart';
 import { countriesNamed } from '../dictionary/countries';
 import { getFieldKeyDef } from '../schema';
 import { studiedWhereAsked } from './schoolingOptions';
+import { refereeAsked } from './refereeKind';
 import { isPriorJob, isPriorSchooling, isStreetNumber, sectionLevel, whichAsked } from './whichOne';
 import type { Classification, FieldContext, FieldKey, SectionKey } from './types';
 
@@ -38,6 +39,11 @@ function takenAs(key: FieldKey, ctx: FieldContext): string {
   if (!PLACE_KEYS.has(key)) {
     const label = ctx.evidence[0]?.text ?? '';
     if (key === 'contact.addressStreet' && isStreetNumber(label)) return `${key}@number`;
+    // "Referee 1 (your manager)" beside "Referee 2 (academic)": each is a person of its own, chosen by the kind asked for.
+    if (key.startsWith('referees.') && !ctx.group) {
+      const asked = refereeAsked(label) ?? refereeAsked(ctx.sectionTitle ?? '');
+      if (asked) return [key, asked, ctx.sectionTitle ?? ''].join('@');
+    }
     // Sponsorship for the US and for Australia are two questions.
     if (key.startsWith('workRights.')) return [key, ...countriesNamed(label)].join('@');
     // "Start date year" beside "Start date month": two pieces of one date.

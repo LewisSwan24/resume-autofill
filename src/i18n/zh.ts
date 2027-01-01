@@ -1695,8 +1695,9 @@ export const zh = {
 
   // A copy of what was sent
   'sentCopy.title': '我填给对方的内容',
-  'sentCopy.ask': '投出去之前，把这页填好的答案留一份，面试前好回看。证件号码不会留。',
+  'sentCopy.ask': '投出去之前，把这页填好的答案留一份，面试前好回看。证件号码不会留，电话和地址默认也不留。',
   'sentCopy.askMore': '这份申请已经留过一份，再留会加上这一页的答案',
+  'sentCopy.withPhones': '电话和地址也留',
   'sentCopy.keep': '留一份答案',
   'sentCopy.saved': '已留 {n} 项，在这份申请里能看到',
   'sentCopy.nothing': '这页还没有填好的内容',
@@ -2032,7 +2033,7 @@ export const zh = {
 
   // Open applications that still hold an old number or address
   'oldContact.title': '这些申请里还是旧的联系方式',
-  'oldContact.lead': '你留过填写内容的申请里，下面几家的手机号或邮箱和简历不一样，对方可能联系不上你。',
+  'oldContact.lead': '下面几家填的是你以前的手机号或邮箱，和现在的简历不一样，对方可能联系不上你。',
   'oldContact.write': '写信更新',
   'oldContact.more': '还有 {n} 家',
 
@@ -2588,7 +2589,7 @@ export const zh = {
   'wordForm.remember': '下次自动填',
   'wordForm.rememberLead': '这些是你刚才自己填的，简历里还没有。勾上的会存进简历或答案库，下一张表就不用再写。',
   'wordForm.copyTitle': '和申请放在一起',
-  'wordForm.copyLead': '把这张表里的答案留在对应的申请里，面试前好回看。证件和银行卡号码不会留。',
+  'wordForm.copyLead': '把这张表里的答案留在对应的申请里，面试前好回看。证件和银行卡号码不会留，电话和地址默认也不留。',
   'wordForm.copyFor': '是哪一份申请',
   'wordForm.copyChoose': '请选择',
   'wordForm.wrote': '以前写过「{question}」：',
@@ -2698,7 +2699,7 @@ export const zh = {
   'wordForm.stayDelete': '删掉',
   'wordForm.waiting': '上次没填完的登记表',
   'wordForm.waitingFor': '上次的“{name}”还留着（{day}），你手填了 {n} 格。',
-  'help.more.stay': '登记表填到一半：勾上“关掉页面也留着”，下次打开能接着填。只存在这台设备，存好文件就删，最多 7 天，不进备份。',
+  'help.more.stay': '登记表填到一半：勾上“关掉页面也留着”，下次打开能接着填。只存在这台设备，存好文件就删，最多 7 天，不进备份。手填的电话和地址默认不存。',
   // Several jobs at one company: only what is not the same
   'batch.title': '同一批岗位',
   'batch.ask': '这两周你还投过“{company}”的：{jobs}。可以只看这张表和它们不一样的地方。',
@@ -2709,7 +2710,7 @@ export const zh = {
   'batch.longer': '另有 {n} 道长题写得不一样，这里不列。',
   'batch.carried': '可能还写着别的岗位',
   'batch.names': '里面有“{job}”，那是你投的另一个岗位。',
-  'batch.fresh': '这张表才问的（{n}）',
+  'batch.fresh': '那边没有留下答案的（{n}）',
   'batch.differs': '答得不一样的（{n}）',
   'batch.empty': '还空着',
   'batch.here': '这张：{value}',
@@ -2717,8 +2718,8 @@ export const zh = {
   'batch.use': '改成那边的',
   'batch.only': '只看和“{jobs}”不一样的',
   'batch.hidden': '另外 {n} 题都一样，没有列出来。',
-  'batch.notAsked': '{job}：没有问这一题',
-  'help.more.batch': '同一批岗位：两周内投同一家公司几个岗位，并留过答案的，填完后可以只看这张表多问的题、答得不一样的题，还有写着另一个岗位名字的地方。投递记录里也能这样看。',
+  'batch.notAsked': '{job}：没有留下这一题',
+  'help.more.batch': '同一批岗位：两周内投同一家公司几个岗位，并留过答案的，填完后可以只看那边没有留下答案的题、答得不一样的题，还有写着另一个岗位名字的地方。投递记录里也能这样看。',
   // Before sending: the answers beside what the job asks for
   'jobcheck.found': '和“{name}”的岗位要求对不上（{n}）',
   'jobcheck.fine': '和“{name}”的岗位要求对过 {n} 处，没有对不上的。',
@@ -2745,6 +2746,29 @@ export const zh = {
   'usedver.save': '存下当时那一版（Word）',
   'usedver.saved': '已存下当时那一版',
   'help.more.usedver': '每家投的是哪版简历：投递记录里点“投的是哪版简历”，能看到填写那天用的是哪份、后来改过哪里，还能把当时那一版存成 Word，面试前照着看。',
+  // Phone numbers and addresses that were kept before they were left out
+  'keptPhones.title': '以前留下的电话和地址',
+  'keptPhones.lead': '现在“留一份答案”默认不留电话和地址。以前留的 {n} 份里还有：{names}。要不要清掉由你决定，其他答案不受影响。',
+  'keptPhones.clear': '清掉电话和地址',
+  'keptPhones.leave': '就这样留着',
+  'keptPhones.cleared': '已清掉 {n} 份里的电话和地址',
+  'keptPhones.stay': '好，{n} 份照原样留着',
+  'keptPhones.failed': '没能保存，请再试一次',
+  // A form file kept half filled in, without the phone numbers and addresses typed in it
+  'wordForm.stayPhones': '手填的电话和地址也留（不勾就不存，下次再填一遍）',
+  'wordForm.stayAgain': '手填的电话和地址没有存，这 {n} 格要再填一次：{names}',
+  // A phone number or an address in the middle of a long answer
+  'reach.ask': '要留的答案里夹着电话或地址，要不要去掉再存？',
+  'reach.where': '{label}：「{said}」',
+  'reach.cut': '去掉再存',
+  'reach.whole': '照原样存',
+  'reach.left': '里面的电话或地址不会存：「{said}」',
+  'reach.wholeTick': '照原样存',
+  'drafts.cut': '这段里的电话或地址没有存，所以不会自动放回网页。复制过去以后请自己补上。',
+  'wordForm.stayFileAsk': '文件里原来就有的电话和地址',
+  'wordForm.stayFile': '这份文件里原来就写着电话或地址：{said}。留着这张表，它们也会一起存在这台设备上。',
+  'wordForm.stayFileNo': '那就不留',
+  'wordForm.stayFileYes': '照样留着',
 };
 
 export type MessageKey = keyof typeof zh;

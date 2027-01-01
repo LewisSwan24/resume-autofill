@@ -1,6 +1,6 @@
 // A form file half filled in, kept so that closing the page does not lose it. Off until the person says so for this very form;
 // on this device only, for a week, and gone once the filled file is saved. What the resume fills in is not in it, only what
-// was typed by hand. Pure; each app keeps it in its own place.
+// was typed by hand, and of that no phone number or address unless they say so. Pure; each app keeps it in its own place.
 import { formBytes, openForm, type OpenForm, type WithPdf } from './index';
 
 export const FORM_KEPT_DAYS = 7;
@@ -13,6 +13,10 @@ export interface KeptForm {
   /** The resume picked by hand. */
   resumeId: string | null;
   typed: [id: string, value: string][];
+  /** Phone numbers and addresses are in it, because the person said so. */
+  phones?: boolean;
+  /** The boxes typed in whose answer was left out, being one of those. */
+  left?: string[];
   /** The questions in their order, to know that the file still opens as the same form. */
   labels: string[];
   at: number;
@@ -30,17 +34,21 @@ export const isTooOld = (at: number, now: number): boolean => now - at >= FORM_K
 
 const labelsOf = (open: OpenForm): string[] => open.form.boxes.map((b) => b.label);
 
-export async function keptFrom(draft: { name: string; open: OpenForm; resumeId: string | null; typed: ReadonlyMap<string, string> }, now: number, bytes?: Uint8Array): Promise<KeptForm | null> {
+export async function keptFrom(draft: { name: string; open: OpenForm; resumeId: string | null; typed: ReadonlyMap<string, string>; phones?: boolean }, now: number, bytes?: Uint8Array, reach: ReadonlySet<string> = new Set()): Promise<KeptForm | null> {
+  const left = draft.phones ? [] : [...draft.typed.keys()].filter((id) => reach.has(id));
   const file = bytes ?? (await formBytes(draft.open));
-  return file.length > FORM_KEPT_BYTES ? null : { name: draft.name, bytes: file, resumeId: draft.resumeId, typed: [...draft.typed], labels: labelsOf(draft.open), at: now };
+  return file.length > FORM_KEPT_BYTES ? null : { name: draft.name, bytes: file, resumeId: draft.resumeId, typed: [...draft.typed].filter(([id]) => !left.includes(id)), ...(draft.phones ? { phones: true } : {}), ...(left.length > 0 ? { left } : {}), labels: labelsOf(draft.open), at: now };
 }
 
 /** The form as it was. Null when the file no longer opens with the same questions: an answer could land in another box. */
-export async function reopen(kept: KeptForm, withPdf?: WithPdf): Promise<{ name: string; open: OpenForm; resumeId: string | null; typed: Map<string, string> } | null> {
+export async function reopen(kept: KeptForm, withPdf?: WithPdf): Promise<{ name: string; open: OpenForm; resumeId: string | null; typed: Map<string, string>; phones?: boolean; left?: string[] } | null> {
   const open = await openForm(kept.bytes, withPdf).catch(() => null);
   if (!open || 'problem' in open) return null;
   const labels = labelsOf(open);
   if (labels.length !== kept.labels.length || labels.some((l, i) => l !== kept.labels[i])) return null;
   const ids = new Set(open.form.boxes.map((b) => b.id));
-  return { name: kept.name, open, resumeId: kept.resumeId, typed: new Map(kept.typed.filter(([id]) => ids.has(id))) };
+  const left = (Array.isArray(kept.left) ? kept.left : []).filter((id) => ids.has(id));
+  // Empty, and not as the resume would fill it: the person had written something else there.
+  const typed = new Map([...left.map((id): [string, string] => [id, '']), ...kept.typed.filter(([id]) => ids.has(id))]);
+  return { name: kept.name, open, resumeId: kept.resumeId, typed, ...(kept.phones ? { phones: true } : {}), ...(left.length > 0 ? { left } : {}) };
 }

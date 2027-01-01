@@ -4,8 +4,8 @@
 import { browser } from 'wxt/browser';
 import { fireChange, fireInput, setNativeValue } from '../drivers/events';
 import { isVisible } from '../engine/visibility';
-import { askKey, mayRemember } from '../library/askKey';
-import { TYPED_DRAFT_MAX, TYPED_DRAFT_MIN } from '../library/draftLimits';
+import { askKey } from '../library/askKey';
+import { TYPED_DRAFT_MAX, TYPED_DRAFT_MIN, mayKeepDraft } from '../library/draftLimits';
 import { inspectDomTarget } from './inspector';
 
 const STILL_MS = 1_500;
@@ -30,7 +30,7 @@ const textOf = (el: LongBox): string => (isArea(el) ? el.value : (el.innerText ?
 function labelOf(el: LongBox): string {
   try {
     const label = (inspectDomTarget(el)?.label ?? '').trim();
-    return mayRemember(label) ? label.slice(0, 300) : '';
+    return mayKeepDraft(label) ? label.slice(0, 300) : '';
   } catch {
     return '';
   }

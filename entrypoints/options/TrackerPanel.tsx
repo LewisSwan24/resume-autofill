@@ -64,6 +64,8 @@ import { AfterAccept } from '../../src/ui/AfterAccept';
 import { OldContactCard } from '../../src/ui/OldContactCard';
 import { TableImport } from '../../src/ui/TableImport';
 import { WatchList } from '../../src/ui/WatchList';
+import { loadHistory } from '../../src/storage';
+import { KeptPhones } from '../../src/ui/KeptPhones';
 import { LeftForms } from '../../src/ui/LeftForms';
 import { ToApplyCard } from '../../src/ui/ToApplyCard';
 import { PeopleBook } from '../../src/ui/PeopleBook';
@@ -330,6 +332,16 @@ export function TrackerPanel({ profile, onLibrary, onAnswer, onGoal, onWatch }: 
         onForget={(form) => void patch(form.id, { paused: undefined })}
         classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', list: 'raf-answers', row: 'raf-row', button: 'raf-btn', open: 'raf-btn' }}
       />
+      <KeptPhones
+        records={records}
+        change={async (how, chosen) => {
+          const now = await loadApplications();
+          for (const one of chosen) await updateApplication(one.id, { sent: how({ ...one, sent: now.find((r) => r.id === one.id)?.sent ?? one.sent }) ?? undefined });
+          return true;
+        }}
+        classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', row: 'raf-row', button: 'raf-btn' }}
+        onSay={(text, undo) => toast.push({ text, ...(undo ? { action: { label: t('options.undo'), onClick: undo } } : {}) })}
+      />
       {profile ? (
         <ToApplyCard records={records} profile={profile} classes={{ box: 'raf-tracker-job', note: 'raf-caption', list: 'raf-answers', item: 'raf-answer', button: 'raf-linklike' }} onOpen={showRecord} />
       ) : null}
@@ -337,6 +349,7 @@ export function TrackerPanel({ profile, onLibrary, onAnswer, onGoal, onWatch }: 
         <OldContactCard
           records={records}
           profile={profile}
+          load={() => loadHistory()}
           classes={{ box: 'raf-agenda', title: 'raf-agenda__title', note: 'raf-caption', list: 'raf-answers', button: 'raf-btn' }}
           onWrite={(id) => {
             setWritingId(id);

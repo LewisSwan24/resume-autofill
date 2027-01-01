@@ -28,7 +28,7 @@ export function SameBatch({ fields, batch, company, position, titles, read, fill
   const [found, setFound] = useState<BatchComparison | null>(null);
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const asked = rowsToKeep(fields);
+  const asked = rowsToKeep(fields, true);
   if (asked.length === 0) return null;
   const jobs = [...new Set(batch.map(jobName))];
   const names = jobs.slice(0, 3).join(language === 'zh' ? '、' : ', ') + (jobs.length > 3 ? '…' : '');

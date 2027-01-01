@@ -1,6 +1,6 @@
 // What to keep of a filled form with the application: every answer as it was saved, except what is never kept.
 import { SENT_LABEL_MAX, SENT_ROWS_MAX, SENT_VALUE_MAX, type SentRow } from '../tracker/schema';
-import { isKept } from '../tracker/sent';
+import { isKept, isReachable } from '../tracker/sent';
 import type { BoxAnswer } from './values';
 
 /** Numbers of papers and accounts. A form file has them under words the dictionary may not know. */
@@ -28,7 +28,10 @@ function hasNumber(value: string): boolean {
   return /\d(?:[\s-]*\d){14}/.test(text) || /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)|\b[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){3,7}/.test(text);
 }
 
-export function formRows(answers: readonly BoxAnswer[], valueOf: (a: BoxAnswer) => string, rowLabel: (n: number, label: string) => string): SentRow[] {
+/** With `reach`, kept only when the person ticks it. */
+export type FormRow = SentRow;
+
+export function formRows(answers: readonly BoxAnswer[], valueOf: (a: BoxAnswer) => string, rowLabel: (n: number, label: string) => string): FormRow[] {
   const named = answers.map((a) => (a.row ? rowLabel(a.row, a.label) : a.label).trim());
   const times = new Map<string, number>();
   for (const n of named) times.set(n, (times.get(n) ?? 0) + 1);
@@ -39,7 +42,7 @@ export function formRows(answers: readonly BoxAnswer[], valueOf: (a: BoxAnswer) 
       if (!value || !isKept(a.label, a.fieldKey) || PAPERS.test(asked) || EQUAL.test(asked) || hasNumber(value)) return [];
       // 姓名 of a parent and 姓名 of a referee need the heading to tell them apart.
       const label = a.part && times.get(named[i]!)! > 1 ? `${a.part} · ${named[i]}` : named[i]!;
-      return [{ label: label.slice(0, SENT_LABEL_MAX), value: value.slice(0, SENT_VALUE_MAX) }];
+      return [{ label: label.slice(0, SENT_LABEL_MAX), value: value.slice(0, SENT_VALUE_MAX), ...(isReachable(a, value) ? { reach: true as const } : {}) }];
     })
     .slice(0, SENT_ROWS_MAX);
 }

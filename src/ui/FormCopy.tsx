@@ -5,21 +5,24 @@ import { useT } from '../i18n';
 import { recordsNamed } from '../tracker/invitation';
 import { companyKey } from '../tracker/related';
 import type { ApplicationRecord, SentRow } from '../tracker/schema';
+import type { FormRow } from '../wordForm/copy';
+import { cutRows, foundInRows } from '../tracker/sent';
 import { Icon } from './Icon';
+import { ReachAsk } from './ReachAsk';
 
 export interface FormCopies {
   /** The applications as they are now. */
   load: () => Promise<readonly ApplicationRecord[]>;
   /** Adds the answers to what is kept with one. False when it could not be saved. */
-  add: (recordId: string, rows: readonly SentRow[]) => Promise<boolean>;
+  add: (recordId: string, rows: readonly SentRow[], withPhones: boolean) => Promise<boolean>;
 }
 
 export interface FormCopyProps {
   copies: FormCopies;
-  rows: readonly SentRow[];
+  rows: readonly FormRow[];
   /** What the form says of itself: its file name and headings, never the applicant's answers, which name other companies. */
   about: string;
-  classes: { box: string; button: string; note: string; row: string; label: string; select: string; heading: string; field: string; pick?: string };
+  classes: { box: string; button: string; note: string; row: string; label: string; select: string; heading: string; field: string; pick?: string; check: string; tick?: string };
   onSay: (text: string) => void;
   onDone: () => void;
 }
@@ -39,6 +42,8 @@ export function FormCopy({ copies, rows, about, classes: c, onSay, onDone }: For
   const [records, setRecords] = useState<readonly ApplicationRecord[]>([]);
   const [chosen, setChosen] = useState('');
   const [busy, setBusy] = useState(false);
+  const [withPhones, setWithPhones] = useState(false);
+  const [asking, setAsking] = useState(false);
   const { load } = copies;
   useEffect(() => {
     let gone = false;
@@ -59,11 +64,14 @@ export function FormCopy({ copies, rows, about, classes: c, onSay, onDone }: For
   }, []);
   if (records.length === 0 || rows.length === 0) return null;
 
-  const keep = async () => {
+  const chosenRows = rows.filter((r) => withPhones || !r.reach);
+  const found = withPhones ? [] : foundInRows(chosenRows);
+  const keep = async (kept: readonly SentRow[], whole: boolean) => {
+    if (kept.length === 0) return onSay(t('sentCopy.nothing'));
     setBusy(true);
-    const saved = await copies.add(chosen, rows).catch(() => false);
+    const saved = await copies.add(chosen, kept, whole).catch(() => false);
     setBusy(false);
-    onSay(saved ? t('sentCopy.saved', { n: rows.length }) : t('wordForm.failed'));
+    onSay(saved ? t('sentCopy.saved', { n: kept.length }) : t('wordForm.failed'));
     if (saved) onDone();
   };
   return (
@@ -86,11 +94,20 @@ export function FormCopy({ copies, rows, about, classes: c, onSay, onDone }: For
           {c.pick ? <Icon name="chevron-down" className={`${c.pick}__chevron`} /> : null}
         </span>
       </div>
-      <div className={c.row}>
-        <button type="button" className={c.button} disabled={busy || !chosen} onClick={() => void keep()}>
-          {t('sentCopy.keep')}
-        </button>
-      </div>
+      {rows.some((r) => r.reach) ? (
+        <label className={c.check}>
+          <input type="checkbox" className={c.tick} checked={withPhones} onChange={(e) => setWithPhones(e.target.checked)} /> {t('sentCopy.withPhones')}
+        </label>
+      ) : null}
+      {asking && found.length > 0 ? (
+        <ReachAsk found={found} busy={busy || !chosen} onChoose={(cut) => void keep(cut ? cutRows(chosenRows) : chosenRows, !cut)} classes={{ note: c.note, row: c.row, button: c.button }} />
+      ) : (
+        <div className={c.row}>
+          <button type="button" className={c.button} disabled={busy || !chosen || chosenRows.length === 0} onClick={() => (found.length > 0 ? setAsking(true) : void keep(chosenRows, withPhones))}>
+            {t('sentCopy.keep')}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

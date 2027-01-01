@@ -95,10 +95,10 @@ const PREFIX = 'raf-options';
 
 const formCopies: FormCopies = {
   load: loadApplications,
-  add: async (id, rows) => {
+  add: async (id, rows, withPhones) => {
     const record = (await loadApplications()).find((r) => r.id === id);
     if (!record) return false;
-    await updateApplication(id, { sent: addSent(record.sent, rows, Date.now()) });
+    await updateApplication(id, { sent: addSent(record.sent, rows, Date.now(), withPhones) });
     return true;
   },
 };

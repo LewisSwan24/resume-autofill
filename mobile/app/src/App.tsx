@@ -7,6 +7,7 @@
 import type { WithPdf } from '../../../src/wordForm';
 import type { FormKeeper } from '../../../src/wordForm/kept';
 import type { Paused, SentRow } from '../../../src/tracker/schema';
+import { reachInForm } from '../../../src/wordForm/lines';
 import { canWatch, seenWatch, watchOf, withWatch } from '../../../src/watch/pages';
 import { viaOfPage } from '../../../src/tracker/via';
 import { addSent } from '../../../src/tracker/sent';
@@ -612,8 +613,10 @@ function AppContent({
     incoming: platform?.incoming,
     withPdf,
     onForm: (name, form) => {
-      wordForm.current = newDraft(name, form);
-      setFilling(true);
+      void reachInForm(form).then((said) => {
+        wordForm.current = { ...newDraft(name, form), said };
+        setFilling(true);
+      });
     },
   });
   resumeImportBack.current = resumeImport.back;
@@ -675,10 +678,10 @@ function AppContent({
 
   const sentId = browserTarget?.recentId ?? null;
   const keepSent = useCallback(
-    async (rows: readonly SentRow[]) => {
+    async (rows: readonly SentRow[], withPhones: boolean) => {
       if (!sentId) return false;
       const at = nowRef.current();
-      return updateAppState((s) => setSent(s, sentId, (before) => addSent(before, rows, at), at));
+      return updateAppState((s) => setSent(s, sentId, (before) => addSent(before, rows, at, withPhones), at));
     },
     [sentId, updateAppState],
   );
@@ -695,9 +698,9 @@ function AppContent({
   const formCopies = useMemo<FormCopies>(
     () => ({
       load: async () => kept ?? [],
-      add: async (id, rows) => {
+      add: async (id, rows, withPhones) => {
         const at = nowRef.current();
-        return updateAppState((s) => setSent(s, id, (before) => addSent(before, rows, at), at));
+        return updateAppState((s) => setSent(s, id, (before) => addSent(before, rows, at, withPhones), at));
       },
     }),
     [kept, updateAppState],
@@ -1199,6 +1202,7 @@ function AppContent({
         />
       ) : (
         <ApplicationsScreen
+          loadVersions={history ? () => history.load() : undefined}
           appState={appState}
           updateAppState={updateAppState}
           nav={nav.tracker}

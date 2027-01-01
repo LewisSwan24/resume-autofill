@@ -69,7 +69,7 @@ describe('a Word form on the phone', () => {
     expect(reader).not.toHaveBeenCalled();
   });
 
-  it('kept when asked, it is there after the app was closed', async () => {
+  it.each([false, true])('kept when asked, it is there after the app was closed; a phone number typed in only when that is ticked (%s)', async (ticked) => {
     localStorage.clear();
     const keeper = createLocalStorageFormKeeper(localStorage);
     const { share } = await start(FORM, '登记表.docx', [], [], keeper);
@@ -77,15 +77,21 @@ describe('a Word form on the phone', () => {
     fireEvent.click(await screen.findByRole('button', { name: '填这张表' }, WAIT));
     const sheet = await screen.findByRole('dialog', { name: '填公司发来的登记表' }, WAIT);
     fireEvent.click(within(sheet).getByRole('checkbox', { name: /关掉页面也留着/ }));
+    if (ticked) fireEvent.click(within(sheet).getByRole('checkbox', { name: /手填的电话和地址也留/ }));
     fireEvent.change(within(sheet).getByLabelText('手机'), { target: { value: '13900139000' } });
-    await waitFor(async () => expect((await keeper.load())?.typed.map(([, v]) => v)).toEqual(['13900139000']), WAIT);
+    await waitFor(async () => {
+      const kept = await keeper.load();
+      expect([kept?.typed.map(([, v]) => v), kept?.left?.length ?? 0]).toEqual(ticked ? [['13900139000'], 0] : [[], 1]);
+    }, WAIT);
+    expect(atob(localStorage.getItem('raf.form-draft')!).includes('13900139000')).toBe(ticked);
     cleanup();
     await start(FORM, '登记表.docx', [], [], keeper);
     fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: /设置/ }));
     fireEvent.click(await screen.findByRole('button', { name: /填公司发来的登记表/ }, WAIT));
     const again = await screen.findByRole('dialog', { name: '填公司发来的登记表' }, WAIT);
     fireEvent.click(await within(again).findByRole('button', { name: '接着填' }, WAIT));
-    await waitFor(() => expect((within(again).getByLabelText('手机') as HTMLInputElement).value).toBe('13900139000'), WAIT);
+    await waitFor(() => expect((within(again).getByLabelText('手机') as HTMLInputElement).value).toBe(ticked ? '13900139000' : ''), WAIT);
+    expect(within(again).queryByText(/这 1 格要再填一次：手机/) !== null).toBe(!ticked);
     localStorage.clear();
   });
 
@@ -101,7 +107,7 @@ describe('a Word form on the phone', () => {
     expect(within(sheet).queryByRole('button', { name: /在表里加/ })).toBeNull();
   });
 
-  it('keeps the answers with the application the form names, once it is saved', async () => {
+  it.each([false, true])('keeps the answers with the application the form names, once it is saved; the phone number only when ticked (%s)', async (ticked) => {
     const record = (id: string, company: string) => ({ id, url: `https://jobs.example.com/${id}`, host: 'jobs.example.com', company, companyGuessed: false, position: '后端开发工程师', status: 'submitted', statusAt: 1, remind: false, notes: '', createdAt: 1, openedAt: 1, updatedAt: 1, history: [] });
     const { share, saved, appState } = await start(p('北辰科技有限公司应聘登记表') + table([['姓名', '', '性别', ''], ['邮箱', '', '身份证号', ''], ['手机', '', '民族', '']]), '登记表.docx', [record('b', '青禾银行'), record('a', '北辰科技')]);
     share();
@@ -113,11 +119,12 @@ describe('a Word form on the phone', () => {
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1), WAIT);
     const pick = (await within(sheet).findByLabelText('是哪一份申请', undefined, WAIT)) as HTMLSelectElement;
     await waitFor(() => expect(pick.value).toBe('a'), WAIT);
+    if (ticked) fireEvent.click(within(sheet).getByRole('checkbox', { name: '电话和地址也留' }));
     fireEvent.click(within(sheet).getByRole('button', { name: '留一份答案' }));
     await waitFor(async () => expect(JSON.stringify(await appState.load())).toContain('林知远'), WAIT);
     const kept = (await appState.load()) as unknown as { applications: { id: string; sent?: { rows: { label: string; value: string }[] } }[] };
     expect(kept.applications.find((r) => r.id === 'b')!.sent).toBeUndefined();
-    expect(kept.applications.find((r) => r.id === 'a')!.sent!.rows.map((r) => r.label)).toEqual(['姓名', '性别', '邮箱', '手机', '民族']);
+    expect(kept.applications.find((r) => r.id === 'a')!.sent!.rows.map((r) => r.label)).toEqual(['姓名', '性别', '邮箱', ...(ticked ? ['手机'] : []), '民族']);
     expect(within(sheet).queryByLabelText('是哪一份申请')).toBeNull();
   });
 

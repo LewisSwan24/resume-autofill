@@ -1,7 +1,8 @@
 // Under the report: read back the boxes the person filled by hand, and keep the ones they tick in the resume or the
 // answer library. The page is read only when they ask.
-import { useState } from 'react';
-import { rowsToRead, typedRows, type TypedRow, type TypedValue } from '../../../../src/editor/typed';
+import { Fragment, useState } from 'react';
+import { useCutRows } from '../../../../src/ui/ReachAsk';
+import { notTicked, rowsToRead, typedRows, type TypedRow, type TypedValue } from '../../../../src/editor/typed';
 import type { FieldReport } from '../../../../src/engine/types';
 import { useLanguage } from '../../../../src/i18n';
 import type { Profile } from '../../../../src/schema';
@@ -32,11 +33,13 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
     const values = await read(asked.map((f) => ({ frameId: f.frameId ?? 0, fieldId: f.fieldId }))).catch(() => null);
     setBusy(false);
     if (!values) return onSay(t('typed.failed'));
-    setLeft(new Set());
-    setRows(typedRows(fields, values, profile, resumeId, language, url));
+    const found = typedRows(fields, values, profile, resumeId, language, url);
+    setLeft(notTicked(found));
+    setRows(found);
   };
 
-  const chosen = (rows ?? []).filter((r) => !left.has(r.id));
+  const cut = useCutRows({ note: 'm-help', check: 'm-check' });
+  const chosen = (rows ?? []).filter((r) => !left.has(r.id)).map(cut.view);
   if (!rows || rows.length === 0) {
     return (
       <div className="m-br-cta">
@@ -52,8 +55,9 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
   return (
     <div className="m-card m-card--padded m-sheet-stack">
       <p className="m-help">{t('typed.lead')}</p>
-      {rows.map(({ id, label, destination: d }) => (
-        <label key={id} className="m-check">
+      {rows.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
+        <Fragment key={id}>
+        <label className="m-check">
           <input
             type="checkbox"
             checked={!left.has(id)}
@@ -70,6 +74,8 @@ export function KeepTyped({ fields, profile, resumeId, url, read, onKeep, onSay 
             <span className="m-row__caption">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
           </span>
         </label>
+        {cut.note(row)}
+        </Fragment>
       ))}
       <button
         type="button"

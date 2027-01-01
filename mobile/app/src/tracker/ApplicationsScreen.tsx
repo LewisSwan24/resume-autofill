@@ -13,6 +13,8 @@ import type { WatchPage } from '../../../../src/watch/pages';
 import { WatchList } from '../../../../src/ui/WatchList';
 import { JobListSheet } from './JobListSheet';
 import { leftUndone } from '../../../../src/tracker/paused';
+import type { ResumeVersion } from '../../../../src/storage/versions';
+import { KeptPhones } from '../../../../src/ui/KeptPhones';
 import { LeftForms } from '../../../../src/ui/LeftForms';
 import { ToApplyCard } from '../../../../src/ui/ToApplyCard';
 import { PeopleBook } from '../../../../src/ui/PeopleBook';
@@ -40,7 +42,7 @@ import { hasOffer } from '../../../../src/tracker/offers';
 import { InvitationSheet } from './InvitationSheet';
 import { MonthCard } from './MonthCard';
 import { OffersSheet } from './OffersSheet';
-import { changeMany, displayName, mergeRecords, recordKey, setDistinct, setEnding, setEvents, setOutcome, setPaused, setStatus, takeShared } from './model/records';
+import { changeMany, displayName, mergeRecords, recordKey, setDistinct, setEnding, setEvents, setOutcome, setPaused, setSent, setStatus, takeShared } from './model/records';
 import { StatusPicker } from './StatusPicker';
 import type { SaveDocument } from '../settings/ExportSheet';
 import './tracker.css';
@@ -71,6 +73,8 @@ export interface ApplicationsScreenProps {
   onWeeklyGoal?: ((goal: number | undefined) => void) | undefined;
   saveDocument?: SaveDocument;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
+  /** The earlier versions of the resumes kept on this phone. */
+  loadVersions?: (() => Promise<readonly ResumeVersion[]>) | undefined;
   now?: () => number;
   timeZone?: string;
 }
@@ -95,6 +99,7 @@ export function ApplicationsScreen({
   onWeeklyGoal,
   saveDocument,
   showToast,
+  loadVersions,
   now = Date.now,
   timeZone,
 }: ApplicationsScreenProps) {
@@ -238,11 +243,17 @@ export function ApplicationsScreen({
             onForget={(form) => void updateAppState((s) => setPaused(s, form.id, undefined, now())).then((ok) => (ok ? undefined : showToast({ text: t('m.saveStateFailed') })))}
             classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-br-rows', row: 'm-br-cta', button: 'm-button m-button--wide', open: 'm-button m-button--primary m-button--wide' }}
           />
+          <KeptPhones
+            records={records}
+            change={(how, chosen) => updateAppState((s) => chosen.reduce((next, one) => setSent(next, one.id, (sent) => how({ ...one, sent: sent ?? one.sent }), now()), s))}
+            classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', row: 'm-row-actions', button: 'm-button m-button--small' }}
+            onSay={(text, undo) => showToast({ text, ...(undo ? { action: { label: t('options.undo'), onClick: undo } } : {}) })}
+          />
           {profile ? (
             <ToApplyCard records={records} profile={profile} classes={{ box: 'm-card m-card--padded', title: 'm-label', note: 'm-help', list: 'rt-interview', button: 'm-button m-button--small' }} onOpen={onOpenDetail} />
           ) : null}
           {profile ? (
-            <OldContactCard records={records} profile={profile} classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-sheet-stack', button: 'm-button m-button--small' }} onWrite={onOpenDetail} />
+            <OldContactCard records={records} profile={profile} load={loadVersions} classes={{ box: 'm-card m-card--padded m-sheet-stack', title: 'm-label', note: 'm-help', list: 'm-sheet-stack', button: 'm-button m-button--small' }} onWrite={onOpenDetail} />
           ) : null}
           {records.length > 0 ? <MonthCard records={records} now={at} timeZone={zone} onOpenDetail={onOpenDetail} /> : null}
           {twice ? (

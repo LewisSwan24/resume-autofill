@@ -66,7 +66,7 @@ export function compareSent(fields: readonly FieldReport[], values: readonly { f
   const here = countBy(fields.filter((f) => !f.fieldId.startsWith('section:')).map((f) => f.label));
   const there = countBy(copy.rows.map((r) => r.label));
   const out: SentComparison = { compared: 0, differences: [], longer: 0, repeated: 0 };
-  for (const field of rowsToKeep(fields)) {
+  for (const field of rowsToKeep(fields, true)) {
     const key = askKey(field.label);
     const id = `${field.frameId ?? 0}:${field.fieldId}`;
     const now = read.get(id);

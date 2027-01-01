@@ -4,6 +4,7 @@ import { useToast } from '../ui/Toast';
 import { SentCopyView } from '../../../src/ui/SentCopyView';
 import { SentVersion } from '../../../src/ui/SentVersion';
 import { loadHistory } from '../../../src/storage';
+import { withoutReach } from '../../../src/tracker/sent';
 import { EndingFields } from '../../../src/ui/EndingFields';
 import { ViaFields } from '../../../src/ui/ViaFields';
 import { JobAsks } from '../../../src/ui/JobAsks';
@@ -407,6 +408,12 @@ export function RecordCard({ record: rec, all, open, onToggle, onPatch, onDelete
                 others={batchOf(all, rec.company, rec.sent.updatedAt, rec.id)}
                 classes={{ check: 'raf-choice', tick: 'raf-checkbox', box: 'raf-form-stack', label: 'raf-field__label', input: 'raf-input', button: 'raf-btn', note: 'raf-field__help', row: 'raf-row' }}
                 onSay={(text) => toast.push({ text })}
+                onClear={() => {
+                  const before = rec.sent;
+                  if (!before) return;
+                  onPatch({ sent: withoutReach(before) ?? undefined });
+                  toast.push({ text: t('keptPhones.cleared', { n: 1 }), action: { label: t('options.undo'), onClick: () => onPatch({ sent: before }) } });
+                }}
                 onForget={() => {
                   const before = rec.sent;
                   onPatch({ sent: undefined });

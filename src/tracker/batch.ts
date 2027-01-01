@@ -6,7 +6,7 @@ import { askKey } from '../library/askKey';
 import { sameAnswer } from './compare';
 import { applicationsTo } from './related';
 import type { ApplicationRecord, SentCopy } from './schema';
-import { rowsToKeep } from './sent';
+import { isReachable, rowReaches, rowsToKeep } from './sent';
 
 export const BATCH_DAYS = 14;
 export type Sent = ApplicationRecord & { sent: SentCopy };
@@ -27,7 +27,8 @@ export function batchOf(records: readonly ApplicationRecord[], company: string, 
 function answersOf(copy: SentCopy): { once: Map<string, string>; often: Set<string> } {
   const once = new Map<string, string>();
   const often = new Set<string>();
-  for (const { label, value } of copy.rows) {
+  for (const row of copy.rows) {
+    const { label, value } = row;
     const key = askKey(label);
     if (once.has(key)) often.add(key);
     else once.set(key, value);
@@ -45,7 +46,7 @@ export interface BatchRow {
 export interface BatchComparison {
   /** Questions answered as on every other form that asked them. */
   same: number;
-  /** Questions none of the other forms had, an empty one as well. */
+  /** Questions none of the other copies has an answer to, an empty one as well. */
   fresh: BatchRow[];
   differs: (BatchRow & { before: string; job: string })[];
   /** Long answers that are not the same: written for each job, so only counted. */
@@ -84,7 +85,7 @@ export function compareBatch(
   const copies = batch.map((r) => ({ job: jobName(r), ...answersOf(r.sent) }));
   const others = otherJobs(batch, about.position, about.titles);
   const out: BatchComparison = { same: 0, fresh: [], differs: [], longer: 0, repeated: 0, carried: [] };
-  for (const field of rowsToKeep(fields)) {
+  for (const field of rowsToKeep(fields, true)) {
     const key = askKey(field.label);
     const id = `${field.frameId ?? 0}:${field.fieldId}`;
     const now = read.get(id);
@@ -102,6 +103,8 @@ export function compareBatch(
     }
     const asked = copies.filter((c) => c.once.has(key));
     if (asked.length === 0) {
+      // Left out of the copies on purpose: that they are not there says nothing about what was asked.
+      if (isReachable(field, now)) continue;
       out.fresh.push(row);
       continue;
     }
@@ -116,7 +119,7 @@ export function compareBatch(
 export interface CopyRow {
   label: string;
   value: string;
-  /** What the others hold: null where that form did not ask. */
+  /** What the others hold: null where that copy has no answer to it. */
   others: { job: string; value: string | null }[];
 }
 
@@ -125,10 +128,11 @@ export function unlikeOthers(copy: SentCopy, others: readonly Sent[]): { rows: C
   const own = answersOf(copy);
   const copies = others.map((r) => ({ job: jobName(r), ...answersOf(r.sent) }));
   const out = { rows: [] as CopyRow[], same: 0, repeated: 0 };
-  for (const { label, value } of copy.rows) {
+  for (const row of copy.rows) {
+    const { label, value } = row;
     const key = askKey(label);
     const once = own.once.has(key) && !copies.some((c) => c.often.has(key));
-    const beside = once ? copies.map((c) => ({ job: c.job, value: c.once.get(key) ?? null })) : [];
+    const beside = once ? copies.map((c) => ({ job: c.job, value: c.once.get(key) ?? null })).filter((b) => b.value !== null || !rowReaches(row)) : [];
     if (!once) out.repeated += 1;
     else if (beside.every((b) => b.value !== null && sameAnswer(b.value, value))) out.same += 1;
     else out.rows.push({ label, value, others: beside.filter((b) => b.value === null || !sameAnswer(b.value, value)) });

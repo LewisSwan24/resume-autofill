@@ -2,6 +2,8 @@
 // ones they tick. The page is read only when they ask.
 import { useState } from 'react';
 import { keepTyped, rowsToRead, typedRows, type TypedRow } from '../../src/editor';
+import { notTicked } from '../../src/editor/typed';
+import { useCutRows } from '../../src/ui/ReachAsk';
 import type { FieldReport } from '../../src/engine/types';
 import { useLanguage, useT } from '../../src/i18n';
 import { sendToBackground } from '../../src/messaging';
@@ -23,8 +25,9 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
       const values = await sendToBackground({ type: 'fields:read', tabId, fields: asked });
       if (!Array.isArray(values)) throw new Error('no answer');
       const profile = await loadProfile();
-      setFound(typedRows(fields, values, profile, profile.activeResumeId, language, url));
-      setLeft(new Set());
+      const typed = typedRows(fields, values, profile, profile.activeResumeId, language, url);
+      setFound(typed);
+      setLeft(notTicked(typed));
     } catch {
       onToast(t('typed.failed'));
     } finally {
@@ -32,7 +35,8 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
     }
   };
 
-  const chosen = (found ?? []).filter((f) => !left.has(f.id));
+  const cut = useCutRows({ note: 'raf-help', check: 'raf-help' });
+  const chosen = (found ?? []).filter((f) => !left.has(f.id)).map(cut.view);
   const save = async () => {
     setBusy(true);
     try {
@@ -73,7 +77,7 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
         <>
           <p className="raf-help">{t('typed.lead')}</p>
           <ul className="raf-typed">
-            {found.map(({ id, label, destination: d }) => (
+            {found.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
               <li key={id}>
                 <label>
                   <input
@@ -92,6 +96,7 @@ export function KeepTypedCard({ tabId, url, fields, company, onToast }: { tabId:
                     <span className="raf-help">{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
                   </span>
                 </label>
+                {cut.note(row)}
               </li>
             ))}
           </ul>

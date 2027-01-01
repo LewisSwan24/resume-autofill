@@ -61,6 +61,16 @@ describe('compareBatch', () => {
   });
 });
 
+it('a phone number left out of a copy is not said to be a question nobody else asked', () => {
+  const fields = [row('a', '手机号码'), row('b', '家庭住址'), row('c', '期望月薪')];
+  const now = holds({ a: '13900000000', b: '示例路 1 号', c: '1' });
+  expect(compareBatch(fields, now, [record('x', '算法工程师', { 期望月薪: '1' })], about)).toMatchObject({ same: 1, fresh: [], differs: [] });
+  // Kept because the person asked for it: then it is compared like any other.
+  expect(compareBatch(fields, now, [record('x', '算法工程师', { 手机号码: '13800000000' })], about).differs.map((d) => d.label)).toEqual(['手机号码']);
+  const copy = { rows: rows({ 手机号码: '13900000000', 期望月薪: '1' }), updatedAt: NOW };
+  expect(unlikeOthers(copy, [record('x', '算法工程师', { 期望月薪: '2' })]).rows.map((r) => r.label)).toEqual(['期望月薪']);
+});
+
 it('unlikeOthers keeps the rows that are not the same on every copy', () => {
   const copy = { rows: [...rows({ 期望月薪: '15000', 学校: '示例大学', 代码仓库: 'x' }), { label: '证书', value: 'a' }, { label: '证书', value: 'b' }], updatedAt: NOW };
   const found = unlikeOthers(copy, [record('x', '数据分析师', { 期望月薪: '12000', 学校: '示例大学', 证书: 'a' })]);

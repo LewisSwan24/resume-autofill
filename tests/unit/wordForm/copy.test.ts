@@ -15,6 +15,13 @@ async function kept(body: string, typed: Record<string, string> = {}): Promise<s
   return formRows(answers, (a) => typed[a.label] ?? a.value, (n, label) => `${n}/${label}`).map((r) => `${r.label}=${r.value}`);
 }
 
+it('marks the phone numbers and addresses, which are kept only when they are ticked', async () => {
+  const got = await openForm(await docx(p('登记表') + table([['姓名', '', '手机', ''], ['家庭住址', '', '邮箱', '']])));
+  if ('problem' in got) throw new Error(got.problem);
+  const rows = formRows(answersFor(got.form, zh), (a) => a.value || 'x', (n, label) => `${n}/${label}`);
+  expect(rows.map((r) => [r.label, r.reach === true])).toEqual([['姓名', false], ['手机', true], ['家庭住址', true], ['邮箱', false]]);
+});
+
 describe('a filled form kept with its application', () => {
   it('has the answers as they were saved, and says which line and part they are from', async () => {
     const rows = await kept(p('登记表') + table([['姓名', '', '手机', ''], ['期望薪资', '', '兴趣', '']]) + p('教育经历') + table([['起止时间', '学校', '专业'], ['', '', ''], ['', '', '']]), { 期望薪资: '15000' });

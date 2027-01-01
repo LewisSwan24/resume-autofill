@@ -15,6 +15,7 @@ import { EmailApply } from '../../../../src/ui/EmailApply';
 import { CriteriaCard, hasCriteria } from '../../../../src/ui/CriteriaCard';
 import { SentVersion } from '../../../../src/ui/SentVersion';
 import type { ResumeVersion } from '../../../../src/storage/versions';
+import { withoutReach } from '../../../../src/tracker/sent';
 import { PackCard } from '../../../../src/ui/PackCard';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { resumeOfRecord } from '../../../../src/letters/recordResume';
@@ -575,6 +576,11 @@ function DetailBody({
             others={batchOf(appState.applications, record.company, record.sent.updatedAt, record.id)}
             classes={{ check: 'm-check', box: 'm-sheet-stack', label: 'm-label', input: 'm-input', button: 'm-button m-button--small', note: 'm-help', row: 'm-row-actions' }}
             onSay={(text) => showToast({ text })}
+            onClear={() => {
+              const before = record.sent ?? null;
+              void save((s) => setSent(s, record.id, (one) => (one ? withoutReach(one) : null), now()));
+              showToast({ text: t('keptPhones.cleared', { n: 1 }), action: { label: t('options.undo'), onClick: () => void save((s) => setSent(s, record.id, () => before, now())) } });
+            }}
             onForget={() => {
               const before = record.sent ?? null;
               void save((s) => setSent(s, record.id, () => null, now()));

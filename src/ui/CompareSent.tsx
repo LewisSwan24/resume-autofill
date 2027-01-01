@@ -40,7 +40,7 @@ export function CompareSent({ fields, url, company, position = '', titles = [], 
   // Several jobs there within days have a view of their own.
   const batch = batchOf(records, own?.company || company, Date.now(), own?.id);
   const last = lastSent(records, own?.company || company, own?.id);
-  const asked = rowsToKeep(fields);
+  const asked = rowsToKeep(fields, true);
   if (!last || asked.length === 0) return null;
   if (batch.length > 0)
     return (

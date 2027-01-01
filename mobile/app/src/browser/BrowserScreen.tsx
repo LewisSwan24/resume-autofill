@@ -84,7 +84,7 @@ export interface BrowserScreenProps {
   /** What the person typed into the page and ticked to keep. */
   onKeepTyped?: ((rows: readonly TypedRow[], resumeId: string, company: string) => void) | undefined;
   /** Keeps the answers of this page with the application it belongs to. */
-  onKeepSent?: ((rows: readonly SentRow[]) => Promise<boolean>) | undefined;
+  onKeepSent?: ((rows: readonly SentRow[], withPhones: boolean) => Promise<boolean>) | undefined;
   onFamily?: ((answers: readonly FamilyAnswer[], resumeId: string) => void) | undefined;
   /** Keeps where the form was left; absent once the application was sent. */
   onPause?: ((paused: Paused) => Promise<boolean>) | undefined;

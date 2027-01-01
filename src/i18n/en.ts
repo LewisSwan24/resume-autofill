@@ -1698,8 +1698,9 @@ export const en: Record<MessageKey, string> = {
 
   // A copy of what was sent
   'sentCopy.title': 'What I told them',
-  'sentCopy.ask': 'Before you send this, keep a copy of the answers on this page to read again before an interview. ID numbers are left out.',
+  'sentCopy.ask': 'Before you send this, keep a copy of the answers on this page to read again before an interview. ID numbers are left out, and so are phone numbers and addresses unless you tick them.',
   'sentCopy.askMore': 'You kept a copy for this application. Keeping again adds this page\'s answers.',
+  'sentCopy.withPhones': 'Keep phone numbers and addresses too',
   'sentCopy.keep': 'Keep a copy',
   'sentCopy.saved': 'Kept {n} answers with this application',
   'sentCopy.nothing': 'Nothing is filled in on this page yet',
@@ -2035,7 +2036,7 @@ export const en: Record<MessageKey, string> = {
 
   // Open applications that still hold an old number or address
   'oldContact.title': 'These applications have your old contact details',
-  'oldContact.lead': 'In the answers you kept, these have a phone number or e-mail that is no longer in your resume, so they may not reach you.',
+  'oldContact.lead': 'These were filled with a phone number or e-mail that is no longer in your resume, so they may not reach you.',
   'oldContact.write': 'Write to them',
   'oldContact.more': '{n} more',
 
@@ -2591,7 +2592,7 @@ export const en: Record<MessageKey, string> = {
   'wordForm.remember': 'Fill these in next time',
   'wordForm.rememberLead': 'You typed these yourself and your resume does not have them. The ticked ones are kept, so the next form fills them in.',
   'wordForm.copyTitle': 'Keep with the application',
-  'wordForm.copyLead': 'Keep the answers in this form with the application it was for, to read again before an interview. ID and bank numbers are not kept.',
+  'wordForm.copyLead': 'Keep the answers in this form with the application it was for, to read again before an interview. ID and bank numbers are not kept, and neither are phone numbers and addresses unless you tick them.',
   'wordForm.copyFor': 'Which application',
   'wordForm.copyChoose': 'Choose one',
   'wordForm.wrote': 'You wrote this before, for “{question}”:',
@@ -2701,7 +2702,7 @@ export const en: Record<MessageKey, string> = {
   'wordForm.stayDelete': 'Delete',
   'wordForm.waiting': 'A form you had not finished',
   'wordForm.waitingFor': '“{name}” is still here ({day}). Boxes you filled in by hand: {n}.',
-  'help.more.stay': 'A form file half filled in: tick “Keep it when I close this page” and carry on next time. It stays on this device only, goes once you save the file or after 7 days, and is never in a backup.',
+  'help.more.stay': 'A form file half filled in: tick “Keep it when I close this page” and carry on next time. It stays on this device only, goes once you save the file or after 7 days, and is never in a backup. Phone numbers and addresses you typed are left out unless you tick them.',
   // Several jobs at one company: only what is not the same
   'batch.title': 'Jobs at the same company',
   'batch.ask': 'In the last two weeks you also applied to “{company}” for: {jobs}. You can look at only what is different on this form.',
@@ -2712,7 +2713,7 @@ export const en: Record<MessageKey, string> = {
   'batch.longer': 'Long answers that are not the same, not listed here: {n}.',
   'batch.carried': 'May still name the other job',
   'batch.names': 'It says “{job}”, the other job you applied for.',
-  'batch.fresh': 'Asked only on this form ({n})',
+  'batch.fresh': 'No answer kept from the others ({n})',
   'batch.differs': 'Answered differently ({n})',
   'batch.empty': 'still empty',
   'batch.here': 'This form: {value}',
@@ -2720,8 +2721,8 @@ export const en: Record<MessageKey, string> = {
   'batch.use': 'Use that answer',
   'batch.only': 'Show only what differs from “{jobs}”',
   'batch.hidden': 'The other answers are the same and not listed: {n}.',
-  'batch.notAsked': '{job}: did not ask this',
-  'help.more.batch': 'Jobs at the same company: when you apply for several within two weeks and keep your answers, you can see only the questions this form adds, the ones answered differently, and anything that still names the other job. Your applications show it as well.',
+  'batch.notAsked': '{job}: no answer kept',
+  'help.more.batch': 'Jobs at the same company: when you apply for several within two weeks and keep your answers, you can see only the questions the others have no answer for, the ones answered differently, and anything that still names the other job. Your applications show it as well.',
   // Before sending: the answers beside what the job asks for
   'jobcheck.found': 'Does not match what “{name}” asks for ({n})',
   'jobcheck.fine': 'Checked against what “{name}” asks for: {n}. Nothing goes against it.',
@@ -2748,4 +2749,27 @@ export const en: Record<MessageKey, string> = {
   'usedver.save': 'Save that version (Word)',
   'usedver.saved': 'That version is saved',
   'help.more.usedver': 'Which resume each company got: “Which resume they got” in a record shows the resume used on the day, what has changed in it since, and saves that version as a Word file to read before an interview.',
+  // Phone numbers and addresses that were kept before they were left out
+  'keptPhones.title': 'Phone numbers and addresses from before',
+  'keptPhones.lead': '“Keep a copy” now leaves out phone numbers and addresses. Copies made before that still have them ({n}): {names}. It is up to you; the other answers stay either way.',
+  'keptPhones.clear': 'Remove phones and addresses',
+  'keptPhones.leave': 'Leave them',
+  'keptPhones.cleared': 'Phone numbers and addresses removed from copies: {n}',
+  'keptPhones.stay': 'Left as they are: {n}',
+  'keptPhones.failed': 'This could not be saved. Please try again.',
+  // A form file kept half filled in, without the phone numbers and addresses typed in it
+  'wordForm.stayPhones': 'Keep the phone numbers and addresses I typed too (otherwise you type them again next time)',
+  'wordForm.stayAgain': 'Phone numbers and addresses you typed were not kept. Please fill these in again ({n}): {names}',
+  // A phone number or an address in the middle of a long answer
+  'reach.ask': 'There is a phone number or an address in these answers. Take it out before keeping them?',
+  'reach.where': '{label}: “{said}”',
+  'reach.cut': 'Take it out and keep',
+  'reach.whole': 'Keep as written',
+  'reach.left': 'The phone number or address in it will not be kept: “{said}”',
+  'reach.wholeTick': 'Keep as written',
+  'drafts.cut': 'The phone number or address in this one was not kept, so it does not go back by itself. Copy it over and add that again.',
+  'wordForm.stayFileAsk': 'Phone numbers and addresses already in the file',
+  'wordForm.stayFile': 'This file already has a phone number or an address in it: {said}. If you keep the form, they stay on this device with it.',
+  'wordForm.stayFileNo': 'Do not keep it',
+  'wordForm.stayFileYes': 'Keep it anyway',
 };

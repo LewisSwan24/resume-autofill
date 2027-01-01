@@ -70,6 +70,7 @@ export function TypedDraftsCard({ tabId, url, show, filled, onToast }: Props) {
           <li key={`${d.origin} ${d.label}`}>
             <strong>{d.label}</strong>
             <span className="raf-typed__value">{d.text}</span>
+            {d.cut ? <span className="raf-help">{t('drafts.cut')}</span> : null}
             <div className="raf-job-actions">
               <span className="raf-help">{t('drafts.when', { time: whenText(d.at, language), n: [...d.text].length })}</span>
               <button type="button" className="raf-btn raf-btn-small" onClick={() => copy(d.text)}>
@@ -84,7 +85,7 @@ export function TypedDraftsCard({ tabId, url, show, filled, onToast }: Props) {
       </ul>
       <p className="raf-help">{t('drafts.help')}</p>
       <div className="raf-job-actions">
-        <button type="button" className="raf-btn raf-btn-primary raf-btn-small" onClick={() => void restore()}>
+        <button type="button" className="raf-btn raf-btn-primary raf-btn-small" disabled={drafts.every((d) => d.cut)} onClick={() => void restore()}>
           {t('drafts.restore')}
         </button>
         <button type="button" className="raf-btn raf-btn-small" onClick={() => void removeTypedDrafts(drafts)}>

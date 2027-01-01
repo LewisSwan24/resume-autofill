@@ -24,7 +24,7 @@ export async function keepTypedDraft(tabId: number, frameId: number, label: stri
   await addTypedDraft({ site, origin, label, text, at: Date.now() });
 }
 
-/** Labels put back, over every frame of the tab. */
+/** Labels put back, over every frame of the tab. One with something left out is for the applicant to paste and complete. */
 export async function restoreTypedDrafts(tabId: number): Promise<string[]> {
   const frames = await framesOf(tabId);
   const mine = draftsOfSite(await loadTypedDrafts(), frames.find((f) => f.frameId === 0)?.url ?? '');
@@ -32,7 +32,7 @@ export async function restoreTypedDrafts(tabId: number): Promise<string[]> {
   const done = await Promise.all(
     frames.slice(0, 40).map(async (frame) => {
       const origin = originOf(frame, frames);
-      const drafts = mine.filter((d) => d.origin === origin).map(({ label, text }) => ({ label, text }));
+      const drafts = mine.filter((d) => d.origin === origin && !d.cut).map(({ label, text }) => ({ label, text }));
       if (!origin || drafts.length === 0) return [];
       const answer: unknown = await withTimeout(sendToFrame(tabId, frame.frameId, { type: 'frame:restoreDrafts', origin, drafts }), ASK_MS).catch(() => null);
       return Array.isArray(answer) ? answer.filter((x) => typeof x === 'string') : [];

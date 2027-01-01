@@ -153,9 +153,10 @@ export const SENT_LABEL_MAX = 160;
 export const SENT_VALUE_MAX = 4000;
 /** All of one copy together, so that many applications still fit in the storage. */
 export const SENT_TOTAL_MAX = 24_000;
-export const SentRowSchema = z.object({ label: z.string().min(1).max(SENT_LABEL_MAX), value: z.string().min(1).max(SENT_VALUE_MAX) });
-/** The answers in the form, as the applicant asked to keep them. */
-export const SentCopySchema = z.object({ rows: z.array(SentRowSchema).max(SENT_ROWS_MAX), updatedAt: z.number().int().nonnegative() });
+/** `reach`: known for a phone number or part of an address when it was kept, whatever its label says. */
+export const SentRowSchema = z.object({ label: z.string().min(1).max(SENT_LABEL_MAX), value: z.string().min(1).max(SENT_VALUE_MAX), reach: z.literal(true).optional() });
+/** The answers in the form, as the applicant asked to keep them. `phones`: phone numbers and addresses too, because they said so. */
+export const SentCopySchema = z.object({ rows: z.array(SentRowSchema).max(SENT_ROWS_MAX), updatedAt: z.number().int().nonnegative(), phones: z.literal(true).optional() });
 
 export const PAUSED_DAYS = 30;
 export const PAUSED_OPEN_MAX = 12;

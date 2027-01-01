@@ -1,6 +1,7 @@
 // "Answer the rest here": what the resume has no answer for, one list of questions, written into the page together. Then
 // each answer can be kept for the next form. Nothing is written, sent or kept before the person presses. Shared by the side
 // panel and the phone.
+import { useCutRows } from './ReachAsk';
 import { useId, useState } from 'react';
 import { openQuestions, rowsToAsk, type OpenQuestion } from '../editor/askOnce';
 import { typedRows, type TypedRow, type TypedValue } from '../editor/typed';
@@ -37,6 +38,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
   const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [offered, setOffered] = useState<TypedRow[]>([]);
   /** None to begin with: what is kept is what they ask to keep. */
+  const cut = useCutRows({ note: c.note, check: c.check });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
@@ -97,7 +99,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
     setAsked(null);
     setOffered([]);
   };
-  const chosen = offered.filter((r) => ticked.has(r.id));
+  const chosen = offered.filter((r) => ticked.has(r.id)).map(cut.view);
   const save = async () => {
     setBusy(true);
     const ok = await keep(chosen).catch(() => false);
@@ -114,7 +116,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
         <>
           <p className={c.note}>{t('askOnce.keep')}</p>
           <ul className={c.list}>
-            {offered.map(({ id, label, destination: d }) => (
+            {offered.map((row) => [row, cut.view(row)] as const).map(([row, { id, label, destination: d }]) => (
               <li key={id}>
                 <label className={c.check}>
                   <input
@@ -133,6 +135,7 @@ export function AskOnce({ fields, read, fill, show, profile, resumeId, url, keep
                     <span className={c.note}>{d.to === 'resume' ? t('typed.toResume', { field: t(d.labelKey as Parameters<typeof t>[0]) }) : t(d.to === 'site' ? 'typed.toSite' : 'typed.toLibrary')}</span>
                   </span>
                 </label>
+                {cut.note(row)}
               </li>
             ))}
           </ul>

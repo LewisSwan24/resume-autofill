@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { useLanguage, useT } from '../i18n';
 import { jobName, unlikeOthers, type Sent } from '../tracker/batch';
 import type { SentCopy } from '../tracker/schema';
-import { findSent, sentText } from '../tracker/sent';
+import { findSent, reachRows, sentText } from '../tracker/sent';
 
 interface Props {
   copy: SentCopy;
@@ -12,11 +12,13 @@ interface Props {
   classes: { box?: string; label?: string; input: string; button: string; note?: string; row?: string; text?: string; check?: string; tick?: string };
   onSay: (text: string) => void;
   onForget: () => void;
+  /** Takes the phone numbers and addresses out. */
+  onClear?: () => void;
 }
 
 const SEARCH_FROM = 12;
 
-export function SentCopyView({ copy, others = [], classes, onSay, onForget }: Props) {
+export function SentCopyView({ copy, others = [], classes, onSay, onForget, onClear }: Props) {
   const t = useT();
   const id = useId();
   const [query, setQuery] = useState('');
@@ -77,6 +79,11 @@ export function SentCopyView({ copy, others = [], classes, onSay, onForget }: Pr
         >
           {t('sentCopy.copy')}
         </button>
+        {onClear && reachRows(copy).length > 0 ? (
+          <button type="button" className={classes.button} onClick={onClear}>
+            {t('keptPhones.clear')}
+          </button>
+        ) : null}
         <button type="button" className={classes.button} onClick={onForget}>
           {t('sentCopy.forget')}
         </button>

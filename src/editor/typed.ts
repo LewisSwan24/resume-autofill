@@ -11,6 +11,7 @@ import { oneOfAKind } from '../engine/ownAnswers';
 import { keepAnswer } from '../library/edit';
 import type { SavedAnswer } from '../library/schema';
 import type { Profile, Resume } from '../schema';
+import { isReachable } from '../tracker/reach';
 import { isSensitiveFieldKey } from '../schema/sensitive';
 import { enumLabel } from './enumLabels';
 import { MODULES, type FieldMeta, type ModuleMeta, type ModuleName } from './modules';
@@ -135,6 +136,9 @@ export interface TypedRow {
   label: string;
   destination: Destination;
 }
+
+/** Offered without a tick: a phone number or an address belongs in the resume, not among answers used again elsewhere. */
+export const notTicked = (rows: readonly TypedRow[]): Set<string> => new Set(rows.filter(({ label, destination: d }) => d.to !== 'resume' && isReachable({ label }, d.answer)).map((r) => r.id));
 
 /** The resume facts are written to: the one a version was made from, else the active one itself. */
 export function resumeToKeep(profile: Profile, resumeId: string | null): Resume | undefined {

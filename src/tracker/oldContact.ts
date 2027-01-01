@@ -1,5 +1,5 @@
-// Applications still open whose form holds a phone number or an e-mail address the applicant no longer uses. Known only
-// from the answers kept with a record; an application without them says nothing. Pure.
+// Applications still open whose form holds a phone number or an e-mail address the applicant no longer uses. Known from the
+// answers kept with a record, or from what the resume it was filled with held on that day; without either it says nothing. Pure.
 import type { Resume } from '../schema';
 import type { ApplicationRecord } from './schema';
 
@@ -20,25 +20,36 @@ const LAST = 8;
 
 const digits = (value: string): string => value.normalize('NFKC').replace(/\D/g, '');
 
-export function oldContacts(records: readonly ApplicationRecord[], resumes: readonly Resume[]): OldContact[] {
+/** `then`: the resume as it was when the application was filled, where that is known. */
+export function oldContacts(records: readonly ApplicationRecord[], resumes: readonly Resume[], then: (record: ApplicationRecord) => Resume | null = () => null): OldContact[] {
   const emails = new Set(resumes.map((r) => r.contact.email.trim().toLowerCase()).filter(Boolean));
   const phones = resumes.map((r) => digits(r.contact.phone)).filter((d) => d.length >= 7);
   return records.flatMap((r): OldContact[] => {
-    if (r.status === 'closed' || !r.sent) return [];
+    if (r.status === 'closed') return [];
     const old: OldContact['old'] = [];
     const say = (kind: 'phone' | 'email', value: string) => {
       if (!old.some((o) => o.kind === kind)) old.push({ kind, value });
     };
-    for (const { label, value } of r.sent.rows) {
+    let [asked, called] = [false, false];
+    for (const { label, value } of r.sent?.rows ?? []) {
       if (SOMEONE_ELSE.test(label)) continue;
       const text = value.trim();
       if (EMAIL_ASKED.test(label) && EMAIL.test(text)) {
+        asked = true;
         if (emails.size > 0 && !emails.has(text.toLowerCase())) say('email', text);
       } else if (PHONE_ASKED.test(label) && /^[+\d()\s.-]+$/.test(text)) {
         const own = digits(text);
+        if (own.length >= LAST) called = true;
         // A number split over boxes, or an extension, is not one to compare.
         if (own.length >= LAST && phones.length > 0 && !phones.some((p) => p.endsWith(own.slice(-LAST)) || own.endsWith(p.slice(-LAST)))) say('phone', text);
       }
+    }
+    // What the form itself was seen to hold goes before what the resume held.
+    const was = asked && called ? null : then(r)?.contact;
+    if (was) {
+      const [email, phone] = [was.email.trim(), digits(was.phone)];
+      if (!asked && EMAIL.test(email) && emails.size > 0 && !emails.has(email.toLowerCase())) say('email', email);
+      if (!called && phone.length >= LAST && phones.length > 0 && !phones.some((p) => p.endsWith(phone.slice(-LAST)) || phone.endsWith(p.slice(-LAST)))) say('phone', was.phone.trim());
     }
     return old.length > 0 ? [{ recordId: r.id, company: r.company || r.host, position: r.position, old }] : [];
   });

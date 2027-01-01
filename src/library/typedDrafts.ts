@@ -1,6 +1,7 @@
 // Long answers as the applicant writes them, so that a session that times out or a tab that closes does not take them
 // along. Off until they switch it on; on this device only, for a week, and never in the profile, a backup or sync. Pure.
 import { z } from 'zod';
+import { cutReach } from '../tracker/reachInText';
 import { pageKey } from '../tracker/pageKey';
 import { askKey } from './askKey';
 import { TYPED_DRAFT_MAX, TYPED_DRAFT_MIN } from './draftLimits';
@@ -16,6 +17,8 @@ export const TypedDraftSchema = z.object({
   origin: z.string().min(1).max(300),
   label: z.string().min(1).max(300),
   text: z.string().min(1).max(TYPED_DRAFT_MAX),
+  /** A phone number or an address was left out of it, so it is no longer word for word what stood in the box. */
+  cut: z.literal(true).optional(),
   at: z.number().int().nonnegative(),
 });
 export type TypedDraft = z.infer<typeof TypedDraftSchema>;
@@ -41,8 +44,9 @@ export function readTypedDrafts(raw: unknown, now: number): TypedDraft[] {
 
 /** The newest text of each box. A box emptied keeps what it held: that is often how an answer gets lost. */
 export function withTypedDraft(list: readonly TypedDraft[], one: TypedDraft): TypedDraft[] {
-  const next = TypedDraftSchema.safeParse(one);
-  if (!next.success || one.text.trim().length < TYPED_DRAFT_MIN) return [...list];
+  const { text, gone } = cutReach(one.text);
+  const next = TypedDraftSchema.safeParse({ ...one, text, ...(gone.length > 0 ? { cut: true } : {}) });
+  if (!next.success || text.trim().length < TYPED_DRAFT_MIN) return [...list];
   return [next.data, ...list.filter((d) => !same(d, next.data) && fresh(d, one.at))].slice(0, TYPED_DRAFTS_MAX);
 }
 

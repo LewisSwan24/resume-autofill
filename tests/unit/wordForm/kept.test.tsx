@@ -140,8 +140,8 @@ describe('in the card', () => {
     const profile = createSampleProfile();
     const none = { box: '', button: '', primary: '', note: '', row: '', label: '', input: '', select: '', area: '', heading: '', field: '', check: '', empty: '', grid: '', wide: '' };
     const view = render(<WordFormCard draft={draft} profile={profile} resumeId={profile.activeResumeId} read={async () => null} save={save} keep={async () => true} keeper={keeper} withPdf={() => Promise.reject(new Error('no PDF here'))} classes={none} onSay={said} />);
-    const pick = async (name: string) => {
-      const bytes = await docx(BODY);
+    const pick = async (name: string, body = BODY) => {
+      const bytes = await docx(body);
       fireEvent.change(view.container.querySelector('input[type=file]')!, { target: { files: [Object.assign(new File([bytes as BlobPart], name), { arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) })] } });
       await screen.findByText(new RegExp(name));
     };
@@ -198,6 +198,47 @@ describe('in the card', () => {
     await waitFor(async () => expect(await formDraftKeeper.load()).not.toBeNull(), { timeout: 3000 });
     fireEvent.click(stay());
     await waitFor(async () => expect(await disk()).toBe('{}'));
+  });
+
+  const PHONES = p('应聘登记表') + table([['姓名', '', '紧急联系人电话', ''], ['手机', '', '报名序号', '']]);
+  const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+  const put = (label: string, text: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
+  it.each([false, true])('a phone number typed by hand is kept only when that is ticked (%s), and is asked for again otherwise', async (ticked) => {
+    const one = start(formDraftKeeper);
+    await one.pick('甲.docx', PHONES);
+    fireEvent.click(stay());
+    if (ticked) fireEvent.click(screen.getByRole('checkbox', { name: /手填的电话和地址也留/ }));
+    put('报名序号', '0042');
+    put('手机', '13911112222');
+    put('紧急联系人电话', '13933334444');
+    one.unmount();
+    await waitFor(async () => expect((await formDraftKeeper.load())?.typed.length).toBe(ticked ? 3 : 1));
+    const saved = await disk();
+    for (const number of ['13911112222', '13933334444']) expect(saved.includes(number)).toBe(ticked);
+    start(formDraftKeeper);
+    fireEvent.click(await screen.findByRole('button', { name: '接着填' }));
+    await waitFor(() => expect(value('报名序号')).toBe('0042'));
+    // Empty, not the number the resume has: the person had written another one there.
+    expect([value('手机'), value('紧急联系人电话')]).toEqual(ticked ? ['13911112222', '13933334444'] : ['', '']);
+    if (ticked) return expect(screen.queryByText(/没有存/)).toBeNull();
+    expect(screen.getByText(/这 2 格要再填一次：紧急联系人电话、手机|这 2 格要再填一次：手机、紧急联系人电话/)).toBeTruthy();
+    put('手机', '13911112222');
+    expect(screen.getByText(/这 1 格要再填一次：紧急联系人电话/)).toBeTruthy();
+  });
+
+  it('a phone number already in the file is pointed out once, before the file is stored', async () => {
+    const one = start(formDraftKeeper);
+    await one.pick('甲.docx', p('应聘登记表') + p('咨询电话：010-12345678') + table([['姓名', '', '报名序号', ''], ['手机', '13911112222', '家庭住址', '']]));
+    fireEvent.click(stay());
+    expect(await screen.findByText(/原来就写着电话或地址：咨询电话：010-12345678、13911112222/)).toBeTruthy();
+    expect((stay() as HTMLInputElement).checked).toBe(false);
+    expect(await formDraftKeeper.load()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '那就不留' }));
+    expect(screen.queryByText(/原来就写着/)).toBeNull();
+    fireEvent.click(stay());
+    fireEvent.click(await screen.findByRole('button', { name: '照样留着' }));
+    expect((stay() as HTMLInputElement).checked).toBe(true);
+    await waitFor(async () => expect(await formDraftKeeper.load()).not.toBeNull());
   });
 
   it('says so when it cannot be kept', async () => {
